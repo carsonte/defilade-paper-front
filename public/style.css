@@ -2365,3 +2365,52 @@ body.text-mode .tac-orders-dock {
     text-align: center;
   }
 }
+
+/* Battle audio */
+.sound-row, .sound-row label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sound-row {
+  justify-content: space-between;
+  margin: 10px 0;
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+.sound-row label { color: var(--ink); font-weight: 600; cursor: pointer; }
+.sound-row input { accent-color: var(--blue); margin: 0; width: 16px; height: 16px; }
+.sound-settings, .sound-samples button {
+  font: 600 12px var(--font-sans);
+  background: var(--paper-card);
+  border: 1px solid var(--ink-faint);
+  color: var(--blue);
+  cursor: pointer;
+  border-radius: 4px;
+  padding: 7px 10px;
+}
+#audio-dialog {
+  width: min(380px, calc(100vw - 28px));
+  margin: auto;
+  color: var(--ink);
+  padding: 16px;
+}
+#audio-dialog::backdrop { background: rgba(24, 22, 18, .57); backdrop-filter: blur(3px); }
+#audio-dialog .sound-row { border-block: 1px dashed var(--ink-faint); padding: 10px 0; }
+.mix-slider {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr) 38px;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  min-height: 40px;
+}
+.mix-slider input { accent-color: var(--blue); width: 100%; margin: 0; height: 32px; }
+.mix-slider output { text-align: right; font: bold 12px var(--font-mono); color: var(--blue); }
+.sound-samples { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 12px; }
+.sound-samples button { min-height: 38px; padding: 5px; background: var(--paper-warm); color: var(--ink); }
+.sound-samples button:active { color: var(--paper-card); background: var(--blue); }
+#audio-status { margin: 12px 0 0; color: var(--ink-soft); font-size: 11px; line-height: 1.6; min-height: 36px; }
+.voice-samples { border-top: 1px dashed var(--ink-faint); padding-top: 12px; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.voice-samples button { grid-column: span 2; background: var(--paper-card); color: var(--blue); }
+.voice-samples button:nth-last-child(-n+2) { grid-column: span 3; }
