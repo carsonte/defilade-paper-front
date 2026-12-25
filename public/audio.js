@@ -3,54 +3,17 @@
   'use strict';
   // Relative gain, minimum wall-clock seconds between plays, maximum simultaneous samples.
   const FX = {
-    rifle:   [0.56, 0.105, 5], carbine: [0.52, 0.105, 5], burst: [0.40, 0.33, 3],
-    cannon:  [0.63, 0.36, 3], grenade: [0.46, 0.13, 3], shell: [0.57, 0.16, 4],
-    bomb:    [0.68, 0.16, 4], whistle: [0.22, 0.35, 2], rocket: [0.31, 0.46, 2],
-    flyby:   [0.34, 2.5, 1], drone: [0.16, 2.5, 1], engine: [0.18, 3.4, 1],
-    radio:   [0.15, 0.6, 1], field: [0.52, 0, 1]
+    rifle: [0.58, 0.062, 7], carbine: [0.54, 0.062, 7], burst: [0.42, 0.26, 3],
+    distant: [0.26, 0.42, 2], snap: [0.21, 0.47, 1], cannon: [0.73, 0.34, 3],
+    grenade: [0.48, 0.13, 3], shell: [0.56, 0.16, 4], bomb: [0.70, 0.16, 4],
+    whistle: [0.15, 0.83, 1], rocket: [0.44, 0.46, 2], flyby: [0.31, 3.5, 1],
+    drone: [0.09, 2.5, 1], radio: [0.12, 1.25, 1], pencil: [0.055, 0.12, 1],
+    engine: [0.19, 0, 1], tracks: [0.20, 0, 1], field: [0.09, 0, 1]
   };
-  // Each role uses a single MP3. Cues are [role, offset in seconds, length, transcript].
-  const ROLES = { command: '指挥员', front: '前线士兵', watch: '防空观察员', supply: '后勤调度员', leader: '突击队长' };
-  const LINES = {
-    start: ['command', 0.00, 1.90, '各小队，准备行动。'],
-    rally: ['command', 2.10, 1.11, '各队集结！'],
-    assault: ['command', 3.41, 1.21, '开始突击！'],
-    screen: ['command', 4.82, 2.14, '烟幕已起，开始突击！'],
-    retreat: ['command', 7.16, 1.96, '交替掩护，向后撤！'],
-    captured: ['command', 9.32, 1.75, '我方占领据点。'],
-    lost: ['command', 11.27, 1.73, '敌方占领据点。'],
-    wave: ['command', 13.20, 1.36, '坚守阵地！'],
-    victory: ['command', 14.76, 0.76, '辛苦了。'],
-    defeat: ['command', 15.72, 1.32, '全队撤离。'],
-    incoming: ['front', 0.00, 1.10, '敌方炮击！'],
-    tank_spotted: ['front', 1.30, 1.68, '发现敌方坦克！'],
-    wounded_crit: ['front', 3.18, 0.80, '我中弹了！'],
-    trench_dug: ['front', 4.18, 1.46, '战壕挖好了！'],
-    resupply_thanks: ['front', 5.84, 0.57, '多谢！'],
-    fpv_warning: ['front', 6.61, 1.50, '小心，无人机！'],
-    air: ['watch', 0.00, 1.31, '空袭警报！'],
-    missile: ['watch', 1.51, 1.01, '立刻隐蔽！'],
-    swarm: ['watch', 2.72, 1.80, '注意，有无人机！'],
-    recon: ['watch', 4.72, 1.82, '侦察机已升空。'],
-    fpv_launch: ['watch', 6.74, 1.83, '无人机已起飞。'],
-    fpv_intercept: ['watch', 8.77, 1.42, '目标消失。'],
-    supply: ['supply', 0.00, 1.29, '车队出发！'],
-    drop: ['supply', 1.49, 1.38, '空投来了！'],
-    repairing: ['supply', 3.07, 1.39, '正在维修。'],
-    embark: ['supply', 4.66, 0.82, '上车！'],
-    support: ['supply', 5.68, 1.81, '支援在路上了。'],
-    delivered: ['supply', 7.69, 1.64, '物资已送达。'],
-    move: ['leader', 0.00, 1.77, '收到，马上转移！'],
-    attack: ['leader', 1.97, 1.02, '集中火力！'],
-    garrison: ['leader', 3.19, 1.32, '进入掩体！'],
-    bunker_evac: ['leader', 4.71, 0.87, '快撤！'],
-    smoke: ['leader', 5.78, 0.71, '烟雾弹！'],
-    charge: ['leader', 6.69, 0.77, '跟我上！'],
-    advance: ['leader', 7.66, 0.68, '前进！'],
-  };
+  const alternate = new Set(['rifle', 'carbine', 'burst', 'shell']);
   const KEY = 'defilade_mix_v1';
-  const DEFAULTS = { enabled: true, master: 70, effects: 75, voice: 80, ambience: 32 };
-  const channels = ['master', 'effects', 'voice', 'ambience'];
+  const DEFAULTS = { enabled: true, master: 70, effects: 75, ambience: 32 };
+  const channels = ['master', 'effects', 'ambience'];
   const byId = (id) => document.getElementById(id);
 
   class BattleAudio {
@@ -68,7 +31,10 @@
       this.buffers = new Map();
       this.active = new Set();
       this.last = new Map();
-      this.calls = new Map();
+      this.variants = new Set();
+      this.vehicleMix = new Map();
+      this.positions = new WeakMap();
+      this.vehicleTime = 0;
       this.shotIndex = 0;
       this.textOptIn = false;
       this.bindPanel();
@@ -108,15 +74,13 @@
           limiter.release.value = 0.19;
           limiter.connect(ctx.destination);
           this.nodes = {};
-          for (const key of [...channels, 'duck']) this.nodes[key] = ctx.createGain();
-          const { master, effects, voice, ambience, duck } = this.nodes;
-          effects.connect(duck);
-          ambience.connect(duck);
-          duck.connect(master);
-          voice.connect(master);
+          for (const key of channels) this.nodes[key] = ctx.createGain();
+          const { master, effects, ambience } = this.nodes;
+          effects.connect(master);
+          ambience.connect(master);
           master.connect(limiter);
           this.setLevels();
-          const files = [...Object.keys(ROLES).map((role) => 'voice-' + role), ...Object.keys(FX)];
+          const files = [...Object.keys(FX), ...Array.from(alternate, kind => kind + '-alt')];
           this.loading = new Map(files.map((name) => [name, this.load(name)]));
           this.ready = Promise.all(this.loading.values());
         }
@@ -144,18 +108,19 @@
       }
     }
 
-    safeStop(node) {
-      try { node?.stop(); } catch {}
+    safeStop(node, when = 0) {
+      try { node?.stop(when); } catch {}
     }
 
     stop() {
       this.audition = null;
-      this.cancelVoice();
       for (const source of this.active) this.safeStop(source);
       this.active.clear();
       this.last.clear();
-      this.calls.clear();
-      this.nextCall = 0;
+      this.variants.clear();
+      this.vehicleMix.clear();
+      this.positions = new WeakMap();
+      this.vehicleTime = 0;
       this.field = null;
     }
 
@@ -171,7 +136,7 @@
       else this.settings.enabled = !this.settings.enabled;
       this.save();
       this.sync();
-      if (this.enabled) { this.unlock(); this.play('chirp'); }
+      if (this.enabled) { this.unlock(); this.play('pencil'); }
     }
 
     // Direction and distance are relative to the visible map. Concealed enemy sources
@@ -186,121 +151,152 @@
       return [Math.max(-0.82, Math.min(0.82, x * 0.76)), Math.max(0.11, 1 / (1 + 0.53 * distance ** 2))];
     }
 
-    play(kind, point, preview = false) {
+    // Share cleanup between one-shots and moving, continuously mixed vehicle layers.
+    source(kind, buffer, pan, volume, loop, preview, cutoff = 0) {
       const ctx = this.ctx;
-      if (!this.enabled || !ctx || document.hidden || (!preview && !this.playing)) return;
-      const now = ctx.currentTime;
-      const ui = kind === 'chirp' || kind === 'pencil';
-      const config = FX[kind];
-      if (!ui && (!config || !this.buffers.has(kind))) return;
-      const channel = kind === 'field' ? 'ambience' : kind === 'radio' ? 'voice' : 'effects';
-      if (!this.settings[channel] || !this.settings.master) return;
-      const light = kind === 'rifle' || kind === 'carbine';
-      const group = light ? 'rifle' : kind;
-      if (!preview && now - (this.last.get(group) ?? -10) < (ui ? 0.12 : config[1])) return;
-      const limit = light || ui || kind === 'burst' ? 10 : 18;
-      if (kind !== 'field' && this.active.size >= limit) return;
-      let count = 0;
-      for (const node of this.active) if (node.group === group) count++;
-      if (count >= (ui ? 2 : config[2])) return;
-      if (!preview) this.last.set(group, now);
-      const gain = ctx.createGain();
-      const [pan, attenuation] = this.spatial(point);
-      let source;
-      if (ui) {
-        source = ctx.createOscillator();
-        const pencil = kind === 'pencil';
-        source.type = pencil ? 'triangle' : 'sine';
-        source.frequency.setValueAtTime(pencil ? 420 : 620, now);
-        source.frequency.exponentialRampToValueAtTime(pencil ? 180 : 890, now + 0.044);
-        gain.gain.setValueAtTime(pencil ? 0.028 : 0.047, now);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.105);
-      } else {
-        source = ctx.createBufferSource();
-        source.buffer = this.buffers.get(kind);
-        source.loop = kind === 'field';
-        if (!source.loop && kind !== 'radio') {
-          source.playbackRate.value = 1 + 0.047 * Math.sin(++this.shotIndex * 2.41);
-        }
-        gain.gain.value = config[0] * attenuation / Math.sqrt(1 + count * 0.35);
-      }
-      source.connect(gain);
-      let panner = null;
-      if (pan && ctx.createStereoPanner) {
-        panner = ctx.createStereoPanner();
-        panner.pan.value = pan;
-        gain.connect(panner).connect(this.nodes[channel]);
-      } else gain.connect(this.nodes[channel]);
-      source.preview = preview;
-      source.group = group;
+      const source = ctx.createBufferSource();
       source.kind = kind;
+      source.preview = preview;
+      source.buffer = buffer;
+      source.loop = loop;
+      const gain = ctx.createGain();
+      gain.gain.value = volume;
+      const filter = cutoff ? ctx.createBiquadFilter() : null;
+      if (filter) {
+        filter.type = 'lowpass';
+        filter.frequency.value = cutoff;
+        filter.Q.value = -3;
+        source.connect(filter).connect(gain);
+      } else source.connect(gain);
+      const bus = kind === 'field' ? this.nodes.ambience : this.nodes.effects;
+      const spatialized = pan !== 0 || (loop && kind !== 'field');
+      const panner = spatialized && ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+      if (panner) {
+        panner.pan.value = pan;
+        gain.connect(panner).connect(bus);
+      } else gain.connect(bus);
       this.active.add(source);
       source.onended = () => {
         this.active.delete(source);
         if (source === this.field) this.field = null;
         source.disconnect();
+        filter?.disconnect();
         gain.disconnect();
         panner?.disconnect();
       };
+      return { source, level: gain.gain, pan: panner?.pan };
+    }
+
+    play(kind, point, preview = false) {
+      const ctx = this.ctx;
+      if (!this.enabled || !ctx || document.hidden || (!preview && !this.playing)) return;
+      if (!this.settings.master || !this.settings[kind === 'field' ? 'ambience' : 'effects']) return;
+      const now = ctx.currentTime;
+      const [pan, attenuation] = this.spatial(point);
+      // Lose high frequencies with distance. At map scale, use a real distant burst.
+      const proximity = point && !this.game.textMode ? attenuation * Math.min(1, this.game.cam.zoom + 0.3) : attenuation;
+      if (kind === 'burst' && proximity < 0.43) kind = 'distant';
+      const config = FX[kind];
+      if (!config) return;
+      const light = kind === 'rifle' || kind === 'carbine';
+      const group = light ? 'rifle' : kind;
+      if (!preview && now - (this.last.get(group) ?? -10) < config[1]) return;
+      if (!preview && kind !== 'field' && this.active.size >= (light || kind === 'burst' ? 14 : 22)) return;
+      let count = 0;
+      for (const node of this.active) if (node.group === group && !node.preview) count++;
+      if (!preview && count >= config[2]) return;
+
+      const alt = kind + '-alt';
+      const useAlt = this.variants.has(kind);
+      const buffer = this.buffers.get(useAlt ? alt : kind) || this.buffers.get(useAlt ? kind : alt);
+      if (!buffer) return;
+      if (alternate.has(kind)) {
+        if (useAlt) this.variants.delete(kind);
+        else this.variants.add(kind);
+      }
+      if (!preview) this.last.set(group, now);
+      const gain = config[0] * attenuation / Math.sqrt(1 + count * 0.26);
+      const cutoff = proximity < 0.96 ? 1200 + 13500 * proximity ** 2 : 0;
+      const { source, level } = this.source(kind, buffer, pan, gain, kind === 'field', preview, cutoff);
+      const drivePreview = preview && (kind === 'tracks' || kind === 'engine');
+      if (drivePreview) {
+        level.setValueAtTime(0, now);
+        level.linearRampToValueAtTime(gain, now + 0.15);
+        level.setTargetAtTime(0, now + 2.7, 0.16);
+      }
+      source.group = group;
+      if (point && kind !== 'whistle') source.playbackRate.value = 1 + 0.024 * Math.sin(++this.shotIndex * 2.41);
       source.start(now);
-      if (ui) source.stop(now + 0.115);
+      if (drivePreview) this.safeStop(source, now + 3.6);
       return source;
     }
 
-    fire(soldier, antiArmor = false) {
+    fire(soldier, antiArmor = false, target = null) {
       const kind = soldier.spec.isTank ? 'cannon' : antiArmor ? 'rocket' :
         soldier.type === 'mg' || soldier.spec.role === 'vehicle' ? 'burst' :
           soldier.id % 2 ? 'carbine' : 'rifle';
-      this.play(kind, soldier);
+      const shot = this.play(kind, soldier);
+      // A passing round is heard at the receiving end. Never pan it toward a hidden shooter.
+      if (shot && target?.team === 'blue' && !target.spec.armor && !soldier.spec.isTank &&
+          !antiArmor && this.shotIndex % 4 === 0) this.play('snap', target);
     }
 
-    cancelVoice() {
-      const call = this.currentCall;
-      if (!call) return;
-      this.currentCall = null;
-      this.safeStop(call.source);
-      this.nodes.duck.gain.setTargetAtTime(1, this.ctx.currentTime, 0.15);
-    }
-
-    // Priorities: 0 squad chatter, 1 command, 2 warning. Only one live call, no backlog.
-    say(key, priority = 1, preview = false) {
-      if (!LINES[key] || !this.enabled || document.hidden || !this.loading || (!preview && !this.playing) ||
-          !this.settings.voice || !this.settings.master) return;
-      const now = performance.now();
-      if (!preview) {
-        if (now - (this.calls.get(key) ?? -Infinity) < (priority === 0 ? 16000 : 4500)) return;
-        if (this.currentCall && this.currentCall.priority >= priority) return;
-        if (now < this.nextCall && priority === 0) return;
-        this.calls.set(key, now);
-        this.nextCall = now + (priority === 0 ? 4700 : 2500);
-      }
-      this.cancelVoice();
-      const [role, offset, duration, line] = LINES[key];
-      const file = 'voice-' + role;
-      const call = this.currentCall = { key, priority, preview };
-      const start = () => {
-        // An unmute, reset or higher-priority call can supersede a pending download.
-        if (this.currentCall !== call) return;
-        if (!this.buffers.has(file) || document.hidden || (!preview && performance.now() - now > 2500)) {
-          this.cancelVoice();
-          return;
+    // Sample actual motion, including turning on the spot. Mix the most audible
+    // motor and track pair instead of starting a loop for every unit on the map.
+    updateVehicles(dt) {
+      if (!this.playing || !this.ctx) return;
+      this.vehicleTime += dt;
+      if (this.vehicleTime < 0.10) return;
+      const elapsed = this.vehicleTime;
+      this.vehicleTime = 0;
+      let best = null;
+      const consider = (unit, tracked, topSpeed) => {
+        const previous = this.positions.get(unit);
+        const heading = unit.facing ?? unit.angle ?? 0;
+        this.positions.set(unit, { x: unit.x, y: unit.y, heading });
+        if (unit.team === 'red' && !this.game.isWorldPointVisibleToBlue(unit.x, unit.y)) return;
+        const [pan, volume] = this.spatial(unit);
+        if (volume < 0.15) return;
+        let motion = 0;
+        if (previous) {
+          const speed = Math.hypot(unit.x - previous.x, unit.y - previous.y) / elapsed;
+          const turn = tracked ? Math.abs(Math.sin(heading - previous.heading)) / elapsed : 0;
+          motion = Math.min(1, Math.max(speed / topSpeed, turn / 2.5));
         }
-        this.play('radio', null, preview);
-        const source = call.source = this.ctx.createBufferSource();
-        source.buffer = this.buffers.get(file);
-        source.connect(this.nodes.voice);
-        this.nodes.duck.gain.setTargetAtTime(0.38, this.ctx.currentTime, 0.035);
-        source.onended = () => {
-          source.disconnect();
-          if (this.currentCall !== call) return;
-          this.currentCall = null;
-          this.nodes.duck.gain.setTargetAtTime(1, this.ctx.currentTime, 0.17);
-        };
-        source.start(this.ctx.currentTime + 0.045, offset, duration);
-        if (preview) this.status(ROLES[role] + ' · ' + line);
+        const score = volume * (0.36 + motion) * (tracked ? 1.45 : 1);
+        if (!best || score > best.score) best = { score, pan, volume, motion, tracked };
       };
-      if (this.buffers.has(file)) start();
-      else this.loading.get(file).then(start);
+      for (const s of this.game.soldiers) {
+        if (s.state === 'alive' && s.spec.role === 'vehicle') consider(s, s.spec.isTank || s.type === 'bmp', s.spec.speed);
+      }
+      for (const truck of this.game.supplyTrucks) consider(truck, false, truck.speed || 78);
+
+      const { pan = 0, volume = 0, motion = 0, tracked = false } = best || {};
+      this.vehicleLayer('engine', volume * (0.36 + 0.64 * motion), pan, (tracked ? 0.86 : 1) + 0.24 * motion);
+      this.vehicleLayer('tracks', tracked ? volume * Math.sqrt(motion) : 0, pan, 0.69 + 0.42 * motion);
+    }
+
+    vehicleLayer(kind, volume, pan, rate) {
+      const now = this.ctx.currentTime;
+      let layer = this.vehicleMix.get(kind);
+      if (!volume || !this.settings.effects || !this.settings.master) {
+        if (layer) {
+          layer.level.setTargetAtTime(0, now, 0.055);
+          this.safeStop(layer.source, now + 0.28);
+          this.vehicleMix.delete(kind);
+        }
+        return;
+      }
+      if (!layer) {
+        const buffer = this.buffers.get(kind);
+        if (!buffer) return;
+        layer = this.source(kind, buffer, pan, 0, true, false);
+        layer.source.start(now);
+        this.vehicleMix.set(kind, layer);
+      }
+      layer.level.setTargetAtTime(FX[kind][0] * volume, now, 0.12);
+      layer.pan?.setTargetAtTime(pan, now, 0.12);
+      layer.source.playbackRate.setTargetAtTime(rate, now, 0.16);
     }
 
     save() {
@@ -341,7 +337,6 @@
           this.settings[key] = Number(slider.value);
           label.textContent = slider.value + '%';
           this.setLevels();
-          if (!this.settings.voice || !this.settings.master) this.cancelVoice();
           if (this.playing && !this.field) this.sync();
           this.save();
         });
@@ -352,20 +347,19 @@
           this.unlock();
           if (!this.loading) return;
           const kind = btn.dataset.audition;
-          const role = LINES[kind]?.[0];
-          const file = role ? 'voice-' + role : kind;
-          if (!this.settings.master || !this.settings[role ? 'voice' : 'effects']) {
-            return this.status('请调高总音量和对应分组的音量');
+          if (!this.settings.master || !this.settings.effects) {
+            return this.status('请调高总音量和武器与音效音量');
           }
+          for (const source of this.active) if (source.preview) this.safeStop(source);
           this.audition = btn;
           this.status('正在加载…');
-          this.loading.get(file).then(() => {
+          const files = kind === 'engine' ? ['engine', 'tracks'] : [kind];
+          Promise.all(files.map(file => this.loading.get(file))).then(() => {
             if (!dialog.open || !this.enabled || this.audition !== btn) return;
-            if (!this.buffers.has(file)) return this.status('试听文件未加载，请刷新后重试');
-            if (role) this.say(kind, 1, true);
-            else {
-              this.status('试听 · ' + btn.textContent);
-              this.play(kind, null, true);
+            this.status('试听 · ' + btn.textContent);
+            for (const file of files) {
+              const sample = this.play(file, null, true);
+              if (!sample) this.status('试听文件未加载，请刷新后重试');
             }
           });
         });
@@ -373,7 +367,6 @@
       dialog.addEventListener('close', () => {
         this.audition = null;
         if (!this.playing) { this.stop(); return; }
-        if (this.currentCall?.preview) this.cancelVoice();
         for (const source of this.active) if (source.preview) this.safeStop(source);
       });
       this.refreshButtons();

@@ -1939,7 +1939,6 @@
         });
       }
       if (this.team === RED) {
-        g.sfx.say('incoming', 2);
         g.postTicker('远处传来敌炮齐射声，前线注意隐蔽！', 'event', '预警');
       } else {
         g.postTicker(`托管${sup.name}${best.isBunker ? '（拆堡打击！）' : (best.calibrated ? '（侦察校准！）' : '')}已锁定敌军目标`);
@@ -2223,7 +2222,6 @@
       this.fitCameraToBattle();
       this.syncMapMetaUI();
       this.updateSpeedBtn();
-      if (this.running) this.sfx.say('start');
       this.setTool('command');
       this.updateSpecialButton();
       this.renderReinforceSheet();
@@ -2772,7 +2770,6 @@
         const speaker = `${sq ? sq.label : '前线'}·${s.fullName || s.name || '士兵'}`;
         const urgent = key === 'fpv_warning' || key === 'bunker_evac';
         this.addRadio('soldier', speaker, text, { urgent });
-        this.sfx.say(key, urgent ? 2 : 0);
       }
       return text;
     }
@@ -2894,7 +2891,7 @@
         this.postTicker(`⚠ ${vehicleSq.label} 被毁，${passSq.label} 紧急跳车受损！`);
       } else if (vehicleSq.team === BLUE) {
         this.postTicker(`⇩ ${passSq.label} 已从 ${vehicleSq.label} 下车展开`);
-        this.sfx.play('chirp');
+        this.sfx.play('pencil');
       }
       this.updateContextActionButtons();
       return true;
@@ -2922,10 +2919,6 @@
     issueSquadMove(sq, ...args) {
       this.overrideSquadOrder(sq);
       this.moveSquad(sq, ...args);
-      if (sq.team === BLUE) {
-        if (sq.spec.role === 'vehicle') this.sfx.play('engine', this.getSquadCenter(sq));
-        if (sq.waypoints.length) this.sfx.say('advance', 0);
-      }
     }
 
     moveSquad(sq, tx, ty, order = 'move', targetSquadId = null, buildingId = null, waypoints = []) {
@@ -2977,7 +2970,7 @@
           this.spawnSmoke(destTunnel.x, destTunnel.y, 44, 3.2);
           if (sq.team === BLUE) {
             this.postTicker(`地道渗透：${sq.label} 从敌后出口突袭现身`);
-            this.sfx.play('chirp');
+            this.sfx.play('pencil');
           }
         }
       }
@@ -3019,7 +3012,7 @@
       });
       if (announce) {
         this.emitFactionRadio('soldier', sq.label, 'recon', '（盘旋15s校准炮火）', 6);
-        this.sfx.play('chirp');
+        this.sfx.play('pencil');
       }
       return true;
     }
@@ -3051,7 +3044,7 @@
       });
       if (announce) {
         this.emitFactionRadio('soldier', sq.label, 'fpv_launch', `（剩${sq.droneStock}架）`, 4);
-        this.sfx.play('chirp');
+        this.sfx.play('pencil');
       }
       return true;
     }
@@ -3141,12 +3134,10 @@
 
       if (team === BLUE) {
         this.emitFactionRadio('commander', '指挥部', 'airstrike_call', `（${air.name}${calibrated ? '·侦察校准' : ''}）`);
-        this.sfx.say('support');
         if (air.id === 'fpv_swarm') this.sfx.play('drone');
         if (air.id === 'missile_salvo') this.sfx.play('rocket');
       } else if (air.id === 'fpv_swarm') {
         this.emitFactionRadio('commander', '预警哨', 'airstrike_in', `（防空雷达捕捉敌方${air.name}）`);
-        this.sfx.say('swarm', 2);
       }
       if (fromPlayer) this.setTool('command');
       return true;
@@ -3229,7 +3220,7 @@
         this.textMode = useTextMode;
         this.resetWorld();
         this.setTextMode(useTextMode, false);
-        this.sfx.play('chirp');
+        this.sfx.play('pencil');
       };
 
       document.getElementById('btn-launch').addEventListener('click', () => launchNewBattle(false));
@@ -3239,7 +3230,7 @@
         if (this.loadFromSlot('auto')) {
           document.getElementById('start-overlay').classList.add('hidden');
           document.getElementById('result-modal').classList.add('hidden');
-          this.sfx.play('chirp');
+          this.sfx.play('pencil');
         }
       });
 
@@ -3592,7 +3583,7 @@
         this.postTicker(sel.droneMode === 'fpv'
           ? `✈ ${sel.label} 已切至【FPV自爆】模式（轻点敌军或远方目标俯冲猎坦，剩${sel.droneStock}架）`
           : `◉ ${sel.label} 已切至【侦察开雾】模式（轻点迷雾区放飞盘旋15s，剩${sel.droneStock}架）`);
-        this.sfx.play('chirp');
+        this.sfx.play('pencil');
         return;
       }
       if (sel && sel.passengerSquadId) {
@@ -3756,10 +3747,9 @@
         phase: 'staging', timer: 3.2, elapsed: 0, squadIds
       };
       if (fromPlayer) {
-        this.sfx.say('rally');
         this.postTicker(`协同进攻：${candidates.length} 支小队正在 (${worldToGridCode(stageX, stageY)}) 集结，准备突击 (${worldToGridCode(targetX, targetY)})！`, 'commander', '指挥部');
         this.setTool('command');
-        this.sfx.play('chirp');
+        this.sfx.play('pencil');
       }
       return true;
     }
@@ -3834,9 +3824,8 @@
             }
             if (team === BLUE) {
               const smoke = smokeCount ? `已投烟 ×${smokeCount}` : '本次未投烟';
-              this.sfx.say(smokeCount ? 'screen' : 'assault');
               this.postTicker(`协同进攻展开 · ${smoke} · ${aliveList.length} 队执行突击计划 (${worldToGridCode(op.tx, op.ty)})`, 'commander', '指挥部');
-              this.sfx.play('chirp');
+              this.sfx.play('pencil');
             }
           }
         } else {
@@ -3928,9 +3917,8 @@
 
       if (fromPlayer) {
         const names = targets.map((s) => s.label).slice(0, 3).join('、');
-        this.sfx.say('retreat', 2);
         this.postTicker(`掩护撤救 · ${smokeCount ? `已投烟 ×${smokeCount}` : '本次未投烟'} · ${names} 向安全区撤离`, 'commander', '指挥部');
-        this.sfx.play('chirp');
+        this.sfx.play('pencil');
       }
       return true;
     }
@@ -4251,7 +4239,6 @@
       const rallyX = clamp(hq.x + WORLD_W * (this.mode === 'defense' ? 0.30 : 0.22), 120, WORLD_W - 120);
       const rallyY = clamp(hq.y + rand(-WORLD_H * 0.26, WORLD_H * 0.26), 90, WORLD_H - 90);
       this.moveSquad(sq, rallyX, rallyY);
-      if (sq.spec.role === 'vehicle') this.sfx.play('engine', hq);
       this.postTicker(`增援抵达：${sq.label} 已从 HQ 出发${item.type === 'recon' ? '（点「切FPV」切换侦察/自爆模式）' : (UNIT_SPECS[item.type]?.isTank ? '（正面重甲·注意补给弹药）' : '')}`);
       if (this.isGrandMode()) {
         this.renderReinforceSheet();
@@ -4263,7 +4250,7 @@
       this.updateContextActionButtons();
       this.renderRoster();
       if (this.textMode) this.renderTextView(true);
-      this.sfx.play('chirp');
+      this.sfx.play('pencil');
     }
 
     callSupport(sup) {
@@ -4307,7 +4294,7 @@
       document.getElementById('reinforce-sheet').classList.add('hidden');
       document.getElementById('act-reinforce').classList.remove('open');
       if (this.textMode) this.renderTextView(true);
-      this.sfx.play('chirp');
+      this.sfx.play('pencil');
     }
 
     // Field radio: alerts stay readable during bursts of unit chatter.
@@ -4327,7 +4314,6 @@
       if (!lines || lines.length === 0) return false;
       const msg = `${pick(lines)}${suffix ? ' ' + suffix : ''}`;
       this.addRadio(cat, speaker, msg, { urgent: lineKey === 'airstrike_in' });
-      this.sfx.say(lineKey, 0);
       return true;
     }
 
@@ -4335,6 +4321,7 @@
       const now = this.elapsed;
       const duplicate = this.radioLog.findIndex((r) => r.cat === cat && r.speaker === speaker &&
         r.text === text && r.urgent === urgent && now - r.at < 6);
+      if (urgent && !quiet && duplicate < 0) this.sfx.play('radio');
       const previous = duplicate < 0 ? null : this.radioLog.splice(duplicate, 1)[0];
       this.radioLog.push({
         time: formatClock(now), at: now, cat, speaker, text, fac: this.playerFactionId,
@@ -4436,7 +4423,7 @@
     // --- Local Browser Save / Load System ---
     serializeState() {
       return {
-        version: '1.5.7',
+        version: '1.5.8',
         coordinatedOps: Object.fromEntries([BLUE, RED].map((team) => {
           const op = this.coordinatedOps[team];
           return [team, op ? { ...op, squadIds: op.squadIds.slice() } : null];
@@ -4540,7 +4527,7 @@
         this.updateContinueButton();
         if (!silent) {
           this.postTicker(`💾 已保存至「${SAVE_SLOTS.find((s) => s.key === slotKey)?.name || slotKey}」`, 'event', '存档');
-          this.sfx.play('chirp');
+          this.sfx.play('pencil');
         }
         return true;
       } catch (e) {
@@ -5113,7 +5100,7 @@
           const end = wps[wps.length - 1];
           this.issueSquadMove(sq, end.x, end.y, 'move', null, null, wps);
           this.postTicker(`包抄指令：${sq.label} 将沿 ${wps.length} 段折线迂回（接敌自动交替推进）`);
-          this.sfx.play('chirp');
+          this.sfx.play('pencil');
         }
         this.flankDraft = null;
         this.gesture = null;
@@ -5236,10 +5223,8 @@
         grid
       });
       if (team === BLUE) {
-        this.sfx.play('engine', origin);
-        this.sfx.say('supply');
         this.postTicker(`前线补给车已发车 → ${grid}（抵达后满弹回血并卸下3次弹药箱）`, 'event', '后勤');
-        this.sfx.play('chirp');
+        this.sfx.play('pencil');
       }
       if (fromPlayer) this.setTool('command');
       return true;
@@ -5311,7 +5296,7 @@
           this.issueSquadMove(selected, vc.x, vc.y, 'embark', null, null, []);
           selected.embarkTargetId = hitBlue.id;
           this.postTicker(`↥ ${selected.label} 正在登乘 ${hitBlue.label}`);
-          this.sfx.play('chirp');
+          this.sfx.play('pencil');
           return;
         }
         // Engineer taps damaged friendly vehicle -> move to repair!
@@ -5320,7 +5305,7 @@
           const vc = this.getSquadCenter(hitBlue);
           this.issueSquadMove(selected, vc.x, vc.y, 'move');
           this.postTicker(`🔧 ${selected.label} 前往抢修 ${hitBlue.label}`);
-          this.sfx.play('chirp');
+          this.sfx.play('pencil');
           return;
         }
       }
@@ -5340,7 +5325,7 @@
       if (dropHit && !enemyHit) {
         this.issueSquadMove(selected, dropHit.x, dropHit.y, 'move');
         this.postTicker(`📦 ${selected.label} 全速前去抢占空投（${dropHit.grid}）！`);
-        this.sfx.play('chirp');
+        this.sfx.play('pencil');
         return;
       }
 
@@ -5349,7 +5334,7 @@
       if (crateHit && !enemyHit) {
         this.issueSquadMove(selected, crateHit.x, crateHit.y, 'move');
         this.postTicker(`${selected.label} 前往弹药补给箱 (${crateHit.grid}) 补弹`);
-        this.sfx.play('chirp');
+        this.sfx.play('pencil');
         return;
       }
 
@@ -5375,7 +5360,7 @@
         const ec = this.getSquadCenter(enemyHit);
         this.issueSquadMove(selected, ec.x, ec.y, 'attack', enemyHit.id);
         this.emitFactionRadio('soldier', selected.label, 'attack', `→ ${enemyHit.label}`, 3);
-        this.sfx.play('chirp');
+        this.sfx.play('pencil');
         return;
       }
 
@@ -5388,7 +5373,7 @@
             const ec = this.getSquadCenter(enemyOcc);
             this.issueSquadMove(selected, ec.x, ec.y, 'attack', enemyOcc.id);
             this.emitFactionRadio('soldier', selected.label, 'attack', `→ ${bldg.label}(${enemyOcc.label})`, 3);
-            this.sfx.play('chirp');
+            this.sfx.play('pencil');
             return;
           }
           this.issueSquadMove(selected, bldg.x + bldg.w / 2, bldg.y + bldg.h / 2, 'garrison', null, bldg.id);
@@ -5481,6 +5466,7 @@
         if (s.state !== 'dead' && !s.embarked) this.updateSoldier(s, dt);
       }
 
+      this.sfx.updateVehicles(dt);
       this.updateGrenades(dt);
       this.updateArtillery(dt);
       this.updateSmokes(dt);
@@ -5552,9 +5538,8 @@
         if (prev !== sec.owner && sec.owner !== null) {
           this.recomputeSupplyNetwork();
           const cutWarning = sec.owner === BLUE && !sec.connected.blue ? '（⚠ 公路尚未与 HQ 连通）' : '';
-          this.sfx.say(sec.owner === BLUE ? 'captured' : 'lost');
           this.postTicker(`🚩 据点易主：「${sec.name}」已被${sec.owner === BLUE ? '我军' : '敌军'}占领${cutWarning}`, 'event', '战况', sec.owner === RED);
-          this.sfx.play('chirp');
+          this.sfx.play('pencil');
         }
         if (sec.owner === BLUE) {
           blueHeld++;
@@ -5605,7 +5590,6 @@
       this.waveSpawnQueue = 2 + this.wave;
       this.waveCheckTimer = 0.2;
       this.postTicker(`⚠️ 警报：敌军第 ${this.wave}/${this.maxWaves} 波攻势发起！`, 'event', '预警');
-      this.sfx.say('wave', 2);
     }
 
     spawnDefenseWaveUnit() {
@@ -5713,9 +5697,8 @@
             if (this.supplyCrates.length > 6) this.supplyCrates.shift();
             if (tr.team === BLUE) {
               this.floatingTexts.push({ x: tr.x, y: tr.y - 12, text: `+满弹/弹药箱×${crate.charges}`, color: COLORS.olive, t: 1.9 });
-              this.sfx.say('delivered', 0);
               this.postTicker(`前线补给车已抵达 (${crate.grid})，卸下 ${crate.charges} 次弹药补给箱！`, 'event', '后勤');
-              this.sfx.play('chirp');
+              this.sfx.play('pencil');
             }
           } else {
             this.supply[tr.team] = Math.min(this.getMaxSupply(), this.supply[tr.team] + 18);
@@ -5795,9 +5778,8 @@
       };
       this.airdrops.push(drop);
       const rewardTxt = this.mode === 'defense' ? `+${drop.supplyBonus}补给` : `+${drop.scoreBonus}分 / +${drop.supplyBonus}补给`;
-      this.sfx.say('drop');
       this.postTicker(`📦 空投预警：补给箱正降落于 ${drop.grid}！抢占立即 ${rewardTxt}`, 'event', '空投');
-      this.sfx.play('chirp');
+      this.sfx.play('pencil');
       return drop;
     }
 
@@ -5820,7 +5802,7 @@
             this.particles.push({ x: d.x, y: d.y, r: 8, maxR: d.radius, color: '#f2b632', ring: true, t: 0.7, maxT: 0.7 });
             const rewardTxt = this.mode === 'defense' ? `+${d.supplyBonus}补给` : `+${d.scoreBonus}分`;
             this.postTicker(`📦 空投箱已落地（${d.grid}）！速派部队抢占 ${rewardTxt}`, 'event', '空投');
-            this.sfx.play('chirp');
+            this.sfx.play('pencil');
           }
           continue;
         }
@@ -5878,7 +5860,7 @@
             'event',
             '空投'
           );
-          this.sfx.play('chirp');
+          this.sfx.play('pencil');
           this.airdrops.splice(i, 1);
         }
       }
@@ -5964,7 +5946,6 @@
           if (st.team === RED && !st.aborted && !st.playerWarned && this.isAirStrikeDetectedBy(st, BLUE)) {
             st.playerWarned = true;
             this.postTicker(st.kind === 'missile' ? '警报：高空发现敌方战术导弹逼近！' : '警报：低空发现敌方战机逼近！', 'event', '预警');
-            this.sfx.say(st.kind === 'missile' ? 'missile' : 'air', 2);
             if (st.kind === 'missile') this.sfx.play('whistle');
           }
           if (st.timer <= 0) {
@@ -6262,7 +6243,7 @@
               if (sq.team === BLUE) {
                 if (spk) this.speakSoldier(spk, 'bunker_enter', { tone: 'cheer', cooldown: 8 });
                 this.postTicker(`${sq.label} 修筑野战地堡完毕并进驻（HP 280）！`, 'event', '工事');
-                this.sfx.play('chirp');
+                this.sfx.play('pencil');
               }
             }
           }
@@ -6600,7 +6581,7 @@
               this.stats.iedsDefused++;
               this.emitFactionRadio('soldier', sq.label, 'defuse', '（+12补给）', 4);
             }
-            this.sfx.play('chirp');
+            this.sfx.play('pencil');
           }
           return;
         }
@@ -6619,7 +6600,6 @@
             s.y += Math.sin(a) * s.spec.speed * em * dt;
             s.facing = a;
           } else {
-            if (s.team === BLUE && !(s.repairTimer > 0)) this.sfx.say('repairing', 0);
             veh.hp = Math.min(veh.maxHp, veh.hp + 28 * dt);
             s.repairTimer = (s.repairTimer || 0) - dt;
             if (s.repairTimer <= 0) {
@@ -6629,7 +6609,7 @@
             }
             if (veh.hp >= veh.maxHp && s.team === BLUE) {
               this.emitFactionRadio('soldier', sq.label, 'repair', '', 6);
-              this.sfx.play('chirp');
+              this.sfx.play('pencil');
             }
           }
           return;
@@ -6976,7 +6956,7 @@
             this.explode(foe.x, foe.y, s.spec.heBlast, s.spec.isTank ? 36 : 26, s.team);
           }
           if (s.team === RED) this.emitSoundRipple(s.x, s.y, s.spec.armor ? 56 : 34, COLORS.red);
-          this.sfx.fire(s);
+          this.sfx.fire(s, false, foe);
         }
       }
     }
@@ -7107,7 +7087,7 @@
             this.emitFactionRadio('soldier', sq.label, 'evac', `（${dest.label}·+1票/+15补给）`, 4);
           }
           this.floatingTexts.push({ x: dest.x, y: dest.y - 16, text: '+1票 +15补给', color: COLORS.olive, t: 1.6 });
-          this.sfx.play('chirp');
+          this.sfx.play('pencil');
         }
         return true;
       }
@@ -7411,7 +7391,6 @@
     finishGame(victory, message) {
       this.gameOver = true; this.running = false;
       this.sfx.stop();
-      this.sfx.say(victory ? 'victory' : 'defeat', 2, true);
       const preset = MAP_SIZES[this.mapSize] || MAP_SIZES.standard;
       document.getElementById('result-stamp').textContent = victory ? '战役胜利' : '防线失守';
       document.getElementById('result-title').textContent = victory ? '作战成功' : '作战失败';
@@ -9240,7 +9219,7 @@
         btn.classList.toggle('active', this.textMode);
       }
       if (typeof document !== 'undefined') {
-        document.title = this.textMode ? '项目进度备忘 · 实时同步' : 'Defilade · 纸上战线 v1.5.7';
+        document.title = this.textMode ? '项目进度备忘 · 实时同步' : 'Defilade · 纸上战线 v1.5.8';
       }
       const cmdOpen = this.cmdViewMode !== 'off';
       document.getElementById('commander-drawer')?.classList.toggle('hidden', this.textMode || !cmdOpen);
@@ -9438,16 +9417,15 @@
           this.postTicker(`${sel.label} 已执行侧翼包抄，目标「${sec.name}」`);
         } else {
           this.issueSquadMove(sel, sec.x, sec.y, 'move');
-          this.sfx.say('charge', 0);
           this.postTicker(`${sel.label} 正在推进至「${sec.name}」`);
         }
-        this.sfx.play('chirp');
+        this.sfx.play('pencil');
       } else if (act === 'contest-airdrop') {
         const drop = (this.airdrops || []).find((d) => d.id === Number(data.id));
         if (drop) {
           this.issueSquadMove(sel, drop.x, drop.y, 'move');
           this.postTicker(`${sel.label} 全速前去抢占空投（${drop.grid}）`);
-          this.sfx.play('chirp');
+          this.sfx.play('pencil');
         }
       } else if (act === 'attack-enemy') {
         const enemy = this.squads.find((s) => s.id === Number(data.id) && s.team === RED && !s.dead);
@@ -9455,7 +9433,7 @@
           const ec = this.getSquadCenter(enemy);
           this.issueSquadMove(sel, ec.x, ec.y, 'attack', enemy.id);
           this.emitFactionRadio('soldier', sel.label, 'attack', `→ ${enemy.label}`, 2);
-          this.sfx.play('chirp');
+          this.sfx.play('pencil');
         }
       } else if (act === 'scout-ghost') {
         const gx = clamp(Number(data.x) || WORLD_W * 0.5, 60, WORLD_W - 60);
@@ -9497,7 +9475,7 @@
             this.issueSquadMove(sel, vc.x, vc.y, 'embark', null, null, []);
             sel.embarkTargetId = carrier.id;
             this.postTicker(`${sel.label} 正在登乘 ${carrier.label}`);
-            this.sfx.play('chirp');
+            this.sfx.play('pencil');
           }
         }
       } else if (act === 'repair-nearest') {
@@ -9517,7 +9495,7 @@
             const vc = this.getSquadCenter(dmgVeh);
             this.issueSquadMove(sel, vc.x, vc.y, 'move');
             this.postTicker(`${sel.label} 前往抢修 ${dmgVeh.label}`);
-            this.sfx.play('chirp');
+            this.sfx.play('pencil');
           }
         }
       } else if (act === 'call-resupply') {
@@ -9528,7 +9506,7 @@
         if (crate) {
           this.issueSquadMove(sel, crate.x, crate.y, 'move');
           this.postTicker(`${sel.label} 正在前往弹药补给箱 (${crate.grid}) 补弹`);
-          this.sfx.play('chirp');
+          this.sfx.play('pencil');
         }
       } else if (act === 'enter-bunker') {
         if (sel.spec.armor || sel.spec.role === 'vehicle' || sel.embarkedVehicleId) {
