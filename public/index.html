@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>Defilade · 纸上战线</title>
-  <meta name="description" content="俯视角纸面战术地图即时战略原型：智能步兵寻找掩体、自动发烟、飞扑躲雷、担架/绳索救援、手指画战壕与防空网拦截无人机。" />
+  <title>Defilade · 纸上战线 v1.0</title>
+  <meta name="description" content="俯视角纸面战术地图即时战略：双层战争迷雾、方向遮蔽掩体、交替推进、弹药与可切断公路补给线、分级伤员后送、侦察无人机班与自动引爆公路IED。" />
   <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
@@ -23,12 +23,12 @@
           <span class="side-tag red">敌</span>
         </div>
         <div id="wave-widget" class="wave-widget hidden">
-          <span id="wave-label" class="wave-label">筹备 18s</span>
+          <span id="wave-label" class="wave-label">筹备 15s</span>
         </div>
         <div class="supply-pill" title="补给点与每秒增长">
           <span class="supply-icon" aria-hidden="true">◈</span>
-          <span id="supply-value" class="num">180</span>
-          <span id="supply-rate" class="rate">+7/s</span>
+          <span id="supply-value" class="num">150</span>
+          <span id="supply-rate" class="rate">+5/s</span>
         </div>
       </div>
 
@@ -59,14 +59,14 @@
     <main id="map-stage">
       <canvas id="battle-canvas"></canvas>
 
-      <!-- Trench Draft Floating Bar -->
+      <!-- Active Tool Banner -->
       <div id="mode-banner" class="mode-banner hidden" role="status">
-        <span id="mode-banner-text">单指拖动绘制战壕线段</span>
-        <span id="mode-banner-cost" class="num">8 补给/段</span>
+        <span id="mode-banner-text">单指拖动绘制包抄路径</span>
+        <span id="mode-banner-cost" class="num"></span>
         <button id="btn-cancel-mode" class="mini-btn" type="button">完成</button>
       </div>
 
-      <!-- Mini-Map / Radar (Compact corner) -->
+      <!-- Mini-Map / Radar -->
       <div id="minimap-wrap" class="minimap-wrap" title="点击或拖动小地图跳转视角">
         <canvas id="minimap-canvas" width="128" height="80"></canvas>
       </div>
@@ -82,6 +82,7 @@
       <div id="selection-chip" class="selection-chip hidden">
         <span id="sel-name">步兵班</span>
         <span id="sel-state" class="sel-state">待命</span>
+        <span id="sel-ammo" class="sel-detail">弹100%</span>
         <span id="sel-detail" class="sel-detail">5/5</span>
       </div>
     </main>
@@ -100,19 +101,19 @@
       <!-- Squad Roster Pills -->
       <div id="squad-roster" class="squad-roster" role="tablist" aria-label="己方小队"></div>
 
-      <!-- Primary Action Buttons -->
+      <!-- Primary 5-Button Action Bar -->
       <div id="action-bar" class="action-bar">
         <button id="act-command" class="act-btn active" type="button" data-tool="command">
           <span class="act-sym">⌖</span>
           <span class="act-lbl">指挥</span>
         </button>
-        <button id="act-trench" class="act-btn" type="button" data-tool="trench">
-          <span class="act-sym">〰</span>
-          <span class="act-lbl">画战壕</span>
+        <button id="act-flank" class="act-btn" type="button" data-tool="flank">
+          <span class="act-sym">⤳</span>
+          <span class="act-lbl">画包抄</span>
         </button>
-        <button id="act-net" class="act-btn" type="button" data-tool="net">
-          <span class="act-sym">⌗</span>
-          <span class="act-lbl">防空网</span>
+        <button id="act-foxhole" class="act-btn" type="button" data-tool="foxhole">
+          <span class="act-sym">◡</span>
+          <span class="act-lbl">散兵坑</span>
         </button>
         <button id="act-special" class="act-btn" type="button" data-tool="special">
           <span id="act-special-sym" class="act-sym">◎</span>
@@ -128,20 +129,20 @@
     <!-- Start / Mission Briefing Overlay -->
     <div id="start-overlay" class="overlay">
       <div class="paper-modal start-modal">
-        <div class="modal-stamp">作战图纸 · 01</div>
+        <div class="modal-stamp">正式逻辑 · v1.0</div>
         <h1>Defilade · 纸上战线</h1>
-        <p class="modal-sub">俯视角纸面战术地图 · 体验会找掩体、自动发烟、飞扑躲雷、担架/绳索救人的智能士兵。</p>
+        <p class="modal-sub">双层战争迷雾 · 方向遮蔽角与交替推进 · 弹药/补给线 · 分级伤员后送 · 侦察无人机与自动引爆IED。</p>
 
         <div class="picker-group">
           <span class="picker-label">作战模式</span>
           <div class="seg-row" id="mode-picker">
             <button class="seg-btn active" type="button" data-mode="frontlines">
               <strong>前线争夺</strong>
-              <small>推线夺点 · 120票</small>
+              <small>推线断补给 · 120票</small>
             </button>
             <button class="seg-btn" type="button" data-mode="defense">
-              <strong>战壕死守</strong>
-              <small>筹备布防 · 抵御6波</small>
+              <strong>阵地死守</strong>
+              <small>布防筹备 · 抵御6波</small>
             </button>
           </div>
         </div>
@@ -152,25 +153,25 @@
             <button class="faction-btn active" type="button" data-faction="west">
               <span class="fac-code">W</span>
               <strong>西方联军</strong>
-              <small>精锐步兵·标枪·迫击炮</small>
+              <small>侦察机班·标枪·快救</small>
             </button>
             <button class="faction-btn" type="button" data-faction="east">
               <span class="fac-code">E</span>
               <strong>东方重装</strong>
-              <small>工兵速壕·重机枪·BMP</small>
+              <small>工兵排雷·机枪·BMP</small>
             </button>
             <button class="faction-btn" type="button" data-faction="rebels">
               <span class="fac-code">R</span>
               <strong>叛军游击</strong>
-              <small>挖地道·无人车·皮卡RPG</small>
+              <small>自动IED·地道·皮卡</small>
             </button>
           </div>
         </div>
 
         <div class="gesture-hint">
-          <span>单指点选/下令</span>
-          <span>双指缩放/平移</span>
-          <span>切「画战壕」涂抹布防</span>
+          <span>单指点令 / 排查 ?</span>
+          <span>切「画包抄」拖绘折线</span>
+          <span>双指缩放 / 随时暂停</span>
         </div>
 
         <button id="btn-launch" class="primary-cta" type="button">展开作战地图</button>
@@ -181,22 +182,23 @@
     <div id="manual-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="manual-title">
       <div class="paper-modal manual-modal">
         <div class="modal-head">
-          <h2 id="manual-title">战术图例与操作说明</h2>
+          <h2 id="manual-title">v1.0 战术图例与操作说明</h2>
           <button id="btn-close-manual" class="mini-btn" type="button">关闭</button>
         </div>
         <div class="legend-grid">
-          <div class="legend-item"><span class="lg-chip lg-blue"></span> 蓝方小队 / 绿盾弧=有效掩体</div>
-          <div class="legend-item"><span class="lg-chip lg-red"></span> 红方敌军 / 红色双虚线=动态前线</div>
-          <div class="legend-item"><span class="lg-chip lg-trench"></span> 棕色锯齿线=战壕（点击可铺防空网）</div>
-          <div class="legend-item"><span class="lg-chip lg-net"></span> 交叉网格=防空网（拦截FPV无人机）</div>
-          <div class="legend-item"><span class="lg-chip lg-bldg"></span> 建筑蓝图可点击驻守；炸塌成废墟掩体</div>
-          <div class="legend-item"><span class="lg-chip lg-rescue"></span> <strong>三段救援</strong>：双医担架 / 单医拖拽 / <strong>虚线绳索拖救</strong></div>
+          <div class="legend-item"><span class="lg-chip lg-fog"></span><span>暗纸区=战争迷雾 / 铅笔 <strong>?</strong>=过时残影 / 红圈=声源波纹</span></div>
+          <div class="legend-item"><span class="lg-chip lg-blue"></span><span>绿盾弧=有效方向掩体；绕后触发 <strong>!侧袭</strong> 失效</span></div>
+          <div class="legend-item"><span class="lg-chip lg-road"></span><span>蓝色实线=补给连通公路；红色虚线=被截断孤立区</span></div>
+          <div class="legend-item"><span class="lg-chip lg-light"></span><span>黄十字=轻伤（绳救/原地包扎4s起立，不扣票）</span></div>
+          <div class="legend-item"><span class="lg-chip lg-crit"></span><span>红十字=重伤（<strong>预扣1票</strong>，医疗担架后送连通点<strong>返票+补给</strong>）</span></div>
+          <div class="legend-item"><span class="lg-chip lg-trench"></span><span>半月散兵坑 / 破损与瓦砾建筑 / 倒木 / 弹坑皆可作掩体</span></div>
+          <div class="legend-item"><span class="lg-chip lg-ied"></span><span>叛军「埋IED」=公路隐蔽<strong>自动引爆</strong>（东方工兵靠近排雷）</span></div>
         </div>
         <ul class="manual-tips">
-          <li><strong>触屏操作</strong>：单指点小队卡片或地图选中；点敌军集火、点房屋驻守、点空地移动；双指捏合缩放与拖拽视野（桌面支持滚轮与右键下令）。</li>
-          <li><strong>画战壕</strong>：选中底部「画战壕」后在地图上直接划线，最近步兵/工兵会自动跑去挖掘。</li>
-          <li><strong>防空网</strong>：选中「防空网」后轻点己方已挖好的战壕，就能盖上反 FPV 拦截网。</li>
-          <li><strong>托管观察</strong>：开启顶栏「托管」后，友军指挥官 AI 会接管战局，随时仍可手动介入。</li>
+          <li><strong>侦察无人机班（占编制）</strong>：增援招募后，选中该班轻点目标即可派出无武装侦察机盘旋 15s，开雾并校准己方炮火。</li>
+          <li><strong>画包抄</strong>：选中「画包抄」在纸面上拖出折线，步兵班会沿路线迂回，接敌时自动分 A/B 组交替掩护推进。</li>
+          <li><strong>弹药约束</strong>：小队卡片内嵌弹药条（蓝=充足 / 琥珀=&lt;20%降速 / 红=哑火），靠近己方公路补给车即可补满。</li>
+          <li><strong>快捷键（桌面）</strong>：右键强制下令，滚轮缩放，<code>Space</code> 暂停/继续，<code>1–9</code> 切换小队。</li>
         </ul>
         <div class="manual-actions">
           <button id="btn-restart-from-manual" class="secondary-cta" type="button">重新开局 / 换阵营</button>
