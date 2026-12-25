@@ -515,6 +515,13 @@
     return Math.abs(d);
   }
 
+  function normalizeAngleDiff(target, current) {
+    let d = target - current;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    return d;
+  }
+
   function segPointClosest(px, py, x1, y1, x2, y2) {
     const dx = x2 - x1;
     const dy = y2 - y1;
@@ -1184,6 +1191,7 @@
       this.profile = DIFFICULTY_PROFILES[difficulty] || DIFFICULTY_PROFILES.veteran;
       this.timer = team === RED ? 0.9 : 1.1;
       this.advisoryTimer = 0.25;
+      this.assaultWaveCd = 0;
       this.posture = 'EXPAND';
       this.postureAge = 0;
       this.focusSector = null;
@@ -1220,6 +1228,7 @@
 
     decayMemory(dt) {
       this.postureAge += dt;
+      if (this.assaultWaveCd > 0) this.assaultWaveCd = Math.max(0, this.assaultWaveCd - dt);
       for (const [id, m] of [...this.intelMemory.entries()]) {
         m.t -= dt;
         if (m.t <= 0) this.intelMemory.delete(id);
@@ -1567,11 +1576,27 @@
           !sq.embarkedVehicleId && !sq.passengerSquadId && sq.ammo > 30 &&
           ['technical', 'guerrilla', 'sapper', 'rifle'].includes(sq.type)
         );
+        const fmtNode = (id) => {
+          if (id === 'HQ_B') return '蓝方HQ';
+          if (id === 'HQ_R') return '红方HQ';
+          const mapG = { A: 'α', B: 'β', C: 'γ', D: 'δ', E: 'ε' };
+          return mapG[id] || id;
+        };
         for (let r = 0; r < Math.min(desiredRaiders, raidCandidates.length, Math.max(1, intel.combatSquads.length - 1)); r++) {
           const sq = raidCandidates[r];
           const edge = edgePool[r % edgePool.length];
           const mid = edge.pts[Math.floor(edge.pts.length / 2)];
-          raiderMap.set(sq.id, { x: clamp(mid.x + rand(-24, 24), 95, WORLD_W - 95), y: clamp(mid.y + rand(-24, 24), 90, WORLD_H - 90), edgeLabel: `${edge.from}-${edge.to}` });
+          raiderMap.set(sq.id, { x: clamp(mid.x + rand(-24, 24), 95, WORLD_W - 95), y: clamp(mid.y + rand(-24, 24), 90, WORLD_H - 90), edgeLabel: `${fmtNode(edge.from)}-${fmtNode(edge.to)}公路` });
+        }
+      }
+
+      // Synchronized coordinated assault wave in ASSAULT posture (v1.5.5)
+      if (this.posture === 'ASSAULT' && this.assaultWaveCd <= 0 && intel.combatSquads.length >= 3 && !g.coordinatedOps?.[this.team]) {
+        if (g.orderCoordinatedAssault(this.team, focus.x, focus.y, false)) {
+          this.assaultWaveCd = 24;
+          plan.deployment.push({ label: '主力编队', role: '协同突击', target: focus.name });
+          plan.arrows.push({ kind: 'main', x1: home.x, y1: home.y, x2: focus.x, y2: focus.y, label: '协同突击' });
+          return plan;
         }
       }
 
@@ -1585,6 +1610,25 @@
       for (const sq of intel.mySquads) {
         if (sq.embarkedVehicleId) continue;
         const c = g.getSquadCenter(sq);
+
+        // Keep active retreat_rescue squads focused on extracting wounded
+        if (sq.order === 'retreat_rescue') {
+          plan.deployment.push({ label: sq.label, role: '掩护撤救', target: '安全区' });
+          continue;
+        }
+
+        // Auto Retreat-Rescue when combat infantry has downed wounded under fire or drops below 45% HP
+        if (!sq.spec.armor && sq.spec.role !== 'vehicle' && sq.spec.role !== 'medic') {
+          const aliveSols = g.getAliveSoldiers(sq);
+          const hasDownedUnderFire = sq.soldiers.some((s) => (s.state === 'wounded_light' || s.state === 'wounded_critical') && s.underFireTimer > 0.2);
+          const curHp = aliveSols.reduce((acc, s) => acc + s.hp, 0);
+          const maxHp = Math.max(1, sq.spec.count * sq.spec.hp);
+          if (aliveSols.length > 0 && (hasDownedUnderFire || (curHp / maxHp < 0.45 && aliveSols.some((s) => s.underFireTimer > 0.2)))) {
+            g.orderRetreatRescue(this.team, sq, false);
+            plan.deployment.push({ label: sq.label, role: '掩护撤救', target: '后送伤员' });
+            continue;
+          }
+        }
 
         // Hard ammo discipline
         if (sq.ammo <= (sq.spec.isTank ? 15 : 6) || (this.posture === 'REGROUP_RESUPPLY' && sq.ammo < 42 && sq.spec.role !== 'medic' && sq.spec.role !== 'aa')) {
@@ -1931,7 +1975,9 @@
       const fuseBase = this.team === RED ? 2.6 : 2.1;
       for (let i = 0; i < count; i++) {
         g.artillery.push({
+          id: g.nextId++,
           team: this.team,
+          barrageIdx: i,
           x: clamp(best.x + rand(-spread, spread), 60, WORLD_W - 60),
           y: clamp(best.y + rand(-spread, spread), 60, WORLD_H - 60),
           fuse: fuseBase + i * 0.55,
@@ -1941,7 +1987,7 @@
         });
       }
       if (this.team === RED) {
-        g.postTicker(`敌方${sup.name}${best.isBunker ? '（针对堡垒！）' : (best.calibrated ? '（敌侦察机校准！）' : '')}来袭，红圈规避！`);
+        g.postTicker('远处传来敌炮齐射声，前线注意隐蔽！', 'event', '预警');
       } else {
         g.postTicker(`托管${sup.name}${best.isBunker ? '（拆堡打击！）' : (best.calibrated ? '（侦察校准！）' : '')}已锁定敌军目标`);
       }
@@ -2000,6 +2046,8 @@
       this.flankDraft = null;
       this.airDraft = null;
       this.trenchDraft = null;
+      this.coordinatedOps = { blue: null, red: null };
+      this.recentExplosions = [];
       this.cmdViewMode = 'off'; // off | blue | red | both
       this.spectateNoFog = false;
       this.miniDragging = false;
@@ -2026,6 +2074,15 @@
       this.updateContinueButton();
       this.handleResize();
       window.addEventListener('resize', () => this.handleResize());
+      if (typeof ResizeObserver !== 'undefined') {
+        const stageEl = document.getElementById('map-stage');
+        if (stageEl) {
+          this._stageResizeObs = new ResizeObserver(() => {
+            if (!this.textMode) this.handleResize();
+          });
+          this._stageResizeObs.observe(stageEl);
+        }
+      }
       window.addEventListener('keydown', (e) => this.handleKeyDown(e));
       document.addEventListener('visibilitychange', () => {
         if (document.hidden && this.running && !this.gameOver) this.saveToSlot('auto', true);
@@ -2132,6 +2189,8 @@
       this.flankDraft = null;
       this.airDraft = null;
       this.trenchDraft = null;
+      this.coordinatedOps = { blue: null, red: null };
+      this.recentExplosions = [];
 
       this.stats = {
         kills: 0,
@@ -2558,8 +2617,10 @@
     clampCamera() {
       const halfW = this.viewW / (2 * this.cam.zoom);
       const halfH = this.viewH / (2 * this.cam.zoom);
-      this.cam.x = halfW >= WORLD_W / 2 ? WORLD_W / 2 : clamp(this.cam.x, halfW - 60, WORLD_W - halfW + 60);
-      this.cam.y = halfH >= WORLD_H / 2 ? WORLD_H / 2 : clamp(this.cam.y, halfH - 50, WORLD_H - halfH + 50);
+      const minX = halfW - 60, maxX = WORLD_W - halfW + 60;
+      const minY = halfH - 50, maxY = WORLD_H - halfH + 50;
+      this.cam.x = minX >= maxX ? WORLD_W / 2 : clamp(this.cam.x, minX, maxX);
+      this.cam.y = minY >= maxY ? WORLD_H / 2 : clamp(this.cam.y, minY, maxY);
     }
 
     screenToWorld(sx, sy) {
@@ -2644,6 +2705,7 @@
           x: clamp(x + Math.cos(ang) * spread, 45, WORLD_W - 45),
           y: clamp(y + Math.sin(ang) * spread, 45, WORLD_H - 45),
           facing: team === BLUE ? 0 : Math.PI,
+          turretAngle: team === BLUE ? 0 : Math.PI,
           hp: spec.hp,
           maxHp: spec.hp,
           suppression: 0,
@@ -3022,6 +3084,7 @@
       const cy = clamp((sy + ey) / 2, 70, WORLD_H - 70);
       const calibrated = this.reconDrones.some((d) => d.team === team && dist(d.x, d.y, cx, cy) <= d.vision + 50);
 
+      const hasBlueAA = team === RED ? this.hasTeamAirWarning(BLUE) : true;
       if (air.id === 'cas_airstrike') {
         let ang = angleTo(sx, sy, ex, ey);
         let x1 = sx, y1 = sy, x2 = ex, y2 = ey;
@@ -3045,7 +3108,8 @@
           aaHits: 0,
           aborted: false,
           bombsDropped: 0,
-          calibrated
+          calibrated,
+          playerWarned: team === BLUE || hasBlueAA
         });
       } else if (air.id === 'missile_salvo') {
         const hq = this.map.hqs[team];
@@ -3060,7 +3124,8 @@
           maxTimer: 3.1,
           aaHits: 0,
           aborted: false,
-          calibrated
+          calibrated,
+          playerWarned: team === BLUE || hasBlueAA
         });
       } else if (air.id === 'fpv_swarm') {
         let origin = this.map.hqs[team];
@@ -3089,8 +3154,8 @@
       if (team === BLUE) {
         this.emitFactionRadio('commander', '指挥部', 'airstrike_call', `（${air.name}${calibrated ? '·侦察校准' : ''}）`);
         this.sfx.play('boom');
-      } else {
-        this.emitFactionRadio('commander', '预警哨', 'airstrike_in', `（敌方${air.name}）`);
+      } else if (hasBlueAA || air.id === 'fpv_swarm') {
+        this.emitFactionRadio('commander', '预警哨', 'airstrike_in', `（防空雷达捕捉敌方${air.name}）`);
         this.sfx.play('boom');
       }
       if (fromPlayer) this.setTool('command');
@@ -3224,7 +3289,27 @@
         if (this.tool === 'trench_line') {
           this.triggerSelectedFoxhole();
           this.setTool('command');
+        } else if (this.tool === 'assault') {
+          const sec = this.map.sectors.find((s) => s.id === 'B' && s.owner !== BLUE)
+            || this.map.sectors.find((s) => s.owner !== BLUE)
+            || this.map.sectors[0];
+          this.orderCoordinatedAssault(BLUE, sec ? sec.x : this.map.hqs.red.x, sec ? sec.y : this.map.hqs.red.y, true);
         }
+      });
+      document.getElementById('btn-tac-assault')?.addEventListener('click', () => {
+        if (!this.running) return;
+        if (this.tool === 'assault') {
+          const sec = this.map.sectors.find((s) => s.id === 'B' && s.owner !== BLUE)
+            || this.map.sectors.find((s) => s.owner !== BLUE)
+            || this.map.sectors[0];
+          this.orderCoordinatedAssault(BLUE, sec ? sec.x : this.map.hqs.red.x, sec ? sec.y : this.map.hqs.red.y, true);
+        } else {
+          this.setTool('assault');
+        }
+      });
+      document.getElementById('btn-tac-retreat')?.addEventListener('click', () => {
+        if (!this.running) return;
+        this.orderRetreatRescue(BLUE, null, true);
       });
 
       document.getElementById('btn-speed').addEventListener('click', () => {
@@ -3443,6 +3528,7 @@
         this.renderCommanderPanels();
       }
       if (this.textMode) this.renderTextView(true);
+      else this.handleResize();
     }
 
     renderCommanderPanels() {
@@ -3520,6 +3606,7 @@
           || (b.dataset.tool === 'foxhole' && next === 'trench_line');
         b.classList.toggle('active', match);
       });
+      document.getElementById('btn-tac-assault')?.classList.toggle('active', next === 'assault');
       const banner = document.getElementById('mode-banner');
       const txt = document.getElementById('mode-banner-text');
       const cost = document.getElementById('mode-banner-cost');
@@ -3529,6 +3616,11 @@
         banner.classList.remove('hidden');
         txt.textContent = '单指拖动绘制包抄迂回折线';
         cost.textContent = '';
+      } else if (next === 'assault') {
+        banner.classList.remove('hidden');
+        txt.textContent = '轻点目标据点或坐标，发动步坦/侧翼/掩护协同进攻';
+        cost.textContent = '免费';
+        if (extraBtn) { extraBtn.textContent = '就近强攻'; extraBtn.classList.remove('hidden'); }
       } else if (next === 'trench_line') {
         banner.classList.remove('hidden');
         txt.textContent = '拖动划战壕线（≤5节点连壕），或轻点单点掘壕';
@@ -3560,6 +3652,250 @@
       } else {
         banner.classList.add('hidden');
       }
+    }
+
+    // --- v1.5.5 Fair Non-Telepathic Strike Detection Helpers ---
+    hasTeamAirWarning(team) {
+      return this.soldiers.some((s) => s.team === team && s.state === 'alive' && !s.embarked && s.spec.role === 'aa')
+        || this.reconDrones.some((d) => d.team === team);
+    }
+
+    isArtilleryAudibleTo(ar, team) {
+      if (!ar || ar.team === team) return false;
+      if (ar.fuse <= 0.65) return true;
+      return (ar.barrageIdx || 0) > 0 && (this.recentExplosions || []).some((ex) => ex.team === ar.team && dist(ex.x, ex.y, ar.x, ar.y) <= 135);
+    }
+
+    isAirStrikeDetectedBy(st, team) {
+      if (!st || st.team === team) return false;
+      const hasAA = this.hasTeamAirWarning(team);
+      if (st.kind === 'cas') {
+        return st.phase === 'pass' || st.timer <= (hasAA ? 1.55 : 0.85);
+      }
+      if (st.kind === 'missile') {
+        return st.timer <= (hasAA ? 1.55 : 0.75);
+      }
+      return false;
+    }
+
+    // --- v1.5.5 Organized Coordinated Assault & Retreat-Rescue ---
+    orderCoordinatedAssault(team, tx, ty, fromPlayer = true) {
+      const candidates = this.squads.filter((sq) =>
+        sq.team === team && !sq.dead && !sq.embarkedVehicleId &&
+        sq.order !== 'dig_foxhole' && sq.order !== 'build_bunker' && sq.order !== 'retreat_rescue' &&
+        sq.ammo > 10
+      );
+      if (candidates.length === 0) {
+        if (fromPlayer) this.postTicker('当前无可用参战小队发动协同进攻');
+        return false;
+      }
+      const targetX = clamp(tx, 90, WORLD_W - 90);
+      const targetY = clamp(ty, 85, WORLD_H - 85);
+      let sumX = 0, sumY = 0;
+      for (const sq of candidates) {
+        const c = this.getSquadCenter(sq);
+        sumX += c.x; sumY += c.y;
+      }
+      const avgX = sumX / candidates.length, avgY = sumY / candidates.length;
+      const angToTarget = angleTo(avgX, avgY, targetX, targetY);
+      const distAvg = dist(avgX, avgY, targetX, targetY);
+      const stageDist = Math.min(200, Math.max(95, distAvg * 0.45));
+      const stageX = clamp(targetX - Math.cos(angToTarget) * stageDist, 90, WORLD_W - 90);
+      const stageY = clamp(targetY - Math.sin(angToTarget) * stageDist, 85, WORLD_H - 85);
+      const perp = angToTarget + Math.PI / 2;
+
+      let infIdx = 0;
+      const squadIds = [];
+      for (const sq of candidates) {
+        squadIds.push(sq.id);
+        this.ungarrisonSquad(sq);
+        if (sq.type === 'mg' || sq.spec.role === 'at' || sq.spec.role === 'recon') {
+          sq.tacRole = 'overwatch';
+          const side = (infIdx++ % 2 === 0) ? -1 : 1;
+          const ox = clamp(targetX - Math.cos(angToTarget) * 165 + Math.cos(perp) * 78 * side, 70, WORLD_W - 70);
+          const oy = clamp(targetY - Math.sin(angToTarget) * 165 + Math.sin(perp) * 78 * side, 70, WORLD_H - 70);
+          this.issueSquadMove(sq, ox, oy, 'move');
+        } else if (sq.spec.isTank) {
+          sq.tacRole = 'armor_support';
+          const ax = clamp(stageX - Math.cos(angToTarget) * 58, 70, WORLD_W - 70);
+          const ay = clamp(stageY - Math.sin(angToTarget) * 58, 70, WORLD_H - 70);
+          this.issueSquadMove(sq, ax, ay, 'move');
+        } else if (sq.spec.canCarry) {
+          sq.tacRole = 'mech';
+          const mx = clamp(stageX + Math.cos(perp) * 65, 70, WORLD_W - 70);
+          const my = clamp(stageY + Math.sin(perp) * 65, 70, WORLD_H - 70);
+          this.issueSquadMove(sq, mx, my, 'move');
+        } else if (sq.spec.role === 'medic' || sq.spec.role === 'aa') {
+          sq.tacRole = 'support_tail';
+          const sx = clamp(stageX - Math.cos(angToTarget) * 115, 70, WORLD_W - 70);
+          const sy = clamp(stageY - Math.sin(angToTarget) * 115, 70, WORLD_H - 70);
+          this.issueSquadMove(sq, sx, sy, 'move');
+        } else {
+          const isFlank = (infIdx % 2 === 1);
+          sq.tacRole = isFlank ? 'flank' : 'vanguard';
+          const side = infIdx % 4 === 1 ? 1 : -1;
+          infIdx++;
+          const sx = clamp(stageX + Math.cos(perp) * (isFlank ? 68 * side : 18 * side), 70, WORLD_W - 70);
+          const sy = clamp(stageY + Math.sin(perp) * (isFlank ? 68 * side : 18 * side), 70, WORLD_H - 70);
+          this.issueSquadMove(sq, sx, sy, 'move');
+        }
+      }
+
+      if (!this.coordinatedOps) this.coordinatedOps = { blue: null, red: null };
+      this.coordinatedOps[team] = {
+        team, tx: targetX, ty: targetY, stageX, stageY, ang: angToTarget,
+        phase: 'staging', timer: 3.2, elapsed: 0, squadIds
+      };
+      if (fromPlayer) {
+        this.postTicker(`协同进攻：${candidates.length} 支小队正在 (${worldToGridCode(stageX, stageY)}) 集结，准备发烟突击 (${worldToGridCode(targetX, targetY)})！`, 'commander', '指挥部');
+        this.setTool('command');
+        this.sfx.play('chirp');
+      }
+      return true;
+    }
+
+    updateCoordinatedOps(dt) {
+      if (!this.coordinatedOps) return;
+      for (const team of [BLUE, RED]) {
+        const op = this.coordinatedOps[team];
+        if (!op) continue;
+        op.elapsed = (op.elapsed || 0) + dt;
+        const aliveList = op.squadIds.map((id) => this.squads.find((s) => s.id === id && !s.dead && !s.embarkedVehicleId && s.order !== 'retreat_rescue')).filter(Boolean);
+        if (aliveList.length === 0 || op.elapsed > 14) {
+          this.coordinatedOps[team] = null;
+          continue;
+        }
+        const perp = op.ang + Math.PI / 2;
+        if (op.phase === 'staging') {
+          op.timer -= dt;
+          const frontSqs = aliveList.filter((s) => s.tacRole === 'vanguard' || s.tacRole === 'flank' || s.tacRole === 'armor_support');
+          const arrived = frontSqs.filter((s) => dist(this.getSquadCenter(s).x, this.getSquadCenter(s).y, op.stageX, op.stageY) <= 115).length;
+          if ((frontSqs.length > 0 && arrived / frontSqs.length >= 0.65) || op.timer <= 0) {
+            op.phase = 'assaulting';
+            op.timer = 10;
+            let flankSign = 1;
+            for (const sq of aliveList) {
+              if (sq.tacRole === 'vanguard') {
+                const c = this.getSquadCenter(sq);
+                if (sq.smokesLeft > 0 && dist(c.x, c.y, op.tx, op.ty) <= 270) {
+                  sq.smokesLeft--;
+                  const smX = clamp(lerp(c.x, op.tx, 0.52), 55, WORLD_W - 55);
+                  const smY = clamp(lerp(c.y, op.ty, 0.52), 55, WORLD_H - 55);
+                  this.spawnSmoke(smX, smY, 64, 9.0);
+                  const spk = this.getAliveSoldiers(sq)[0];
+                  if (spk) this.setThought(spk, '掩护发烟', 1.8);
+                }
+                this.issueSquadMove(sq, op.tx + rand(-24, 24), op.ty + rand(-24, 24), 'move');
+              } else if (sq.tacRole === 'flank' || sq.tacRole === 'mech') {
+                const wp = {
+                  x: clamp(lerp(op.stageX, op.tx, 0.55) + Math.cos(perp) * 115 * flankSign, 70, WORLD_W - 70),
+                  y: clamp(lerp(op.stageY, op.ty, 0.55) + Math.sin(perp) * 115 * flankSign, 70, WORLD_H - 70)
+                };
+                flankSign = -flankSign;
+                this.issueSquadMove(sq, op.tx + rand(-24, 24), op.ty + rand(-24, 24), 'move', null, null, [wp, { x: op.tx, y: op.ty }]);
+              } else if (sq.tacRole === 'armor_support') {
+                const txA = clamp(op.tx - Math.cos(op.ang) * 80, 70, WORLD_W - 70);
+                const tyA = clamp(op.ty - Math.sin(op.ang) * 80, 70, WORLD_H - 70);
+                this.issueSquadMove(sq, txA, tyA, 'move');
+              } else if (sq.tacRole === 'support_tail') {
+                const txS = clamp(op.tx - Math.cos(op.ang) * 115, 70, WORLD_W - 70);
+                const tyS = clamp(op.ty - Math.sin(op.ang) * 115, 70, WORLD_H - 70);
+                this.issueSquadMove(sq, txS, tyS, 'move');
+              }
+            }
+            if (team === BLUE) {
+              this.postTicker(`协同进攻展开！先导发烟压制，两翼与装甲同步突击 (${worldToGridCode(op.tx, op.ty)})`, 'commander', '指挥部');
+              this.sfx.play('chirp');
+            }
+          }
+        } else {
+          op.timer -= dt;
+          const reached = aliveList.some((s) => (s.tacRole === 'vanguard' || s.tacRole === 'flank') && dist(this.getSquadCenter(s).x, this.getSquadCenter(s).y, op.tx, op.ty) <= 68);
+          if (reached || op.timer <= 0) this.coordinatedOps[team] = null;
+        }
+      }
+    }
+
+    orderRetreatRescue(team, targetSquad = null, fromPlayer = true) {
+      let targets = [];
+      if (targetSquad && !targetSquad.dead && targetSquad.team === team) {
+        targets = [targetSquad];
+      } else {
+        const sel = team === BLUE ? this.squads.find((s) => s.id === this.selectedSquadId && s.team === BLUE && !s.dead) : null;
+        const hasIssues = (sq) => {
+          const alive = this.getAliveSoldiers(sq);
+          const downed = sq.soldiers.some((s) => s.state === 'wounded_light' || s.state === 'wounded_critical');
+          const curHp = alive.reduce((acc, s) => acc + s.hp, 0);
+          const maxHp = Math.max(1, sq.spec.count * sq.spec.hp);
+          return downed || curHp / maxHp < 0.65 || alive.some((s) => s.underFireTimer > 0.2);
+        };
+        if (sel && hasIssues(sel)) {
+          targets = [sel];
+        } else {
+          targets = this.squads.filter((sq) => {
+            if (sq.team !== team || sq.dead || sq.embarkedVehicleId) return false;
+            const alive = this.getAliveSoldiers(sq);
+            const downed = sq.soldiers.some((s) => s.state === 'wounded_light' || s.state === 'wounded_critical');
+            const curHp = alive.reduce((acc, s) => acc + s.hp, 0);
+            const maxHp = Math.max(1, sq.spec.count * sq.spec.hp);
+            return downed || curHp / maxHp < 0.48;
+          });
+          if (targets.length === 0 && sel) targets = [sel];
+        }
+      }
+      if (targets.length === 0) {
+        if (fromPlayer) this.postTicker('当前无伤员或危急小队需要撤救');
+        return false;
+      }
+
+      for (const sq of targets) {
+        this.ungarrisonSquad(sq);
+        const c = this.getSquadCenter(sq);
+        const foe = this.findNearestEnemySoldier(c.x, c.y, team, 420);
+        // Covering smoke screen between withdrawing squad and threat
+        let smokeThrown = false;
+        const smokePos = foe
+          ? { x: clamp(lerp(c.x, foe.x, 0.45), 55, WORLD_W - 55), y: clamp(lerp(c.y, foe.y, 0.45), 55, WORLD_H - 55) }
+          : { x: clamp(c.x + (team === BLUE ? 36 : -36), 55, WORLD_W - 55), y: c.y };
+        if (sq.smokesLeft > 0) {
+          sq.smokesLeft--;
+          this.spawnSmoke(smokePos.x, smokePos.y, 68, 9.5);
+          smokeThrown = true;
+        } else {
+          const helper = this.squads.find((h) => h !== sq && h.team === team && !h.dead && !h.embarkedVehicleId && h.smokesLeft > 0 && dist(this.getSquadCenter(h).x, this.getSquadCenter(h).y, c.x, c.y) <= 110);
+          if (helper) {
+            helper.smokesLeft--;
+            this.spawnSmoke(smokePos.x, smokePos.y, 68, 9.5);
+            smokeThrown = true;
+          }
+        }
+        const dest = this.findNearestEvacPoint(team, c.x, c.y);
+        sq.order = 'retreat_rescue';
+        sq.waypoints = [];
+        sq.trenchQueue = [];
+        sq.anchorX = dest.x;
+        sq.anchorY = dest.y;
+        sq.aiStateText = '撤救';
+        const spk = this.getAliveSoldiers(sq)[0];
+        if (spk) this.setThought(spk, smokeThrown ? '发烟断后' : '掩护撤退', 2.2);
+
+        // Dispatch nearest idle friendly medic squad toward sq center for stretcher extraction
+        const medicSq = this.squads
+          .filter((m) => m.team === team && !m.dead && !m.embarkedVehicleId && m.spec.role === 'medic' && m.id !== sq.id)
+          .sort((a, b) => dist(this.getSquadCenter(a).x, this.getSquadCenter(a).y, c.x, c.y) - dist(this.getSquadCenter(b).x, this.getSquadCenter(b).y, c.x, c.y))[0];
+        if (medicSq) {
+          this.issueSquadMove(medicSq, c.x, c.y, 'move');
+          const ms = this.getAliveSoldiers(medicSq)[0];
+          if (ms) this.setThought(ms, '担架接应', 2.2);
+        }
+      }
+
+      if (fromPlayer) {
+        const names = targets.map((s) => s.label).slice(0, 3).join('、');
+        this.postTicker(`掩护撤救：${names} 发烟断后、留员压制并拖拽伤员后送！`, 'commander', '指挥部');
+        this.sfx.play('chirp');
+      }
+      return true;
     }
 
     orderFieldBunker(sq, wx, wy, fromPlayer = true) {
@@ -3697,6 +4033,46 @@
         }
       });
       box.appendChild(rBtn);
+
+      // Coordinated Assault & Retreat-Rescue (v1.5.5)
+      const caBtn = document.createElement('button');
+      caBtn.type = 'button';
+      caBtn.className = 'unit-card support';
+      caBtn.innerHTML = `
+        <div class="unit-card-top">
+          <span class="unit-card-name">协同进攻</span>
+          <span class="unit-card-cost">免费</span>
+        </div>
+        <span class="unit-card-desc">集结多兵种·先导发烟·正面/侧翼/坦克同步突击 (A)</span>`;
+      caBtn.addEventListener('click', () => {
+        this.sheetOpen = false;
+        document.getElementById('reinforce-sheet').classList.add('hidden');
+        document.getElementById('act-reinforce').classList.remove('open');
+        if (this.textMode) {
+          this.handleTextAction('coordinated-assault');
+        } else {
+          this.setTool('assault');
+        }
+      });
+      box.appendChild(caBtn);
+
+      const rrBtn = document.createElement('button');
+      rrBtn.type = 'button';
+      rrBtn.className = 'unit-card support';
+      rrBtn.innerHTML = `
+        <div class="unit-card-top">
+          <span class="unit-card-name">掩护撤救</span>
+          <span class="unit-card-cost">免费</span>
+        </div>
+        <span class="unit-card-desc">发烟断后·留员压制·步兵/医疗拖拽重伤员后送 (R)</span>`;
+      rrBtn.addEventListener('click', () => {
+        this.sheetOpen = false;
+        document.getElementById('reinforce-sheet').classList.add('hidden');
+        document.getElementById('act-reinforce').classList.remove('open');
+        this.orderRetreatRescue(BLUE, null, true);
+        if (this.textMode) this.renderTextView(true);
+      });
+      box.appendChild(rrBtn);
 
       // Trench Line & Field Bunker (v1.5.4)
       const tlBtn = document.createElement('button');
@@ -3875,7 +4251,9 @@
       const spread = calibrated ? baseSpread * 0.65 : baseSpread;
       for (let i = 0; i < count; i++) {
         this.artillery.push({
+          id: this.nextId++,
           team: BLUE,
+          barrageIdx: i,
           x: clamp(tx + rand(-spread, spread), 60, WORLD_W - 60),
           y: clamp(ty + rand(-spread, spread), 60, WORLD_H - 60),
           fuse: 2.1 + i * 0.55,
@@ -3957,6 +4335,7 @@
         this.renderRadioDrawer();
       }
       this.updateRadioBadge();
+      if (!this.textMode) this.handleResize();
     }
 
     renderRadioDrawer() {
@@ -3998,7 +4377,7 @@
     // --- Local Browser Save / Load System ---
     serializeState() {
       return {
-        version: '1.5.4',
+        version: '1.5.5',
         savedAt: Date.now(),
         mode: this.mode,
         playerFactionId: this.playerFactionId,
@@ -4249,6 +4628,7 @@
           repositionTarget: null,
           repositionTimer: 0,
           ...s,
+          turretAngle: s.turretAngle !== undefined ? s.turretAngle : (s.facing || 0),
           name: s.name || fallbackId.name,
           rank: s.rank !== undefined ? s.rank : fallbackId.rank,
           fullName: s.fullName || fallbackId.fullName,
@@ -4280,6 +4660,8 @@
       this.supplyCrates = (data.supplyCrates || []).map((c) => ({ ...c }));
       this.airdrops = (data.airdrops || []).map((d) => ({ ...d }));
       this.lastSeen = new Map(data.lastSeen || []);
+      this.recentExplosions = [];
+      this.coordinatedOps = { blue: null, red: null };
       this.soundRipples = [];
       this.tracers = [];
       this.particles = [];
@@ -4423,25 +4805,35 @@
     }
 
     // --- Input Handling ---
+    getCanvasLocalPoint(e) {
+      const rect = this.canvas.getBoundingClientRect();
+      const rw = Math.max(1, rect.width || this.viewW);
+      const rh = Math.max(1, rect.height || this.viewH);
+      return {
+        x: (e.clientX - rect.left) * (this.viewW / rw),
+        y: (e.clientY - rect.top) * (this.viewH / rh)
+      };
+    }
+
     bindInput() {
       this.canvas.addEventListener('pointerdown', (e) => this.onPointerDown(e));
       this.canvas.addEventListener('pointermove', (e) => this.onPointerMove(e));
       this.canvas.addEventListener('pointerup', (e) => this.onPointerUp(e));
-      this.canvas.addEventListener('pointercancel', (e) => this.onPointerUp(e));
+      this.canvas.addEventListener('pointercancel', (e) => this.onPointerCancel(e));
       this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
       this.canvas.addEventListener('wheel', (e) => {
         e.preventDefault();
-        const rect = this.canvas.getBoundingClientRect();
-        this.adjustZoom(e.deltaY < 0 ? 1.14 : 0.88, e.clientX - rect.left, e.clientY - rect.top);
+        const pt = this.getCanvasLocalPoint(e);
+        this.adjustZoom(e.deltaY < 0 ? 1.14 : 0.88, pt.x, pt.y);
       }, { passive: false });
 
       const miniJump = (e) => {
         const rect = this.miniCanvas.getBoundingClientRect();
-        this.cam.x = clamp((e.clientX - rect.left) / rect.width, 0, 1) * WORLD_W;
-        this.cam.y = clamp((e.clientY - rect.top) / rect.height, 0, 1) * WORLD_H;
+        this.cam.x = clamp((e.clientX - rect.left) / Math.max(1, rect.width), 0, 1) * WORLD_W;
+        this.cam.y = clamp((e.clientY - rect.top) / Math.max(1, rect.height), 0, 1) * WORLD_H;
         this.clampCamera();
       };
-      this.miniCanvas.addEventListener('pointerdown', (e) => { e.stopPropagation(); this.miniDragging = true; this.miniCanvas.setPointerCapture(e.pointerId); miniJump(e); });
+      this.miniCanvas.addEventListener('pointerdown', (e) => { e.stopPropagation(); this.miniDragging = true; this.miniCanvas.setPointerCapture?.(e.pointerId); miniJump(e); });
       this.miniCanvas.addEventListener('pointermove', (e) => { if (this.miniDragging) miniJump(e); });
       this.miniCanvas.addEventListener('pointerup', () => { this.miniDragging = false; });
       this.miniCanvas.addEventListener('pointercancel', () => { this.miniDragging = false; });
@@ -4459,6 +4851,21 @@
       if (e.key === 'c' || e.key === 'C') {
         e.preventDefault();
         this.setCmdViewMode(this.cmdViewMode === 'off' ? 'both' : 'off');
+        return;
+      }
+      if (e.key === 'a' || e.key === 'A') {
+        e.preventDefault();
+        if (this.textMode) {
+          this.handleTextAction('coordinated-assault');
+        } else {
+          this.setTool(this.tool === 'assault' ? 'command' : 'assault');
+        }
+        return;
+      }
+      if (e.key === 'r' || e.key === 'R') {
+        e.preventDefault();
+        this.orderRetreatRescue(BLUE, null, true);
+        if (this.textMode) this.renderTextView(true);
         return;
       }
       if (e.code === 'Space') { e.preventDefault(); this.paused = !this.paused; this.updateSpeedBtn(); }
@@ -4481,11 +4888,24 @@
       this.clampCamera();
     }
 
+    onPointerCancel(e) {
+      this.pointers.delete(e.pointerId);
+      if (this.pointers.size === 0) {
+        this.flankDraft = null;
+        this.airDraft = null;
+        this.trenchDraft = null;
+        this.gesture = null;
+      } else if (this.pointers.size === 1 && this.gesture?.kind === 'pinch') {
+        const rem = [...this.pointers.values()][0];
+        this.gesture = { kind: 'tap_or_pan', startX: rem.x, startY: rem.y, startCamX: this.cam.x, startCamY: this.cam.y, moved: true, isTouch: true };
+      }
+    }
+
     onPointerDown(e) {
       if (!this.running) return;
-      const rect = this.canvas.getBoundingClientRect();
-      const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
-      this.canvas.setPointerCapture(e.pointerId);
+      const pt = this.getCanvasLocalPoint(e);
+      const sx = pt.x, sy = pt.y;
+      try { this.canvas.setPointerCapture?.(e.pointerId); } catch {}
       this.pointers.set(e.pointerId, { x: sx, y: sy });
 
       if (e.button === 2) {
@@ -4493,8 +4913,14 @@
         this.handleCommandTap(w.x, w.y, true);
         return;
       }
+      if (this.pointers.size > 2) {
+        return;
+      }
       if (this.pointers.size === 2) {
         const pts = [...this.pointers.values()];
+        const startMidX = (pts[0].x + pts[1].x) / 2;
+        const startMidY = (pts[0].y + pts[1].y) / 2;
+        const startWorld = this.screenToWorld(startMidX, startMidY);
         this.flankDraft = null;
         this.airDraft = null;
         this.trenchDraft = null;
@@ -4502,8 +4928,10 @@
           kind: 'pinch',
           startDist: Math.max(10, dist(pts[0].x, pts[0].y, pts[1].x, pts[1].y)),
           startZoom: this.cam.zoom,
-          startMidX: (pts[0].x + pts[1].x) / 2,
-          startMidY: (pts[0].y + pts[1].y) / 2,
+          startMidX,
+          startMidY,
+          startWorldX: startWorld.x,
+          startWorldY: startWorld.y,
           startCamX: this.cam.x,
           startCamY: this.cam.y
         };
@@ -4529,14 +4957,14 @@
         this.airDraft = { sx: clamp(w.x, 60, WORLD_W - 60), sy: clamp(w.y, 60, WORLD_H - 60), ex: clamp(w.x, 60, WORLD_W - 60), ey: clamp(w.y, 60, WORLD_H - 60) };
         this.gesture = { kind: 'air' };
       } else {
-        this.gesture = { kind: 'tap_or_pan', startX: sx, startY: sy, startCamX: this.cam.x, startCamY: this.cam.y, moved: false };
+        this.gesture = { kind: 'tap_or_pan', startX: sx, startY: sy, startCamX: this.cam.x, startCamY: this.cam.y, moved: false, isTouch: e.pointerType === 'touch' };
       }
     }
 
     onPointerMove(e) {
       if (!this.pointers.has(e.pointerId)) return;
-      const rect = this.canvas.getBoundingClientRect();
-      const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
+      const pt = this.getCanvasLocalPoint(e);
+      const sx = pt.x, sy = pt.y;
       this.pointers.set(e.pointerId, { x: sx, y: sy });
 
       if (this.gesture && this.gesture.kind === 'pinch' && this.pointers.size >= 2) {
@@ -4544,8 +4972,9 @@
         const midX = (pts[0].x + pts[1].x) / 2, midY = (pts[0].y + pts[1].y) / 2;
         const newZoom = clamp(this.gesture.startZoom * (Math.max(10, dist(pts[0].x, pts[0].y, pts[1].x, pts[1].y)) / this.gesture.startDist), this.cam.minZoom, this.cam.maxZoom);
         this.cam.zoom = newZoom;
-        this.cam.x = this.gesture.startCamX - (midX - this.gesture.startMidX) / newZoom;
-        this.cam.y = this.gesture.startCamY - (midY - this.gesture.startMidY) / newZoom;
+        // Keep exact initial world coordinate pinned under the live pinch midpoint
+        this.cam.x = this.gesture.startWorldX - (midX - this.viewW / 2) / newZoom;
+        this.cam.y = this.gesture.startWorldY - (midY - this.viewH / 2) / newZoom;
         this.clampCamera();
         return;
       }
@@ -4575,7 +5004,8 @@
       }
       if (this.gesture && this.gesture.kind === 'tap_or_pan') {
         const dx = sx - this.gesture.startX, dy = sy - this.gesture.startY;
-        if (!this.gesture.moved && Math.hypot(dx, dy) > 8) this.gesture.moved = true;
+        const deadzone = this.gesture.isTouch ? 12 : 8;
+        if (!this.gesture.moved && Math.hypot(dx, dy) > deadzone) this.gesture.moved = true;
         if (this.gesture.moved) {
           this.cam.x = this.gesture.startCamX - dx / this.cam.zoom;
           this.cam.y = this.gesture.startCamY - dy / this.cam.zoom;
@@ -4586,6 +5016,15 @@
 
     onPointerUp(e) {
       this.pointers.delete(e.pointerId);
+      if (this.gesture && this.gesture.kind === 'pinch') {
+        if (this.pointers.size === 1) {
+          const rem = [...this.pointers.values()][0];
+          this.gesture = { kind: 'tap_or_pan', startX: rem.x, startY: rem.y, startCamX: this.cam.x, startCamY: this.cam.y, moved: true, isTouch: true };
+        } else if (this.pointers.size === 0) {
+          this.gesture = null;
+        }
+        return;
+      }
       if (this.gesture && this.gesture.kind === 'flank' && this.flankDraft) {
         const sq = this.squads.find((s) => s.id === this.selectedSquadId && s.team === BLUE && !s.dead);
         const wps = this.flankDraft.pts.slice(1);
@@ -4628,10 +5067,10 @@
         return;
       }
       if (this.gesture && this.gesture.kind === 'tap_or_pan' && !this.gesture.moved) {
-        const rect = this.canvas.getBoundingClientRect();
-        const w = this.screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
+        const w = this.screenToWorld(this.gesture.startX, this.gesture.startY);
         if (this.tool === 'ied') this.tryPlaceIED(w.x, w.y);
         else if (this.tool === 'tunnel') this.tryPlaceTunnel(w.x, w.y);
+        else if (this.tool === 'assault') this.orderCoordinatedAssault(BLUE, w.x, w.y, true);
         else if (this.tool === 'bunker') {
           const eng = this.squads.find((s) => s.id === this.selectedSquadId && s.team === BLUE && !s.dead && s.spec.canRepair)
             || this.squads.find((s) => s.team === BLUE && !s.dead && s.spec.canRepair && !s.embarkedVehicleId);
@@ -4695,6 +5134,7 @@
       this.resupplyCd[team] = RESUPPLY_CD;
       const grid = worldToGridCode(dx, dy);
       const route = this.buildRoadRoute(origin.x, origin.y, dx, dy, team);
+      const firstPt = route?.[0] || { x: dx, y: dy };
       this.supplyTrucks.push({
         id: this.nextId++,
         team,
@@ -4703,6 +5143,7 @@
         y: origin.y,
         destX: dx,
         destY: dy,
+        angle: angleTo(origin.x, origin.y, firstPt.x, firstPt.y),
         waypoints: route,
         speed: 78,
         hp: 95,
@@ -4748,7 +5189,9 @@
     handleCommandTap(wx, wy, forceOrder) {
       const selected = this.squads.find((s) => s.id === this.selectedSquadId && s.team === BLUE && !s.dead);
 
-      const hitPlate = (sq, c, pad = 5) => {
+      const hitR = clamp(28 / this.cam.zoom, 16, 48);
+      const platePad = clamp(8 / this.cam.zoom, 4, 14);
+      const hitPlate = (sq, c, pad = platePad) => {
         const pr = this.getSquadPlateRect(sq, c);
         return wx >= pr.x - pad && wx <= pr.x + pr.w + pad && wy >= pr.y - pad && wy <= pr.y + pr.h + pad;
       };
@@ -4757,17 +5200,17 @@
       const enemyHit = this.squads.find((sq) => {
         if (sq.team !== RED || sq.dead || !sq.spotted) return false;
         const c = this.getSquadCenter(sq);
-        return dist(wx, wy, c.x, c.y) < 38 || hitPlate(sq, c, 5);
+        return dist(wx, wy, c.x, c.y) < hitR || hitPlate(sq, c, platePad);
       });
 
       // Find friendly squad under tap (center or C2 plate) for selecting, embarking, or engineer repairing
       let hitBlue = null;
       if (!forceOrder) {
-        let minD = 34 / Math.max(0.55, this.cam.zoom * 0.85);
+        let minD = hitR;
         for (const sq of this.squads) {
           if (sq.team !== BLUE || sq.dead || sq.embarkedVehicleId) continue;
           const c = this.getSquadCenter(sq);
-          if (hitPlate(sq, c, 5)) {
+          if (hitPlate(sq, c, platePad)) {
             hitBlue = sq;
             break;
           }
@@ -4798,7 +5241,9 @@
       }
 
       if (hitBlue) {
+        const c = this.getSquadCenter(hitBlue);
         this.selectedSquadId = hitBlue.id;
+        this.moveMarkers.push({ x: c.x, y: c.y, color: '#d49a1a', t: 0.45 });
         this.updateContextActionButtons();
         this.renderRoster();
         return;
@@ -4941,6 +5386,7 @@
       }
 
       this.updateSquads(dt);
+      this.updateCoordinatedOps(dt);
       this.updateFortifications(dt);
       for (const s of this.soldiers) {
         if (s.state !== 'dead' && !s.embarked) this.updateSoldier(s, dt);
@@ -4950,6 +5396,14 @@
       this.updateArtillery(dt);
       this.updateSmokes(dt);
       this.updateEffects(dt);
+
+      // Decay recent explosions memory (for fair barrage reaction)
+      if (this.recentExplosions) {
+        for (let i = this.recentExplosions.length - 1; i >= 0; i--) {
+          this.recentExplosions[i].t -= dt;
+          if (this.recentExplosions[i].t <= 0) this.recentExplosions.splice(i, 1);
+        }
+      }
 
       // Decay pencil `?` last-seen markers
       for (const [id, g] of [...this.lastSeen.entries()]) {
@@ -5086,9 +5540,11 @@
             const dest = pick(targets);
             const hq = this.map.hqs[team];
             const route = this.buildRoadRoute(hq.x, hq.y, dest.x, dest.y, team);
+            const firstPt = route?.[0] || dest;
             this.supplyTrucks.push({
               id: this.nextId++, team, manual: false,
               x: hq.x, y: hq.y + (k * 18 - 9), destX: dest.x, destY: dest.y,
+              angle: angleTo(hq.x, hq.y + (k * 18 - 9), firstPt.x, firstPt.y),
               waypoints: route, speed: 74, hp: 70, maxHp: 70, ambushCd: 0, alerted: false
             });
           }
@@ -5105,9 +5561,14 @@
           }
         }
         const a = angleTo(tr.x, tr.y, navX, navY);
+        if (tr.angle === undefined) tr.angle = a;
+        const err = normalizeAngleDiff(a, tr.angle);
+        tr.angle += clamp(err, -3.2 * dt, 3.2 * dt);
+        const alignedErr = Math.abs(normalizeAngleDiff(a, tr.angle));
+        const moveFrac = Math.max(0.3, Math.cos(alignedErr));
         const roadBonus = this.isOnRoad(tr.x, tr.y) ? 1.22 : 1.0;
-        tr.x += Math.cos(a) * tr.speed * roadBonus * dt;
-        tr.y += Math.sin(a) * tr.speed * roadBonus * dt;
+        tr.x += Math.cos(tr.angle) * tr.speed * roadBonus * moveFrac * dt;
+        tr.y += Math.sin(tr.angle) * tr.speed * roadBonus * moveFrac * dt;
 
         // Active supply-truck ambushing within 210px with LOS
         tr.ambushCd = Math.max(0, (tr.ambushCd || 0) - dt);
@@ -5408,6 +5869,11 @@
         const st = this.airStrikes[i];
         if (st.phase === 'approach') {
           st.timer -= dt;
+          if (st.team === RED && st.playerWarned === false && this.isAirStrikeDetectedBy(st, BLUE)) {
+            st.playerWarned = true;
+            this.postTicker(st.kind === 'missile' ? '警报：高空发现敌方战术导弹逼近！' : '警报：低空发现敌方战机逼近！', 'event', '预警');
+            this.sfx.play('boom');
+          }
           if (st.timer <= 0) {
             if (st.aborted) {
               this.airStrikes.splice(i, 1);
@@ -5423,7 +5889,9 @@
               for (let r = 0; r < rockets; r++) {
                 const sp = st.calibrated ? 46 : 78;
                 this.artillery.push({
+                  id: this.nextId++,
                   team: st.team,
+                  barrageIdx: r,
                   x: clamp(st.x + rand(-sp, sp), 60, WORLD_W - 60),
                   y: clamp(st.y + rand(-sp, sp), 60, WORLD_H - 60),
                   fuse: 0.25 + r * 0.2,
@@ -5747,7 +6215,16 @@
         const pinned = alive.some((s) => s.suppression >= 65);
         const underContact = alive.some((s) => s.underFireTimer > 0.2);
 
-        if (rescuing) sq.aiStateText = '救护';
+        if (sq.order === 'retreat_rescue') {
+          const hasDowned = sq.soldiers.some((s) => s.state === 'wounded_light' || s.state === 'wounded_critical');
+          const cNow = this.getSquadCenter(sq);
+          if (!hasDowned && dist(cNow.x, cNow.y, sq.anchorX, sq.anchorY) <= 52) {
+            sq.order = 'hold';
+          }
+        }
+
+        if (sq.order === 'retreat_rescue') sq.aiStateText = '撤救';
+        else if (rescuing) sq.aiStateText = '救护';
         else if (wCrit > 0) sq.aiStateText = `重伤${wCrit}`;
         else if (wLight > 0) sq.aiStateText = `轻伤${wLight}`;
         else if (sq.ammo <= 0) sq.aiStateText = '无弹';
@@ -5771,10 +6248,11 @@
       for (const b of buildings) {
         b.occupants = (b.occupants || []).filter((id) => this.squads.some((q) => q.id === id && !q.dead && q.garrisonBuildingId === b.id));
       }
-      const isStruckSoon = (b, team) => {
+      // Realistic non-telepathic bunker threat check (already struck recently & weakened, or radar/visually detected air strike)
+      const isBunkerUnderFire = (b, team) => {
         const bx = b.x + b.w / 2, by = b.y + b.h / 2;
-        if (this.artillery.some((ar) => ar.team !== team && dist(ar.x, ar.y, bx, by) <= ar.radius + 28)) return true;
-        return this.airStrikes.some((st) => st.team !== team && !st.aborted && (
+        if (b.lastHitTime !== undefined && (this.elapsed - b.lastHitTime) < 4.0 && b.hp < b.maxHp * 0.68) return true;
+        return this.airStrikes.some((st) => st.team !== team && !st.aborted && this.isAirStrikeDetectedBy(st, team) && (
           st.kind === 'cas'
             ? segPointClosest(bx, by, st.sx, st.sy, st.ex, st.ey).d <= 68
             : dist(bx, by, st.x, st.y) <= 105
@@ -5786,10 +6264,10 @@
         if (sq.evacBunkerCd > 0) sq.evacBunkerCd = Math.max(0, sq.evacBunkerCd - dt);
         if (sq.spec.armor || sq.spec.role === 'vehicle' || sq.embarkedVehicleId) continue;
 
-        // 1. Auto-evacuate bunker/building if HP < 25% OR incoming strike locked onto it
+        // 1. Auto-evacuate bunker/building if HP < 28% OR bunker is already under heavy fire / detected air strike
         if (sq.order === 'garrison' && sq.garrisonBuildingId) {
           const b = buildings.find((it) => it.id === sq.garrisonBuildingId && it.state !== 'rubble');
-          if (!b || b.hp < b.maxHp * 0.25 || isStruckSoon(b, sq.team)) {
+          if (!b || b.hp < b.maxHp * 0.28 || isBunkerUnderFire(b, sq.team)) {
             const bx = b ? b.x + b.w / 2 : this.getSquadCenter(sq).x;
             const by = b ? b.y + b.h / 2 : this.getSquadCenter(sq).y;
             this.ungarrisonSquad(sq);
@@ -5813,7 +6291,7 @@
           const cand = buildings
             .filter((b) =>
               b.state !== 'rubble' && b.occupants.length === 0 &&
-              b.hp > b.maxHp * 0.30 && !isStruckSoon(b, sq.team) &&
+              b.hp > b.maxHp * 0.30 && !isBunkerUnderFire(b, sq.team) &&
               dist(b.x + b.w / 2, b.y + b.h / 2, c.x, c.y) <= 95
             )
             .sort((a, b) => {
@@ -6068,24 +6546,34 @@
         if (s.team === BLUE) this.emitFactionRadio('soldier', sq.label, 'smoke', '', 8);
       }
 
-      // Dodge enemy grenades, artillery rings, and approaching CAS airstrike corridors
-      if (!s.spec.armor && s.dodgeTimer <= 0) {
+      // Realistic non-telepathic reactions to grenades, artillery whistle/barrages, and detected air strikes
+      if (!s.spec.armor && s.dodgeTimer <= 0 && s.suppression < 60) {
         for (const g of this.grenades) {
-          if (g.team !== s.team && dist(s.x, s.y, g.tx, g.ty) < 68) {
+          if (g.team !== s.team && g.t >= g.dur - 0.68 && dist(s.x, s.y, g.tx, g.ty) < 68) {
             const ang = angleTo(g.tx, g.ty, s.x, s.y) + rand(-0.3, 0.3);
-            s.dodgeTarget = { x: clamp(s.x + Math.cos(ang) * 72, 45, WORLD_W - 45), y: clamp(s.y + Math.sin(ang) * 72, 45, WORLD_H - 45) };
-            s.dodgeTimer = 0.9;
-            this.setThought(s, '躲雷!', 1.8);
+            s.dodgeTarget = { x: clamp(s.x + Math.cos(ang) * 56, 45, WORLD_W - 45), y: clamp(s.y + Math.sin(ang) * 56, 45, WORLD_H - 45) };
+            s.dodgeTimer = 0.65;
+            this.setThought(s, '躲雷!', 1.4);
             break;
           }
         }
         if (s.dodgeTimer <= 0) {
           for (const ar of this.artillery) {
-            if (ar.team !== s.team && dist(s.x, s.y, ar.x, ar.y) < ar.radius + 10) {
+            if (ar.team !== s.team && this.isArtilleryAudibleTo(ar, s.team) && dist(s.x, s.y, ar.x, ar.y) < ar.radius + 10) {
+              const underActiveBarrage = (ar.barrageIdx || 0) > 0 && (this.recentExplosions || []).some((ex) => ex.team === ar.team && dist(ex.x, ex.y, ar.x, ar.y) <= 135);
               const ang = angleTo(ar.x, ar.y, s.x, s.y);
-              s.dodgeTarget = { x: clamp(ar.x + Math.cos(ang) * (ar.radius + 26), 45, WORLD_W - 45), y: clamp(ar.y + Math.sin(ang) * (ar.radius + 26), 45, WORLD_H - 45) };
-              s.dodgeTimer = 1.1;
-              this.setThought(s, '躲炮!', 1.8);
+              if (underActiveBarrage) {
+                s.dodgeTarget = { x: clamp(ar.x + Math.cos(ang) * (ar.radius + 24), 45, WORLD_W - 45), y: clamp(ar.y + Math.sin(ang) * (ar.radius + 24), 45, WORLD_H - 45) };
+                s.dodgeTimer = 0.85;
+                s.dodgeSpeedMult = 1.35;
+                this.setThought(s, '遭炮击!', 1.6);
+              } else {
+                // Terminal shell whistle on first round: realistic brief dive, NOT psychic relocation
+                s.dodgeTarget = { x: clamp(s.x + Math.cos(ang) * 28, 45, WORLD_W - 45), y: clamp(s.y + Math.sin(ang) * 28, 45, WORLD_H - 45) };
+                s.dodgeTimer = 0.45;
+                s.dodgeSpeedMult = 1.15;
+                this.setThought(s, '卧倒!', 1.3);
+              }
               break;
             }
           }
@@ -6093,11 +6581,13 @@
         if (s.dodgeTimer <= 0) {
           for (const st of this.airStrikes) {
             if (st.team === s.team || st.phase !== 'approach' || st.aborted) continue;
-            if (st.kind === 'cas' && segPointClosest(s.x, s.y, st.sx, st.sy, st.ex, st.ey).d < 50) {
+            if (!this.isAirStrikeDetectedBy(st, s.team)) continue;
+            if (st.kind === 'cas' && segPointClosest(s.x, s.y, st.sx, st.sy, st.ex, st.ey).d < 52) {
               const perp = st.angle + Math.PI / 2;
-              s.dodgeTarget = { x: clamp(s.x + Math.cos(perp) * 75, 45, WORLD_W - 45), y: clamp(s.y + Math.sin(perp) * 75, 45, WORLD_H - 45) };
-              s.dodgeTimer = 1.1;
-              this.setThought(s, '防空袭!', 1.9);
+              s.dodgeTarget = { x: clamp(s.x + Math.cos(perp) * 62, 45, WORLD_W - 45), y: clamp(s.y + Math.sin(perp) * 62, 45, WORLD_H - 45) };
+              s.dodgeTimer = 0.85;
+              s.dodgeSpeedMult = 1.30;
+              this.setThought(s, '防空袭!', 1.6);
               break;
             }
           }
@@ -6107,8 +6597,9 @@
         s.dodgeTimer -= dt;
         const a = angleTo(s.x, s.y, s.dodgeTarget.x, s.dodgeTarget.y);
         const dm = this.getSoldierMobilityFactor(s);
-        s.x = clamp(s.x + Math.cos(a) * s.spec.speed * 1.65 * dm * dt, 40, WORLD_W - 40);
-        s.y = clamp(s.y + Math.sin(a) * s.spec.speed * 1.65 * dm * dt, 40, WORLD_H - 40);
+        const dsm = s.dodgeSpeedMult || 1.25;
+        s.x = clamp(s.x + Math.cos(a) * s.spec.speed * dsm * dm * dt, 40, WORLD_W - 40);
+        s.y = clamp(s.y + Math.sin(a) * s.spec.speed * dsm * dm * dt, 40, WORLD_H - 40);
         s.facing = a;
         return;
       }
@@ -6187,14 +6678,20 @@
       // Bounding Overwatch: split >=4 alive squad into Group A (overwatch) and B (bound) while moving under fire
       const aliveCount = this.getAliveSoldiers(sq).length;
       const isBoundingMove = !s.spec.armor && sq.order === 'move' && aliveCount >= 4 && foeThreat && dist(s.x, s.y, sq.anchorX, sq.anchorY) > 48;
-      const holdForOverwatch = isBoundingMove && ((s.slot % 2) === sq.boundingPhase);
-      if (isBoundingMove && s.repositionTimer <= 0) {
+      // Organized retreat_rescue rearguard overwatch while squad wounded remain within 110px
+      const woundedNearbyRetreat = sq.order === 'retreat_rescue' && !s.spec.armor && !s.rescueTargetId && this.soldiers.some((w) =>
+        w.squadId === sq.id && (w.state === 'wounded_light' || w.state === 'wounded_critical') && dist(s.x, s.y, w.x, w.y) <= 115
+      );
+      const holdForOverwatch = (isBoundingMove && ((s.slot % 2) === sq.boundingPhase)) || woundedNearbyRetreat;
+      if (woundedNearbyRetreat) {
+        this.setThought(s, '掩护撤退', 1.4);
+      } else if (isBoundingMove && s.repositionTimer <= 0) {
         this.setThought(s, holdForOverwatch ? '掩护' : '跃进', 1.2);
       }
 
       let destX = sq.anchorX + Math.cos(s.slot * 1.9) * (s.spec.armor ? 0 : 22);
       let destY = sq.anchorY + Math.sin(s.slot * 1.9) * (s.spec.armor ? 0 : 22);
-      if (s.coverX !== null && (sq.order !== 'move' || dist(s.x, s.y, sq.anchorX, sq.anchorY) < 140)) {
+      if (s.coverX !== null && (sq.order !== 'move' || dist(s.x, s.y, sq.anchorX, sq.anchorY) < 140) && sq.order !== 'retreat_rescue') {
         destX = s.coverX; destY = s.coverY;
         if (!s.coverProtected && dist(s.x, s.y, destX, destY) > 14 && s.repositionTimer <= 0 && !isBoundingMove) {
           this.setThought(s, '找掩体', 1.4);
@@ -6203,49 +6700,92 @@
 
       const movingToDig = sq.order === 'dig_foxhole' && dist(s.x, s.y, sq.anchorX, sq.anchorY) > 28;
       const movingToBuild = sq.order === 'build_bunker' && sq.bunkerTarget && dist(s.x, s.y, sq.bunkerTarget.x, sq.bunkerTarget.y) > 28;
-      if (!holdForOverwatch && s.repositionTimer <= 0 && (sq.order !== 'dig_foxhole' || movingToDig) && (sq.order !== 'build_bunker' || movingToBuild)) {
-        const dDest = dist(s.x, s.y, destX, destY);
-        const speedMult = s.suppression >= 65 ? 0.42 : 1.0;
-        if (dDest > 6) {
-          const a = angleTo(s.x, s.y, destX, destY);
-          const roadMult = (s.spec.role === 'vehicle' && this.isOnRoad(s.x, s.y)) ? 1.22 : 1.0;
-          const step = Math.min(dDest, s.spec.speed * speedMult * roadMult * mob * dt);
-          s.x = clamp(s.x + Math.cos(a) * step, 40, WORLD_W - 40);
-          s.y = clamp(s.y + Math.sin(a) * step, 40, WORLD_H - 40);
-          if (!foeThreat) s.facing = a;
-          if (mob < 0.95 && !s.thought) {
-            this.setThought(s, s.spec.role === 'vehicle' ? '动力受损' : (mob <= 0.65 ? '跛行' : '负伤'), 1.3);
-          }
-        } else if (sq.order === 'garrison' && sq.garrisonBuildingId) {
-          s.garrisoned = true;
-          const gb = this.map.buildings.find((it) => it.id === sq.garrisonBuildingId);
-          if (gb && gb.state !== 'rubble') {
-            if (!gb.occupants.includes(sq.id)) gb.occupants.push(sq.id);
-            gb.owner = sq.team;
-          }
-        }
-      }
+      const dDest = dist(s.x, s.y, destX, destY);
 
-      // Autonomous Micro-Decision 6: Armored vehicles auto-align ±60° frontal armor toward highest AT threat!
-      if (s.spec.armor) {
-        let bestArmorThreat = null, bestPrio = -1;
-        for (const e of this.soldiers) {
-          if (e.team === s.team || e.state !== 'alive' || e.embarked) continue;
-          const de = dist(s.x, s.y, e.x, e.y);
-          if (de > (s.spec.range || 260) + 40) continue;
-          const prio = e.spec.isTank ? 120 : ((e.spec.role === 'at' || e.type === 'rpg') ? 95 : (e.spec.armor ? 70 : 20));
-          const sc = prio - de * 0.1;
-          if (sc > bestPrio) { bestPrio = sc; bestArmorThreat = e; }
+      if (s.spec.role === 'vehicle') {
+        if (s.turretAngle === undefined) s.turretAngle = s.facing;
+        const hullTurnRate = s.spec.isTank ? 1.55 : (s.spec.armor ? 2.15 : 2.85);
+        const isTracked = s.spec.isTank || s.type === 'bmp';
+        const roadMult = this.isOnRoad(s.x, s.y) ? 1.22 : 1.0;
+        const speedMult = s.suppression >= 65 ? 0.42 : 1.0;
+        let vehMoved = false;
+
+        if (dDest > 6 && !holdForOverwatch && s.repositionTimer <= 0) {
+          vehMoved = true;
+          const a = angleTo(s.x, s.y, destX, destY);
+          const err = normalizeAngleDiff(a, s.facing);
+          if (s.spec.armor && dDest < 145 && Math.abs(err) > 2.25 && foeThreat) {
+            // Controlled armor reverse: keep frontal armor facing enemy while backing up strictly along -s.facing
+            const revErr = normalizeAngleDiff(a + Math.PI, s.facing);
+            s.facing += clamp(revErr, -hullTurnRate * 0.75 * dt, hullTurnRate * 0.75 * dt);
+            const step = Math.min(dDest, s.spec.speed * 0.55 * speedMult * roadMult * mob * dt);
+            s.x = clamp(s.x + Math.cos(s.facing + Math.PI) * step, 40, WORLD_W - 40);
+            s.y = clamp(s.y + Math.sin(s.facing + Math.PI) * step, 40, WORLD_H - 40);
+            this.setThought(s, '倒车', 1.2);
+          } else {
+            // Forward hull steering (zero lateral drift!)
+            s.facing += clamp(err, -hullTurnRate * dt, hullTurnRate * dt);
+            const align = Math.abs(normalizeAngleDiff(a, s.facing));
+            const moveFrac = align > 1.15 ? (isTracked ? 0 : 0.22) : Math.max(0.25, Math.cos(align));
+            if (moveFrac > 0) {
+              const step = Math.min(dDest, s.spec.speed * speedMult * roadMult * mob * moveFrac * dt);
+              s.x = clamp(s.x + Math.cos(s.facing) * step, 40, WORLD_W - 40);
+              s.y = clamp(s.y + Math.sin(s.facing) * step, 40, WORLD_H - 40);
+            }
+          }
+          if (mob < 0.95 && !s.thought) {
+            this.setThought(s, '动力受损', 1.3);
+          }
         }
-        if (bestArmorThreat && this.hasLineOfSight(s.x, s.y, bestArmorThreat.x, bestArmorThreat.y)) {
-          const desired = angleTo(s.x, s.y, bestArmorThreat.x, bestArmorThreat.y);
-          let diff = desired - s.facing;
-          while (diff > Math.PI) diff -= Math.PI * 2;
-          while (diff < -Math.PI) diff += Math.PI * 2;
-          const maxTurn = 1.65 * dt;
-          s.facing += clamp(diff, -maxTurn, maxTurn);
-          if (bestArmorThreat.spec.isTank || bestArmorThreat.spec.role === 'at') {
-            this.setThought(s, '正面对敌', 1.6);
+
+        // Armor hull threat alignment ONLY when stopped (never causes sideways drift while moving)
+        let bestArmorThreat = null, bestPrio = -1;
+        if (s.spec.armor) {
+          for (const e of this.soldiers) {
+            if (e.team === s.team || e.state !== 'alive' || e.embarked) continue;
+            const de = dist(s.x, s.y, e.x, e.y);
+            if (de > (s.spec.range || 260) + 40) continue;
+            const prio = e.spec.isTank ? 120 : ((e.spec.role === 'at' || e.type === 'rpg') ? 95 : (e.spec.armor ? 70 : 20));
+            const sc = prio - de * 0.1;
+            if (sc > bestPrio) { bestPrio = sc; bestArmorThreat = e; }
+          }
+          if (!vehMoved && dDest <= 8 && bestArmorThreat && this.hasLineOfSight(s.x, s.y, bestArmorThreat.x, bestArmorThreat.y)) {
+            const desired = angleTo(s.x, s.y, bestArmorThreat.x, bestArmorThreat.y);
+            const hDiff = normalizeAngleDiff(desired, s.facing);
+            s.facing += clamp(hDiff, -hullTurnRate * dt, hullTurnRate * dt);
+            if (bestArmorThreat.spec.isTank || bestArmorThreat.spec.role === 'at') {
+              this.setThought(s, '正面对敌', 1.6);
+            }
+          }
+        }
+
+        // Independent turret rotation toward highest-priority threat with LOS, else align back to hull facing
+        const turretRate = s.spec.isTank ? 2.25 : (s.spec.armor ? 3.1 : 3.6);
+        const turretTarget = (bestArmorThreat && this.hasLineOfSight(s.x, s.y, bestArmorThreat.x, bestArmorThreat.y))
+          ? bestArmorThreat
+          : (foeThreat && this.hasLineOfSight(s.x, s.y, foeThreat.x, foeThreat.y) ? foeThreat : null);
+        const desiredTurret = turretTarget ? angleTo(s.x, s.y, turretTarget.x, turretTarget.y) : s.facing;
+        const tDiff = normalizeAngleDiff(desiredTurret, s.turretAngle);
+        s.turretAngle += clamp(tDiff, -turretRate * dt, turretRate * dt);
+      } else {
+        if (!holdForOverwatch && s.repositionTimer <= 0 && (sq.order !== 'dig_foxhole' || movingToDig) && (sq.order !== 'build_bunker' || movingToBuild)) {
+          const speedMult = s.suppression >= 65 ? 0.42 : 1.0;
+          if (dDest > 6) {
+            const a = angleTo(s.x, s.y, destX, destY);
+            const step = Math.min(dDest, s.spec.speed * speedMult * mob * dt);
+            s.x = clamp(s.x + Math.cos(a) * step, 40, WORLD_W - 40);
+            s.y = clamp(s.y + Math.sin(a) * step, 40, WORLD_H - 40);
+            if (!foeThreat) s.facing = a;
+            if (mob < 0.95 && !s.thought) {
+              this.setThought(s, mob <= 0.65 ? '跛行' : '负伤', 1.3);
+            }
+          } else if (sq.order === 'garrison' && sq.garrisonBuildingId) {
+            s.garrisoned = true;
+            const gb = this.map.buildings.find((it) => it.id === sq.garrisonBuildingId);
+            if (gb && gb.state !== 'rubble') {
+              if (!gb.occupants.includes(sq.id)) gb.occupants.push(sq.id);
+              gb.owner = sq.team;
+            }
           }
         }
       }
@@ -6297,13 +6837,14 @@
         s.grenadeTimer = Math.max(0, s.grenadeTimer - dt);
 
         // Anti-armor rocket / ATGM (top-attack for Javelin) / Tank AP shell
+        const fireAng = s.spec.role === 'vehicle' ? (s.turretAngle ?? s.facing) : s.facing;
         if (s.spec.atDmg && foe.spec.armor && s.atTimer <= 0) {
           s.atTimer = s.spec.atCooldown || 4.0;
           sq.ammo = Math.max(0, sq.ammo - (s.spec.isTank ? 12 : 6));
           this.applyDamage(foe, s.spec.atDmg, 28, true, s.x, s.y, !!s.spec.topAttack, s);
           this.setThought(s, '反甲!', 1.4);
           if (s.spec.isTank && s.spec.heBlast) this.explode(foe.x, foe.y, s.spec.heBlast * 0.75, 20, s.team);
-          this.tracers.push({ x1: s.x, y1: s.y, x2: foe.x, y2: foe.y, color: s.spec.topAttack ? COLORS.blue : COLORS.rust, width: s.spec.isTank ? 2.8 : 2.3, t: 0.22, maxT: 0.22 });
+          this.tracers.push({ x1: s.x + Math.cos(fireAng) * 14, y1: s.y + Math.sin(fireAng) * 14, x2: foe.x, y2: foe.y, color: s.spec.topAttack ? COLORS.blue : COLORS.rust, width: s.spec.isTank ? 2.8 : 2.3, t: 0.22, maxT: 0.22 });
           this.particles.push({ x: foe.x, y: foe.y, r: 4, maxR: 28, color: COLORS.rust, t: 0.35, maxT: 0.35, ring: false });
           if (s.team === RED) this.emitSoundRipple(s.x, s.y, 62, COLORS.rust);
           this.sfx.play('boom');
@@ -6323,8 +6864,9 @@
             this.setThought(s, '压制', 1.4);
           }
 
+          const muzzleOff = s.spec.isTank ? 20 : (s.spec.role === 'vehicle' ? 14 : 7);
           this.tracers.push({
-            x1: s.x + Math.cos(s.facing) * 7, y1: s.y + Math.sin(s.facing) * 7,
+            x1: s.x + Math.cos(fireAng) * muzzleOff, y1: s.y + Math.sin(fireAng) * muzzleOff,
             x2: foe.x + rand(-5, 5), y2: foe.y + rand(-5, 5),
             color: s.team === BLUE ? '#2b5f94' : '#b53328',
             width: s.spec.isTank ? 2.5 : (s.spec.armor ? 1.8 : 1.0), t: 0.14, maxT: 0.14
@@ -6340,9 +6882,16 @@
     }
 
     tryRescueBehavior(s, sq, dt) {
-      let wounded = null, bestD = s.spec.role === 'medic' ? 300 : 112;
+      const isRetreatRescue = sq.order === 'retreat_rescue';
+      if (isRetreatRescue && s.spec.role !== 'medic') {
+        const activeRescuers = this.getAliveSoldiers(sq).filter((m) => m !== s && m.rescueTargetId).length;
+        if (!s.rescueTargetId && activeRescuers >= 2) return false;
+      }
+
+      let wounded = null, bestD = s.spec.role === 'medic' ? 300 : (isRetreatRescue ? 170 : 115);
       for (const w of this.soldiers) {
         if (w.team !== s.team || (w.state !== 'wounded_light' && w.state !== 'wounded_critical')) continue;
+        if (isRetreatRescue && w.squadId !== sq.id && s.spec.role !== 'medic') continue;
         const d = dist(s.x, s.y, w.x, w.y);
         if (d < bestD) { bestD = d; wounded = w; }
       }
@@ -6407,21 +6956,29 @@
         return true;
       }
 
-      // Medic Evacuation of Critical Wounded (2 medics = Stretcher 36, 1 medic = Solo Drag 22)
-      if (s.spec.role === 'medic') {
+      // Non-medic buddy rescue & critical drag (during retreat_rescue OR when no medic within 140px)
+      const nearMedic = this.soldiers.some((m) =>
+        m.team === s.team && m.state === 'alive' && !m.embarked &&
+        m.spec.role === 'medic' && dist(m.x, m.y, wounded.x, wounded.y) <= 140
+      );
+      const allowInfantryDrag = s.spec.role !== 'medic' && wounded.state === 'wounded_critical' && (isRetreatRescue || (!nearMedic && wounded.squadId === sq.id));
+      const allowInfantryRunLight = s.spec.role !== 'medic' && isRetreatRescue && wounded.state === 'wounded_light' && wounded.squadId === sq.id;
+
+      if (s.spec.role === 'medic' || allowInfantryDrag || allowInfantryRunLight) {
         s.rescueTargetId = wounded.id;
-        const otherMedic = this.getAliveSoldiers(sq).find((m) => m !== s && m.spec.role === 'medic');
+        const otherMedic = s.spec.role === 'medic' ? this.getAliveSoldiers(sq).find((m) => m !== s && m.spec.role === 'medic') : null;
         s.rescuerMode = otherMedic ? 'stretcher' : 'drag';
-        this.setThought(s, otherMedic ? '担架救' : '拖拽救', 1.6);
+        this.setThought(s, otherMedic ? '担架救' : (s.spec.role === 'medic' ? '拖拽救' : '拖离伤员'), 1.6);
         if (bestD > 18) {
           const a = angleTo(s.x, s.y, wounded.x, wounded.y);
-          s.x += Math.cos(a) * s.spec.speed * 1.12 * dt;
-          s.y += Math.sin(a) * s.spec.speed * 1.12 * dt;
+          const mm = this.getSoldierMobilityFactor(s);
+          s.x += Math.cos(a) * s.spec.speed * 1.12 * mm * dt;
+          s.y += Math.sin(a) * s.spec.speed * 1.12 * mm * dt;
           return true;
         }
         if (wounded.state === 'wounded_light') {
           this.setThought(s, '包扎', 1.5);
-          wounded.healProg += dt * 0.38;
+          wounded.healProg += dt * (s.spec.role === 'medic' ? 0.38 : 0.28);
           if (wounded.healProg >= 1) {
             wounded.state = 'alive'; wounded.hp = wounded.maxHp * 0.7; wounded.healProg = 0;
             s.rescueTargetId = null; s.rescuerMode = null;
@@ -6430,13 +6987,13 @@
         }
         // Carry critical wounded to nearest connected friendly sector / HQ / tunnel
         const dest = this.findNearestEvacPoint(s.team, wounded.x, wounded.y);
-        const speed = otherMedic ? 36 : 22;
+        const speed = otherMedic ? 36 : (s.spec.role === 'medic' ? 22 : 20);
         const a = angleTo(s.x, s.y, dest.x, dest.y);
         s.x += Math.cos(a) * speed * dt;
         s.y += Math.sin(a) * speed * dt;
         wounded.x = s.x + Math.cos(a + Math.PI) * 10;
         wounded.y = s.y + Math.sin(a + Math.PI) * 10;
-        wounded.bleedTimer = Math.min(48, wounded.bleedTimer + dt * 1.2);
+        wounded.bleedTimer = Math.min(48, wounded.bleedTimer + dt * (s.spec.role === 'medic' ? 1.2 : 0.9));
         if (dist(s.x, s.y, dest.x, dest.y) <= 44) {
           wounded.state = 'alive'; wounded.hp = wounded.maxHp * 0.75;
           if (wounded.ticketEscrowed && this.isTicketMode()) {
@@ -6615,6 +7172,9 @@
       this.sfx.play('boom');
 
       if (radius >= 45 && dmg >= 40) {
+        if (!this.recentExplosions) this.recentExplosions = [];
+        this.recentExplosions.push({ x, y, t: 5.0, team: attackerTeam });
+        if (this.recentExplosions.length > 24) this.recentExplosions.shift();
         const targetCmd = attackerTeam === BLUE ? this.redCommander : this.blueCommander;
         targetCmd?.recordDanger(x, y, clamp(dmg / 90, 0.5, 2.0));
       }
@@ -6643,6 +7203,7 @@
         if (b.state === 'rubble') continue;
         if (dist(b.x + b.w / 2, b.y + b.h / 2, x, y) <= radius + 34) {
           b.hp -= dmg * (topAttack ? 1.55 : 1.35);
+          b.lastHitTime = this.elapsed;
           if (b.hp <= 0) {
             b.state = 'rubble';
             this.postTicker(`「${b.label}」坍塌化为瓦砾堆（不再挡视野，仍可作掩体）`, 'event', '工事');
@@ -6806,6 +7367,7 @@
       this.drawAaMissiles(ctx);
       this.drawCombatObjects(ctx);
       this.drawEffects(ctx);
+      this.drawCoordinatedOps(ctx);
       this.drawCommanderPlans(ctx);
       this.drawTrenchDraft(ctx);
       this.drawFlankDraft(ctx);
@@ -7123,7 +7685,7 @@
       for (const tr of this.supplyTrucks) {
         if (tr.team === RED && !(this.cmdViewMode !== 'off' && this.spectateNoFog) && !this.isWorldPointVisibleToBlue(tr.x, tr.y)) continue;
         const col = tr.team === BLUE ? COLORS.blue : COLORS.red;
-        ctx.save(); ctx.translate(tr.x, tr.y); ctx.rotate(angleTo(tr.x, tr.y, tr.waypoints?.[0]?.x ?? tr.destX, tr.waypoints?.[0]?.y ?? tr.destY));
+        ctx.save(); ctx.translate(tr.x, tr.y); ctx.rotate(tr.angle !== undefined ? tr.angle : angleTo(tr.x, tr.y, tr.waypoints?.[0]?.x ?? tr.destX, tr.waypoints?.[0]?.y ?? tr.destY));
         ctx.fillStyle = COLORS.paper; ctx.strokeStyle = col; ctx.lineWidth = 1.6;
         ctx.fillRect(-8, -5, 16, 10); ctx.strokeRect(-8, -5, 16, 10);
         ctx.fillStyle = col; ctx.fillRect(3, -4, 4, 8);
@@ -7459,7 +8021,7 @@
 
         ctx.rotate(s.facing);
         if (s.spec.isTank) {
-          // Main Battle Tank: dark treads + heavy hull + bold frontal armor chevron + angled turret + long barrel
+          // Main Battle Tank: dark treads + heavy hull + bold frontal armor chevron (hull facing)
           const w = 36, h = 22;
           ctx.fillStyle = '#3a342a';
           ctx.fillRect(-w / 2, -h / 2 - 2, w, 4);
@@ -7475,14 +8037,16 @@
           }
           ctx.strokeStyle = isSel ? '#f2b632' : col; ctx.lineWidth = isSel ? 3.8 : 3.2;
           ctx.beginPath(); ctx.arc(0, 0, 24.5, -1.04, 1.04); ctx.stroke();
-          // Angled turret polygon
+          // Independent turret & main cannon barrel
+          ctx.save();
+          ctx.rotate((s.turretAngle ?? s.facing) - s.facing);
           ctx.fillStyle = col;
           ctx.beginPath();
           ctx.moveTo(-9, -6); ctx.lineTo(6, -5); ctx.lineTo(10, 0); ctx.lineTo(6, 5); ctx.lineTo(-9, 6);
           ctx.closePath(); ctx.fill();
-          // Thick main cannon barrel
           ctx.strokeStyle = COLORS.ink; ctx.lineWidth = 3.2;
           ctx.beginPath(); ctx.moveTo(6, 0); ctx.lineTo(w / 2 + 12, 0); ctx.stroke();
+          ctx.restore();
         } else if (s.spec.armor || s.type === 'technical') {
           const w = s.type === 'technical' ? 22 : 30, h = s.type === 'technical' ? 12 : 17;
           ctx.fillStyle = s.flashTimer > 0 ? '#fff' : COLORS.paper;
@@ -7492,8 +8056,11 @@
             ctx.strokeStyle = 'rgba(242, 182, 50, 0.7)'; ctx.lineWidth = 2.8;
             ctx.beginPath(); ctx.arc(0, 0, 19.5, -0.95, 0.95); ctx.stroke();
           }
+          ctx.save();
+          ctx.rotate((s.turretAngle ?? s.facing) - s.facing);
           ctx.fillStyle = col; ctx.beginPath(); ctx.arc(-2, 0, s.type === 'technical' ? 3.5 : 5, 0, Math.PI * 2); ctx.fill();
           ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(2, 0); ctx.lineTo(w / 2 + 8, 0); ctx.stroke();
+          ctx.restore();
         } else {
           // Infantry dot with crisp high-contrast white halo ring
           const prone = s.suppression >= 65;
@@ -7872,43 +8439,65 @@
     }
 
     drawAirStrikes(ctx) {
+      const showAllFog = this.cmdViewMode !== 'off' && this.spectateNoFog;
       for (const st of this.airStrikes) {
-        const col = st.team === BLUE ? COLORS.blue : COLORS.red;
+        const isBlue = st.team === BLUE;
+        const col = isBlue ? COLORS.blue : COLORS.red;
+        const revealed = isBlue || showAllFog;
         if (st.kind === 'cas') {
+          if (!revealed && st.phase === 'approach' && !this.isAirStrikeDetectedBy(st, BLUE)) continue;
           ctx.save();
           const len = dist(st.sx, st.sy, st.ex, st.ey);
-          const isBlue = st.team === BLUE;
           ctx.translate(st.sx, st.sy); ctx.rotate(st.angle);
-          // Warm amber/gold corridor fill (crimson tint for enemy CAS)
-          ctx.fillStyle = isBlue ? 'rgba(242, 182, 50, 0.16)' : 'rgba(217, 56, 41, 0.18)';
-          ctx.fillRect(0, -34, len, 68);
-          // Subtle diagonal hatching clipped inside corridor
-          ctx.save();
-          ctx.beginPath(); ctx.rect(0, -34, len, 68); ctx.clip();
-          ctx.strokeStyle = isBlue ? 'rgba(217, 138, 18, 0.28)' : 'rgba(181, 51, 40, 0.30)';
-          ctx.lineWidth = 2;
-          for (let hx = -70; hx < len + 70; hx += 22) {
-            ctx.beginPath(); ctx.moveTo(hx, 34); ctx.lineTo(hx + 34, -34); ctx.stroke();
+          if (revealed) {
+            ctx.fillStyle = isBlue ? 'rgba(242, 182, 50, 0.16)' : 'rgba(217, 56, 41, 0.18)';
+            ctx.fillRect(0, -34, len, 68);
+            ctx.save();
+            ctx.beginPath(); ctx.rect(0, -34, len, 68); ctx.clip();
+            ctx.strokeStyle = isBlue ? 'rgba(217, 138, 18, 0.28)' : 'rgba(181, 51, 40, 0.30)';
+            ctx.lineWidth = 2;
+            for (let hx = -70; hx < len + 70; hx += 22) {
+              ctx.beginPath(); ctx.moveTo(hx, 34); ctx.lineTo(hx + 34, -34); ctx.stroke();
+            }
+            ctx.strokeStyle = isBlue ? 'rgba(196, 118, 12, 0.55)' : 'rgba(181, 51, 40, 0.62)';
+            ctx.lineWidth = 2.6;
+            for (let cx = 28; cx < len - 18; cx += 52) {
+              ctx.beginPath(); ctx.moveTo(cx - 8, -14); ctx.lineTo(cx + 6, 0); ctx.lineTo(cx - 8, 14); ctx.stroke();
+            }
+            ctx.restore();
+            ctx.strokeStyle = isBlue ? '#d48a14' : COLORS.red;
+            ctx.lineWidth = 2.2; ctx.setLineDash([8, 5]);
+            ctx.strokeRect(0, -34, len, 68);
+            ctx.setLineDash([]);
           }
-          // Directional chevron arrows (› › ›)
-          ctx.strokeStyle = isBlue ? 'rgba(196, 118, 12, 0.55)' : 'rgba(181, 51, 40, 0.62)';
-          ctx.lineWidth = 2.6;
-          for (let cx = 28; cx < len - 18; cx += 52) {
-            ctx.beginPath(); ctx.moveTo(cx - 8, -14); ctx.lineTo(cx + 6, 0); ctx.lineTo(cx - 8, 14); ctx.stroke();
-          }
-          ctx.restore();
-          ctx.strokeStyle = isBlue ? '#d48a14' : COLORS.red;
-          ctx.lineWidth = 2.2; ctx.setLineDash([8, 5]);
-          ctx.strokeRect(0, -34, len, 68);
-          ctx.setLineDash([]);
           if (st.phase === 'approach') {
-            const label = st.aborted ? '被击退!' : `空袭 ${st.timer.toFixed(1)}s`;
-            ctx.font = 'bold 11.5px sans-serif'; ctx.textAlign = 'center';
-            const tw = ctx.measureText(label).width + 12;
-            ctx.fillStyle = isBlue ? 'rgba(25, 40, 56, 0.86)' : 'rgba(128, 28, 22, 0.88)';
-            ctx.beginPath(); ctx.roundRect(len / 2 - tw / 2, -10, tw, 20, 4); ctx.fill();
-            ctx.fillStyle = '#f8f5ec';
-            ctx.fillText(label, len / 2, 4);
+            if (revealed) {
+              const label = st.aborted ? '被击退!' : `空袭 ${st.timer.toFixed(1)}s`;
+              ctx.font = 'bold 11.5px sans-serif'; ctx.textAlign = 'center';
+              const tw = ctx.measureText(label).width + 12;
+              ctx.fillStyle = isBlue ? 'rgba(25, 40, 56, 0.86)' : 'rgba(128, 28, 22, 0.88)';
+              ctx.beginPath(); ctx.roundRect(len / 2 - tw / 2, -10, tw, 20, 4); ctx.fill();
+              ctx.fillStyle = '#f8f5ec';
+              ctx.fillText(label, len / 2, 4);
+            } else {
+              // Fair enemy CAS warning: incoming vector & silhouette only, no exact drop zone
+              const vecLen = 64;
+              ctx.strokeStyle = 'rgba(181, 51, 40, 0.72)';
+              ctx.lineWidth = 2; ctx.setLineDash([5, 4]);
+              ctx.beginPath(); ctx.moveTo(-48, 0); ctx.lineTo(vecLen, 0); ctx.stroke();
+              ctx.setLineDash([]);
+              ctx.fillStyle = col;
+              ctx.beginPath();
+              ctx.moveTo(-26, 0); ctx.lineTo(-46, -15); ctx.lineTo(-43, -3); ctx.lineTo(-52, 0); ctx.lineTo(-43, 3); ctx.lineTo(-46, 15);
+              ctx.closePath(); ctx.fill();
+              const label = st.aborted ? '被击退!' : '敌机逼近!';
+              ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
+              const tw = ctx.measureText(label).width + 10;
+              ctx.fillStyle = 'rgba(128, 28, 22, 0.88)';
+              ctx.beginPath(); ctx.roundRect(-24 - tw / 2, -32, tw, 18, 4); ctx.fill();
+              ctx.fillStyle = '#f8f5ec';
+              ctx.fillText(label, -24, -19.5);
+            }
           } else {
             // Swept-wing ink aircraft silhouette flying across corridor
             const jx = clamp(st.passProg, 0, 1) * len;
@@ -7923,21 +8512,33 @@
           }
           ctx.restore();
         } else if (st.kind === 'missile') {
+          if (!revealed && !this.isAirStrikeDetectedBy(st, BLUE)) continue;
           const frac = clamp(1 - st.timer / st.maxTimer, 0, 1);
           const mx = lerp(st.fromX, st.x, frac);
           const my = lerp(st.fromY, st.y, frac) - Math.sin(frac * Math.PI) * 140;
           ctx.save();
-          ctx.strokeStyle = col; ctx.lineWidth = 1.8; ctx.setLineDash([7, 5]);
-          ctx.beginPath(); ctx.moveTo(st.fromX, st.fromY);
-          ctx.quadraticCurveTo((st.fromX + st.x) / 2, (st.fromY + st.y) / 2 - 220, st.x, st.y);
-          ctx.stroke(); ctx.setLineDash([]);
-          ctx.fillStyle = st.team === BLUE ? 'rgba(30,90,150,0.12)' : 'rgba(181,51,40,0.15)';
-          ctx.beginPath(); ctx.arc(st.x, st.y, 105, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-          ctx.beginPath(); ctx.arc(st.x, st.y, 105 * frac, 0, Math.PI * 2); ctx.stroke();
+          if (revealed) {
+            ctx.strokeStyle = col; ctx.lineWidth = 1.8; ctx.setLineDash([7, 5]);
+            ctx.beginPath(); ctx.moveTo(st.fromX, st.fromY);
+            ctx.quadraticCurveTo((st.fromX + st.x) / 2, (st.fromY + st.y) / 2 - 220, st.x, st.y);
+            ctx.stroke(); ctx.setLineDash([]);
+            ctx.fillStyle = isBlue ? 'rgba(30,90,150,0.12)' : 'rgba(181,51,40,0.15)';
+            ctx.beginPath(); ctx.arc(st.x, st.y, 105, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.beginPath(); ctx.arc(st.x, st.y, 105 * frac, 0, Math.PI * 2); ctx.stroke();
+            ctx.fillStyle = col; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
+            ctx.fillText(`导弹 ${st.timer.toFixed(1)}s`, st.x, st.y - 6);
+          } else {
+            // Fair enemy missile warning: sky trail & descending dot only (no ground bullseye)
+            const prevFrac = Math.max(0, frac - 0.16);
+            const px = lerp(st.fromX, st.x, prevFrac);
+            const py = lerp(st.fromY, st.y, prevFrac) - Math.sin(prevFrac * Math.PI) * 140;
+            ctx.strokeStyle = 'rgba(181, 51, 40, 0.65)'; ctx.lineWidth = 2.0; ctx.setLineDash([5, 4]);
+            ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(mx, my); ctx.stroke(); ctx.setLineDash([]);
+            ctx.fillStyle = col; ctx.font = 'bold 10.5px sans-serif'; ctx.textAlign = 'center';
+            ctx.fillText('导弹来袭!', mx, my - 10);
+          }
           ctx.fillStyle = COLORS.ink;
           ctx.beginPath(); ctx.arc(mx, my, 5, 0, Math.PI * 2); ctx.fill();
-          ctx.fillStyle = col; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
-          ctx.fillText(`导弹 ${st.timer.toFixed(1)}s`, st.x, st.y - 6);
           ctx.restore();
         }
       }
@@ -7966,14 +8567,35 @@
         ctx.beginPath(); ctx.arc(g.tx, g.ty, 18 + (1 - p) * 14, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
         ctx.fillStyle = COLORS.ink; ctx.beginPath(); ctx.arc(gx, gy, 3.2, 0, Math.PI * 2); ctx.fill(); ctx.restore();
       }
+      const showAllFog = this.cmdViewMode !== 'off' && this.spectateNoFog;
       for (const ar of this.artillery) {
-        const frac = clamp(ar.fuse / ar.maxFuse, 0, 1);
+        const revealed = ar.team === BLUE || showAllFog;
+        if (!revealed && ar.fuse > 0.65) continue;
+        const frac = clamp(ar.fuse / Math.max(0.01, ar.maxFuse), 0, 1);
         ctx.save();
-        ctx.strokeStyle = ar.team === BLUE ? COLORS.rust : COLORS.red;
-        ctx.fillStyle = ar.team === BLUE ? 'rgba(166,94,26,0.12)' : 'rgba(181,51,40,0.16)';
-        ctx.lineWidth = 1.8; ctx.setLineDash([5, 4]);
-        ctx.beginPath(); ctx.arc(ar.x, ar.y, ar.radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        ctx.setLineDash([]); ctx.beginPath(); ctx.arc(ar.x, ar.y, ar.radius * (1 - frac), 0, Math.PI * 2); ctx.stroke();
+        if (revealed) {
+          ctx.strokeStyle = ar.team === BLUE ? COLORS.rust : COLORS.red;
+          ctx.fillStyle = ar.team === BLUE ? 'rgba(166,94,26,0.12)' : 'rgba(181,51,40,0.16)';
+          ctx.lineWidth = 1.8; ctx.setLineDash([5, 4]);
+          ctx.beginPath(); ctx.arc(ar.x, ar.y, ar.radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.setLineDash([]); ctx.beginPath(); ctx.arc(ar.x, ar.y, ar.radius * (1 - frac), 0, Math.PI * 2); ctx.stroke();
+        } else {
+          // Vague terminal whistle ripple (±14px deterministic offset, no exact bullseye)
+          const h = Math.sin((ar.id || Math.round(ar.x + ar.y)) * 12.9898) * 43758.5453;
+          const ox = ((h - Math.floor(h)) * 2 - 1) * 14;
+          const h2 = Math.sin((ar.id || Math.round(ar.x * 1.7 + ar.y)) * 78.233) * 12345.67;
+          const oy = ((h2 - Math.floor(h2)) * 2 - 1) * 14;
+          const wx = ar.x + ox, wy = ar.y + oy;
+          const p = clamp(1 - ar.fuse / 0.65, 0, 1);
+          ctx.globalAlpha = 0.45 + p * 0.4;
+          ctx.strokeStyle = COLORS.red;
+          ctx.fillStyle = 'rgba(181,51,40,0.10)';
+          ctx.lineWidth = 1.6; ctx.setLineDash([4, 5]);
+          ctx.beginPath(); ctx.arc(wx, wy, Math.max(24, ar.radius * 0.85), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = COLORS.red; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText('呼啸!', wx, wy + 3);
+        }
         ctx.restore();
       }
     }
@@ -8041,6 +8663,43 @@
         ctx.fillText(String(idx + 1), p.x, p.y + 0.5);
       });
       ctx.restore();
+    }
+
+    drawCoordinatedOps(ctx) {
+      if (!this.coordinatedOps) return;
+      for (const team of [BLUE, RED]) {
+        const op = this.coordinatedOps[team];
+        if (!op) continue;
+        if (team === RED && !(this.cmdViewMode !== 'off' && this.spectateNoFog)) continue;
+        const col = team === BLUE ? COLORS.blue : COLORS.red;
+        ctx.save();
+        ctx.strokeStyle = col;
+        ctx.globalAlpha = op.phase === 'staging' ? 0.72 : 0.45;
+        ctx.lineWidth = op.phase === 'staging' ? 2.4 : 2.0;
+        ctx.setLineDash([7, 5]);
+        // Staging ring
+        ctx.beginPath();
+        ctx.arc(op.stageX, op.stageY, op.phase === 'staging' ? 42 : 24, 0, Math.PI * 2);
+        ctx.stroke();
+        // Arrow from staging line to assault objective
+        ctx.beginPath();
+        ctx.moveTo(op.stageX, op.stageY);
+        ctx.lineTo(op.tx, op.ty);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        drawArrowhead(ctx, op.stageX, op.stageY, op.tx, op.ty, 12, col);
+        const lbl = op.phase === 'staging' ? `集结 ${op.timer.toFixed(1)}s` : '协同突击!';
+        ctx.font = 'bold 10.5px sans-serif';
+        const tw = ctx.measureText(lbl).width + 10;
+        ctx.fillStyle = 'rgba(248, 243, 230, 0.9)';
+        ctx.beginPath();
+        ctx.roundRect(op.stageX - tw / 2, op.stageY - 9, tw, 17, 4);
+        ctx.fill();
+        ctx.strokeStyle = col; ctx.lineWidth = 1.1; ctx.stroke();
+        ctx.fillStyle = col; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(lbl, op.stageX, op.stageY - 0.2);
+        ctx.restore();
+      }
     }
 
     drawCommanderPlans(ctx) {
@@ -8339,7 +8998,7 @@
         stEl.textContent = sq.aiStateText;
         stEl.className = `sq-status ${
           (sq.aiStateText === '掩体' || sq.aiStateText === '驻守' || sq.aiStateText === '乘车') ? 'cover'
-          : (sq.aiStateText === '掘坑' || sq.aiStateText === '筑堡' || sq.aiStateText === '登车' ? 'dig'
+          : (sq.aiStateText === '掘坑' || sq.aiStateText === '筑堡' || sq.aiStateText === '登车' || sq.aiStateText === '撤救' ? 'dig'
           : (wounded > 0 || flanked || sq.aiStateText === '侧袭!' || sq.aiStateText === '无弹' ? 'alert'
           : (sq.aiStateText === '低弹' ? 'warn' : '')))
         }`;
@@ -8420,7 +9079,7 @@
         btn.classList.toggle('active', this.textMode);
       }
       if (typeof document !== 'undefined') {
-        document.title = this.textMode ? '项目进度备忘 · 实时同步' : 'Defilade · 纸上战线 v1.5.4';
+        document.title = this.textMode ? '项目进度备忘 · 实时同步' : 'Defilade · 纸上战线 v1.5.5';
       }
       const cmdOpen = this.cmdViewMode !== 'off';
       document.getElementById('commander-drawer')?.classList.toggle('hidden', this.textMode || !cmdOpen);
@@ -8579,23 +9238,25 @@
         }
         return;
       }
-      if (act === 'rally-all') {
+      if (act === 'coordinated-assault' || act === 'rally-all') {
         const targetSec = this.map.sectors.find((s) => s.id === 'B' && s.owner !== BLUE)
           || this.map.sectors.find((s) => s.owner !== BLUE)
           || this.map.sectors.find((s) => s.id === 'B')
           || this.map.sectors[0];
         const tx = targetSec ? targetSec.x : this.map.hqs.red.x;
         const ty = targetSec ? targetSec.y : this.map.hqs.red.y;
-        const label = targetSec ? targetSec.name : '敌方指挥部';
-        let moved = 0;
-        for (const sq of this.squads) {
-          if (sq.team !== BLUE || sq.dead || sq.embarkedVehicleId) continue;
-          if (sq.order === 'dig_foxhole' || sq.order === 'evac') continue;
-          this.issueSquadMove(sq, clamp(tx + rand(-36, 36), 60, WORLD_W - 60), clamp(ty + rand(-36, 36), 60, WORLD_H - 60), 'move');
-          moved++;
-        }
-        this.postTicker(`全军指令：已派遣 ${moved} 支小队推进至「${label}」`);
-        this.sfx.play('chirp');
+        this.orderCoordinatedAssault(BLUE, tx, ty, true);
+        this.renderTextView(true);
+        return;
+      }
+      if (act === 'retreat-rescue-all') {
+        this.orderRetreatRescue(BLUE, null, true);
+        this.renderTextView(true);
+        return;
+      }
+      if (act === 'retreat-rescue-sel') {
+        const sq = this.getOrSelectBlueSquad();
+        this.orderRetreatRescue(BLUE, sq || null, true);
         this.renderTextView(true);
         return;
       }
@@ -8931,6 +9592,7 @@
         const rLbl = rcd > 0 ? `补给(${Math.ceil(rcd)}s)` : `呼叫补给(${RESUPPLY_COST})`;
         const buttons = [];
         buttons.push(`<button class="ts-btn" type="button" data-act="call-resupply"${rDis}>${rLbl}</button>`);
+        buttons.push(`<button class="ts-btn" type="button" data-act="retreat-rescue-sel">掩护撤救</button>`);
         buttons.push(`<button class="ts-btn" type="button" data-act="retreat-hq">回撤补给</button>`);
         if (this.playerFactionId === 'rebels') {
           buttons.push(`<button class="ts-btn" type="button" data-act="special-action">公路IED(25)</button>`);

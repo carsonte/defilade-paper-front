@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>Defilade · 纸上战线 v1.5.4</title>
-  <meta name="description" content="俯视角纸面战术地图即时战略：新增连线战壕与永备/野战堡垒（可轰炸与占领）、步兵负伤与载具受损减速、沿公路补给与断补破袭AI、双边指挥官排兵布阵推演视图。" />
+  <title>Defilade · 纸上战线 v1.5.5</title>
+  <meta name="description" content="俯视角纸面战术地图即时战略：修复双指缩放触点与载具侧滑漂移、新增有组织协同进攻与发烟掩护撤救、真实非预判炮击/空袭预警、连线战壕与永备/野战堡垒及双边推演视图。" />
   <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
@@ -121,6 +121,12 @@
         <div id="minimap-seed" class="minimap-seed">DF-00000 · 标准</div>
       </div>
 
+      <!-- Tactical Doctrine Quick Dock (v1.5.5) -->
+      <div id="tac-orders-dock" class="tac-orders-dock" aria-label="编队战术指令">
+        <button id="btn-tac-assault" class="tac-btn assault" type="button" title="有组织协同进攻（集结·发烟·步坦两翼突击，快捷键 A）">协同进攻</button>
+        <button id="btn-tac-retreat" class="tac-btn retreat" type="button" title="有组织发烟断后撤退并拖拽救人（快捷键 R）">掩护撤救</button>
+      </div>
+
       <!-- Floating Map Zoom Controls -->
       <div class="map-controls" aria-label="地图缩放">
         <button id="btn-zoom-in" class="fab-btn" type="button" aria-label="放大">＋</button>
@@ -137,7 +143,7 @@
         <span id="sel-extra" class="sel-extra hidden"></span>
       </div>
 
-      <!-- Stealth Pure-Text Document Stage (v1.5.2–v1.5.4) -->
+      <!-- Stealth Pure-Text Document Stage (v1.5.2–v1.5.5) -->
       <section id="text-stage" class="text-stage hidden" aria-label="项目进度备忘">
         <div class="ts-doc-bar">
           <div class="ts-doc-title-wrap">
@@ -147,7 +153,8 @@
           <div class="ts-doc-actions">
             <button id="ts-btn-wave" class="ts-btn hidden" type="button" data-act="start-wave-now">立即接敌</button>
             <button id="ts-btn-cmd" class="ts-btn" type="button" data-act="toggle-cmd-view">方案推演</button>
-            <button class="ts-btn" type="button" data-act="rally-all">全军推主点</button>
+            <button class="ts-btn" type="button" data-act="coordinated-assault">协同进攻</button>
+            <button class="ts-btn" type="button" data-act="retreat-rescue-all">掩护撤救</button>
             <button class="ts-btn primary" type="button" data-act="toggle-sheet">增援 / 支援</button>
           </div>
         </div>
@@ -242,9 +249,9 @@
     <!-- Start / Mission Briefing Overlay -->
     <div id="start-overlay" class="overlay">
       <div class="paper-modal start-modal">
-        <div class="modal-stamp">战壕堡垒 · 断补破袭 · 双边推演 · v1.5.4</div>
+        <div class="modal-stamp">精准触控 · 无漂移载具 · 协同撤救 · 真实预警 · v1.5.5</div>
         <h1>Defilade · 纸上战线</h1>
-        <p class="modal-sub">支持拖拽划战壕线与自动连壕 · 永备/野战堡垒（可轰炸摧毁与占领）· 步兵负伤与载具动力受损减速 · 沿公路补给与断补破袭 AI · 双边指挥官排兵布阵与思考视图。</p>
+        <p class="modal-sub">修复双指缩放触点与载具侧滑漂移（车体转向+独立炮塔+受控倒车）· 新增「协同进攻 / 掩护撤救」有组织编队行动（集结发烟两翼突击 &amp; 断后拖救伤员）· 非预判真实炮击/空袭预警。</p>
 
         <div class="picker-group">
           <span class="picker-label">作战模式</span>
@@ -341,28 +348,28 @@
     <div id="manual-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="manual-title">
       <div class="paper-modal manual-modal">
         <div class="modal-head">
-          <h2 id="manual-title">v1.5.4 战术图例与操作说明</h2>
+          <h2 id="manual-title">v1.5.5 战术图例与操作说明</h2>
           <button id="btn-close-manual" class="mini-btn" type="button">关闭</button>
         </div>
         <div id="manual-map-info" class="manual-map-info">当前地图：标准 · DF-00000</div>
         <div class="legend-grid">
           <div class="legend-item"><span class="lg-chip lg-airdrop"></span><span><strong>随机空投补给箱</strong>：金框降落伞落地后双方均可抢占，夺得方立即 <strong>+12分 / +70补给 / 圈内弹药补满</strong>（防卫 +90补给；大兵团 <strong>+20分 / +140补给</strong>）</span></div>
           <div class="legend-item"><span class="lg-chip lg-blue"></span><span><strong>WARNO C2 兵牌</strong>：蓝/红实心牌 + 左侧职能色带 + 血/弹双条 + 选中金框与射程圈；顶栏一键切换 <strong>剪影 / 北约</strong></span></div>
-          <div class="legend-item"><span class="lg-chip lg-fog"></span><span>放大地图可见<strong>单兵圆点、姓名对话气泡</strong>与<strong>自主思考</strong>：<code>中弹呼救 / 跛行 / 进堡垒 / 自主挖壕 / 伏击补给车</code></span></div>
-          <div class="legend-item"><span class="lg-chip lg-road"></span><span>蓝色实线=补给连通公路（补给车<strong>沿公路行驶</strong>，载具/补给车 <strong>+22% 提速</strong>）；红色虚线=断补区；暗纸区=迷雾</span></div>
+          <div class="legend-item"><span class="lg-chip lg-fog"></span><span>放大地图可见<strong>单兵圆点、姓名对话气泡</strong>与<strong>自主思考</strong>：<code>卧倒 / 倒车 / 拖离伤员 / 掩护撤退 / 伏击补给车</code></span></div>
+          <div class="legend-item"><span class="lg-chip lg-road"></span><span>蓝色实线=补给连通公路（补给车<strong>沿公路平滑转向行驶</strong>，载具/补给车 <strong>+22% 提速</strong>）；红色虚线=断补区；暗纸区=迷雾</span></div>
           <div class="legend-item"><span class="lg-chip lg-light"></span><span>黄十字=轻伤（<code>42s</code>）；红十字=重伤（<code>48s</code>）；存活步兵掉血 <code>&lt;75%</code> <strong>0.82×</strong> / <code>&lt;45%</code> <strong>0.65×</strong> 减速，载具 <code>&lt;35%</code> <strong>0.75×</strong></span></div>
           <div class="legend-item"><span class="lg-chip lg-trench"></span><span><strong>战壕与堡垒</strong>：连线战壕（<code>±80°</code>抗轻火/压制）与永备/野战堡垒（<code>HP 420/280</code>，可<strong>轰炸坍塌</strong>、可<strong>易手占领</strong>）</span></div>
-          <div class="legend-item"><span class="lg-chip lg-ied"></span><span>装甲车/皮卡可<strong>运载步兵</strong>（选步兵点载具上车，AI 也会机械化运兵突击）；工兵可<strong>战地抢修</strong>并耗 <code>50</code> 建野战地堡</span></div>
-          <div class="legend-item"><span class="lg-chip lg-crit"></span><span>无人机班<strong>双模</strong>（侦察/FPV 自爆，也可猎杀孤立补给车）；空袭/导弹/蜂群可被便携防空与车载防空<strong>拦截</strong></span></div>
+          <div class="legend-item"><span class="lg-chip lg-ied"></span><span><strong>无漂移载具与协同</strong>：车体先转向再前进（履带原地旋回、独立炮塔索敌、受损受控倒车）；步兵可<strong>登车突击</strong>与<strong>拖救重伤员</strong></span></div>
+          <div class="legend-item"><span class="lg-chip lg-crit"></span><span><strong>真实非预判轰炸预警</strong>：取消敌方精确落点透视！仅炮弹末段呼啸（<code>≤0.65s</code>）、首炸后续齐射或有防空雷达时才触发规避</span></div>
         </div>
         <ul class="manual-tips">
-          <li><strong>连线战壕（单点+拖拽双模）</strong>：点底栏「战壕」可在地图<strong>拖动划战壕线</strong>（最多 5 节点自动连壕），也可轻点单点掘壕或点提示条<strong>「原地挖」</strong>；步兵久停 <code>8s</code> 或受压无掩体也会<strong>自主挖浅壕</strong>（可被炸毁与夺占）。</li>
-          <li><strong>永备堡垒与野战地堡</strong>：地图自带 <code>1–3</code> 座混凝土永备堡垒（<code>HP 420</code>），工兵可在「增援 → 支援」耗 <code>50</code> 补给修建<strong>野战地堡</strong>（<code>HP 280</code>，每方上限 <code>2</code> 座）；步兵受火自动躲入，低血（<code>&lt;25%</code>）或挨炮锁定前<strong>自动逃生</strong>，空堡垒可被敌军<strong>占领归属</strong>。</li>
-          <li><strong>双边指挥官排兵布阵与思考（<code>推演</code> / 快捷键 <code>C</code>）</strong>：随时切换<strong>蓝方视角 / 红方视角 / 双边沙盘</strong>，直观查看双方学说、部署阵型、思考步骤、死亡走廊 <code>✕</code> 与作战箭头（支持可选开关迷雾观摩）。</li>
-          <li><strong>战术升级 AI 与断补破袭</strong>：三阵营鲜明打法（西方精准协同 / 东方重炮装甲 / 叛军游击挖地道）；老练/精锐 AI 会<strong>步坦协同、机械化运兵突击、绕开死亡走廊、派兵绕后伏击公路补给车</strong>。</li>
-          <li><strong>负伤减速与医疗恢复</strong>：轻重伤员及受损载具移动降速，医疗兵空闲时也会为附近受伤存活步兵包扎（<code>+14 HP/s</code>），工兵抢修可恢复载具动力。</li>
-          <li><strong>纯文字文档模式与存档</strong>：顶栏「文字」或快捷键 <code>T</code> 切换白底备忘录视图（内置 <code>[进堡垒] / [挖战壕] / [建地堡(50)] / [方案推演]</code>）；存档升级至 <code>v1.5.4</code>（向下兼容 <code>v1.2–v1.5.3</code>）。</li>
-          <li><strong>快捷键（桌面）</strong>：<code>T</code> 文字/地图，<code>C</code> 双边推演，右键强制下令，滚轮缩放，<code>Space</code> 暂停/继续，<code>1–9</code> 切换小队。</li>
+          <li><strong>精准缩放与触点修复（v1.5.5）</strong>：双指缩放锚定初始世界坐标不偏移；抬起单指平滑切回拖动，取消手势不再误下令；触控按屏幕比例换算并附带金环点击反馈。</li>
+          <li><strong>无漂移载具运动学</strong>：坦克、步战车、皮卡与补给卡车严格沿车体朝向行驶（无横向侧滑），独立炮塔实时旋转瞄准目标，停稳后才转正车体前装甲，近距撤退支持受控<code>倒车</code>。</li>
+          <li><strong>有组织「协同进攻」（<code>A</code>）/「掩护撤救」（<code>R</code>）</strong>：右上角快捷按钮（及纯文字模式、支援页签）可集结多兵种先导发烟、正面/侧翼/坦克/火力基地同步突击；危急时发烟断后、留员压制掩护并由同队步兵/医疗兵拖离重伤员后送保票。</li>
+          <li><strong>公平非预判轰炸与空袭预警</strong>：正常迷雾下隐藏敌方未侦测炮击/空袭落点与精准航线；仅末段呼啸（<code>≤0.65s</code>）、首炸落地后的后续齐射或己方有防空兵种（预警 <code>1.55s</code>）时才显现模糊警告与敌机逼近箭头（双边推演「迷雾:关」可观摩全图）。</li>
+          <li><strong>连线战壕与永备/野战堡垒</strong>：底栏「战壕」拖动划最多 5 节点连壕或点「原地挖」；工兵耗 <code>50</code> 建野战地堡（<code>HP 280</code>，上限 <code>2</code> 座），受火自动进驻、坍塌前自动撤离。</li>
+          <li><strong>双边推演与纯文字文档模式</strong>：快捷键 <code>C</code> 打开双边沙盘（蓝/红学说、思考链、作战箭头），快捷键 <code>T</code> 切换白底纯文字备忘录；存档升级至 <code>v1.5.5</code>（兼容 <code>v1.2–v1.5.4</code>）。</li>
+          <li><strong>快捷键（桌面）</strong>：<code>A</code> 协同进攻，<code>R</code> 掩护撤救，<code>T</code> 文字/地图，<code>C</code> 双边推演，右键强制下令，滚轮缩放，<code>Space</code> 暂停/继续，<code>1–9</code> 切换小队。</li>
         </ul>
         <div class="manual-actions">
           <button id="btn-restart-from-manual" class="secondary-cta" type="button">重新开局 / 换地图</button>

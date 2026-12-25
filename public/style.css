@@ -397,6 +397,9 @@ html, body {
   overflow: hidden;
   background: var(--paper);
   min-height: 180px;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 #battle-canvas {
@@ -404,6 +407,9 @@ html, body {
   width: 100%;
   height: 100%;
   touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
   cursor: crosshair;
 }
 
@@ -2196,3 +2202,63 @@ body.text-mode #commander-drawer {
   border-style: dashed;
 }
 
+/* --- v1.5.5 Organized Assault & Retreat-Rescue Dock --- */
+.tac-orders-dock {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  z-index: 12;
+}
+.tac-btn {
+  padding: 5px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  border-radius: 5px;
+  border: 1.2px solid rgba(35, 32, 27, 0.55);
+  background: rgba(248, 243, 230, 0.94);
+  color: var(--ink);
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14);
+  white-space: nowrap;
+  letter-spacing: 0.02em;
+}
+.tac-btn.assault {
+  border-color: rgba(25, 56, 86, 0.65);
+  color: var(--blue);
+}
+.tac-btn.assault.active {
+  background: var(--blue);
+  color: #f8f5ec;
+  border-color: var(--blue);
+}
+.tac-btn.retreat {
+  border-color: rgba(58, 107, 72, 0.65);
+  color: var(--olive);
+}
+.tac-btn:active {
+  transform: scale(0.96);
+}
+body.text-mode .tac-orders-dock {
+  display: none !important;
+}
+@media (max-width: 640px) {
+  .mode-banner {
+    top: 86px;
+    width: max-content;
+    max-width: calc(100% - 16px);
+    box-sizing: border-box;
+    white-space: normal;
+    flex-wrap: wrap;
+    justify-content: center;
+    row-gap: 4px;
+    column-gap: 6px;
+    padding: 6px 10px;
+    font-size: 11px;
+    line-height: 1.3;
+    border-radius: 10px;
+    text-align: center;
+  }
+}
