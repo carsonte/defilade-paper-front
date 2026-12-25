@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>Defilade · 纸上战线 v1.5</title>
-  <meta name="description" content="俯视角纸面战术地图即时战略：随机种子地形与三档地图规模、随机空投争夺加分、WARNO C2高识别兵牌、16兵种矢量剪影/北约切换与单兵自主思考。" />
+  <title>Defilade · 纸上战线 v1.5.1</title>
+  <meta name="description" content="俯视角纸面战术地图即时战略：新增大兵团作战（30编制上限）、随机种子地形与三档地图规模、随机空投争夺加分、WARNO C2高识别兵牌与单兵自主思考。" />
   <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
@@ -124,7 +124,7 @@
       <!-- Reinforce / Support Bottom Sheet -->
       <section id="reinforce-sheet" class="reinforce-sheet hidden" aria-label="呼叫增援与支援">
         <div class="sheet-head">
-          <span class="sheet-title">呼叫增援 · <strong id="sheet-faction-name">西方联军</strong></span>
+          <span class="sheet-title">呼叫增援 · <strong id="sheet-faction-name">西方联军</strong> <span id="sheet-cap-badge" class="sheet-cap-badge">编制 4/10</span></span>
           <button id="btn-close-sheet" class="mini-btn" type="button">收起</button>
         </div>
         <div id="sheet-tabs" class="sheet-tabs" role="tablist" aria-label="增援分类">
@@ -166,20 +166,24 @@
     <!-- Start / Mission Briefing Overlay -->
     <div id="start-overlay" class="overlay">
       <div class="paper-modal start-modal">
-        <div class="modal-stamp">随机地图 · 空投争夺 · v1.5</div>
+        <div class="modal-stamp">大兵团 · 随机空投 · v1.5.1</div>
         <h1>Defilade · 纸上战线</h1>
-        <p class="modal-sub">随机种子地形与三档战场规模 · 双方争抢空投补给加分 · WARNO C2高识别兵牌 · 单兵自主战术思考。</p>
+        <p class="modal-sub">新增大兵团作战（30编制上限）· 随机种子地形与三档规模 · 双方争抢空投补给加分 · WARNO C2高识别兵牌。</p>
 
         <div class="picker-group">
           <span class="picker-label">作战模式</span>
           <div class="seg-row" id="mode-picker">
             <button class="seg-btn active" type="button" data-mode="frontlines">
               <strong>前线争夺</strong>
-              <small>推线抢空投 · 夺点扣票</small>
+              <small>推线抢空投 · 10编</small>
             </button>
             <button class="seg-btn" type="button" data-mode="defense">
               <strong>阵地死守</strong>
               <small>布防筹备 · 抵御6波</small>
+            </button>
+            <button class="seg-btn" type="button" data-mode="grand">
+              <strong>大兵团作战</strong>
+              <small>30编大军 · 高速补给</small>
             </button>
           </div>
         </div>
@@ -258,12 +262,12 @@
     <div id="manual-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="manual-title">
       <div class="paper-modal manual-modal">
         <div class="modal-head">
-          <h2 id="manual-title">v1.5 战术图例与操作说明</h2>
+          <h2 id="manual-title">v1.5.1 战术图例与操作说明</h2>
           <button id="btn-close-manual" class="mini-btn" type="button">关闭</button>
         </div>
         <div id="manual-map-info" class="manual-map-info">当前地图：标准 · DF-00000</div>
         <div class="legend-grid">
-          <div class="legend-item"><span class="lg-chip lg-airdrop"></span><span><strong>随机空投补给箱</strong>：金框降落伞落地后双方均可抢占，夺得方立即 <strong>+12分 / +70补给 / 圈内弹药补满</strong>（防卫模式 +90补给）</span></div>
+          <div class="legend-item"><span class="lg-chip lg-airdrop"></span><span><strong>随机空投补给箱</strong>：金框降落伞落地后双方均可抢占，夺得方立即 <strong>+12分 / +70补给 / 圈内弹药补满</strong>（防卫 +90补给；大兵团 <strong>+20分 / +140补给</strong>）</span></div>
           <div class="legend-item"><span class="lg-chip lg-blue"></span><span><strong>WARNO C2 兵牌</strong>：蓝/红实心牌 + 左侧职能色带 + 血/弹双条 + 选中金框与射程圈；顶栏一键切换 <strong>剪影 / 北约</strong></span></div>
           <div class="legend-item"><span class="lg-chip lg-fog"></span><span>放大地图可见<strong>单兵圆点</strong>与<strong>单兵自主思考</strong>：<code>找掩体 / 换位 / 压制 / 后撤 / 躲雷! / 抢空投 / 抛绳救 / 抢修</code></span></div>
           <div class="legend-item"><span class="lg-chip lg-road"></span><span>蓝色实线=补给连通公路；红色虚线=被截断孤立区；暗纸区=战争迷雾（残影 <strong>?</strong> / 红圈声波）</span></div>
@@ -273,6 +277,7 @@
           <div class="legend-item"><span class="lg-chip lg-crit"></span><span>无人机班<strong>双模</strong>（点「切FPV」切换侦察/自爆）；空袭/导弹/蜂群支援可被便携防空与车载防空<strong>拦截</strong></span></div>
         </div>
         <ul class="manual-tips">
+          <li><strong>大兵团作战（30编）</strong>：我方编制上限提升至 <code>30</code> 支，敌方 AI 同步扩编至 <code>26</code> 支；初始 8 支先遣队、<code>2.4×</code> 补给增速、<code>1800</code> 补给上限与 <code>2.5×</code> 战力票数，支持连续点选增援不关面板。</li>
           <li><strong>随机种子 + 三档地图大小</strong>：开局可选 <code>小型(3点) / 标准(3点) / 大型(5点)</code> 并输入自定义种子复现相同地形，小地图底部实时显示当前种子。</li>
           <li><strong>底栏队伍卡</strong>：深蓝战术卡片带职能色带（步兵蓝/装甲绿/反甲防空琥珀/医疗无人机青/FPV红）、矢量剪影、单兵圆点与血/弹双条。</li>
           <li><strong>分类增援面板</strong>：点「增援」按 <code>步兵 / 装甲 / 支援</code> 页签呼叫坦克、防空与空袭支援。</li>
