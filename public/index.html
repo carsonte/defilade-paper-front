@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>Defilade · 纸上战线 v1.5.6</title>
-  <meta name="description" content="俯视角纸面战术地图即时战略：修复双指缩放触点与载具侧滑漂移、新增有组织协同进攻与发烟掩护撤救、真实非预判炮击/空袭预警、连线战壕与永备/野战堡垒及双边推演视图。" />
+  <title>Defilade · 纸上战线 v1.5.7</title>
+  <meta name="description" content="俯视角纸面战术地图即时战略游戏。通过五位角色的普通话电台通报和立体声枪炮辨认战况，组织协同进攻与掩护撤救。" />
   <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
@@ -272,9 +272,9 @@
     <!-- Start / Mission Briefing Overlay -->
     <div id="start-overlay" class="overlay">
       <div class="paper-modal start-modal">
-        <div class="modal-stamp">前线指挥 · v1.5.6</div>
+        <div class="modal-stamp">战场声景 · v1.5.7</div>
         <h1>Defilade · 纸上战线</h1>
-        <p class="modal-sub">用左下角的小队总览定位部队，点地图下令。协同进攻时可单独改派小队，读档后其余部队会继续执行计划。</p>
+        <p class="modal-sub">点兵牌选择小队，点地图下令。戴上耳机辨别交火方向，留意电台预警。文字模式默认静音。</p>
 
         <div class="picker-group">
           <span class="picker-label">作战模式</span>
@@ -338,10 +338,9 @@
           </div>
         </div>
 
-        <div class="gesture-hint">
-          <span>点「电台」查预警</span>
-          <span>点「💾」本地存/读档</span>
-          <span>点「托管」观 AI 对弈</span>
+        <div class="sound-row">
+          <label><input type="checkbox" id="sound-preflight" checked> 开启战场声音</label>
+          <button type="button" class="sound-settings" data-audio-settings>音量与试听</button>
         </div>
 
         <div class="start-cta-row">
@@ -371,8 +370,12 @@
     <div id="manual-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="manual-title">
       <div class="paper-modal manual-modal">
         <div class="modal-head">
-          <h2 id="manual-title">v1.5.6 战术图例与操作说明</h2>
+          <h2 id="manual-title">v1.5.7 战术图例与操作说明</h2>
           <button id="btn-close-manual" class="mini-btn" type="button">关闭</button>
+        </div>
+        <div class="sound-row">
+          <span>顶栏扬声器可一键静音</span>
+          <button type="button" class="sound-settings" data-audio-settings>音量与试听</button>
         </div>
         <div id="manual-map-info" class="manual-map-info">当前地图：标准 · DF-00000</div>
         <div class="legend-grid">
@@ -393,7 +396,7 @@
           <li><strong>有组织「协同进攻」（<code>A</code>）/「掩护撤救」（<code>R</code>）</strong>：右上角快捷按钮（及纯文字模式、支援页签）可集结多兵种先导发烟、正面/侧翼/坦克/火力基地同步突击；危急时发烟断后、留员压制掩护并由同队步兵/医疗兵拖离重伤员后送保票。</li>
           <li><strong>公平非预判轰炸与空袭预警</strong>：正常迷雾下隐藏敌方未侦测炮击/空袭落点与精准航线；仅末段呼啸（<code>≤0.65s</code>）、首炸落地后的后续齐射或己方有防空兵种（预警 <code>1.55s</code>）时才显现模糊警告与敌机逼近箭头（双边推演「迷雾:关」可观摩全图）。</li>
           <li><strong>连线战壕与永备/野战堡垒</strong>：底栏「战壕」拖动划最多 5 节点连壕或点「原地挖」；工兵耗 <code>50</code> 建野战地堡（<code>HP 280</code>，上限 <code>2</code> 座），受火自动进驻、坍塌前自动撤离。</li>
-          <li><strong>双边推演与纯文字文档模式</strong>：快捷键 <code>C</code> 打开双边沙盘（蓝/红学说、思考链、作战箭头），快捷键 <code>T</code> 切换白底纯文字备忘录；存档升级至 <code>v1.5.6</code>（兼容 <code>v1.2–v1.5.5</code>）。</li>
+          <li><strong>双边推演与纯文字文档模式</strong>：快捷键 <code>C</code> 打开双边沙盘（蓝/红学说、思考链、作战箭头），快捷键 <code>T</code> 切换白底纯文字备忘录；存档升级至 <code>v1.5.7</code>（兼容 <code>v1.2–v1.5.6</code>）。</li>
           <li><strong>快捷键（桌面）</strong>：<code>A</code> 协同进攻，<code>R</code> 掩护撤救，<code>T</code> 文字/地图，<code>C</code> 双边推演，右键强制下令，滚轮缩放，<code>Space</code> 暂停/继续，<code>1–9</code> 切换小队。</li>
         </ul>
         <div class="manual-actions">
@@ -419,6 +422,37 @@
     </div>
   </div>
 
+  <dialog id="audio-dialog" class="paper-modal" aria-labelledby="mix-title">
+    <div class="modal-head">
+      <h2 id="mix-title">声音设置</h2>
+      <form method="dialog"><button class="mini-btn">完成</button></form>
+    </div>
+    <div class="sound-row">
+      <label><input id="mix-toggle" type="checkbox"> 开启声音</label>
+      <span>自动保存到本机</span>
+    </div>
+    <label class="mix-slider">总音量<input type="range" min="0" max="100" id="mix-master"><output></output></label>
+    <label class="mix-slider">武器与音效<input type="range" min="0" max="100" id="mix-effects"><output></output></label>
+    <label class="mix-slider">电台与语音<input type="range" min="0" max="100" id="mix-voice"><output></output></label>
+    <label class="mix-slider">环境声<input type="range" min="0" max="100" id="mix-ambience"><output></output></label>
+    <div class="sound-samples" aria-label="试听">
+      <button type="button" data-audition="rifle">步枪</button>
+      <button type="button" data-audition="burst">机枪</button>
+      <button type="button" data-audition="cannon">坦克炮</button>
+      <button type="button" data-audition="bomb">航弹</button>
+      <button type="button" data-audition="flyby">战机</button>
+      <button type="button" data-audition="grenade">手雷</button>
+    </div>
+    <div class="sound-samples voice-samples" aria-label="普通话配音试听">
+      <button type="button" data-audition="start">指挥员</button>
+      <button type="button" data-audition="tank_spotted">前线士兵</button>
+      <button type="button" data-audition="air">防空观察员</button>
+      <button type="button" data-audition="supply">后勤调度员</button>
+      <button type="button" data-audition="move">突击队长</button>
+    </div>
+    <p id="audio-status" role="status">点选武器或角色即可开启声音并试听。</p>
+  </dialog>
+  <script src="./audio.js"></script>
   <script src="./game.js"></script>
 </body>
 </html>

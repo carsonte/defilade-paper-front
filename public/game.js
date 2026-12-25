@@ -550,67 +550,6 @@
     return false;
   }
 
-  // --- Lightweight Web Audio Foley ---
-  class SoundFX {
-    constructor() {
-      this.enabled = false;
-      this.ctx = null;
-      this.lastShot = 0;
-    }
-    toggle() {
-      this.enabled = !this.enabled;
-      if (this.enabled && !this.ctx) {
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (AudioCtx) this.ctx = new AudioCtx();
-      }
-      if (this.enabled && this.ctx && this.ctx.state === 'suspended') {
-        this.ctx.resume().catch(() => {});
-      }
-      return this.enabled;
-    }
-    play(kind) {
-      if (!this.enabled || !this.ctx) return;
-      const now = this.ctx.currentTime;
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      if (kind === 'shot') {
-        if (now - this.lastShot < 0.09) return;
-        this.lastShot = now;
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(195 + Math.random() * 80, now);
-        osc.frequency.exponentialRampToValueAtTime(55, now + 0.055);
-        gain.gain.setValueAtTime(0.028, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
-        osc.connect(gain); gain.connect(this.ctx.destination);
-        osc.start(now); osc.stop(now + 0.065);
-      } else if (kind === 'boom') {
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(102, now);
-        osc.frequency.exponentialRampToValueAtTime(26, now + 0.36);
-        gain.gain.setValueAtTime(0.14, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
-        osc.connect(gain); gain.connect(this.ctx.destination);
-        osc.start(now); osc.stop(now + 0.4);
-      } else if (kind === 'pencil') {
-        osc.type = 'sawtooth';
-        osc.frequency.setValueAtTime(420, now);
-        osc.frequency.exponentialRampToValueAtTime(260, now + 0.045);
-        gain.gain.setValueAtTime(0.018, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
-        osc.connect(gain); gain.connect(this.ctx.destination);
-        osc.start(now); osc.stop(now + 0.055);
-      } else if (kind === 'chirp') {
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(660, now);
-        osc.frequency.setValueAtTime(880, now + 0.045);
-        gain.gain.setValueAtTime(0.032, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
-        osc.connect(gain); gain.connect(this.ctx.destination);
-        osc.start(now); osc.stop(now + 0.13);
-      }
-    }
-  }
-
   function createPaperPatternCanvas() {
     const c = document.createElement('canvas');
     c.width = 180;
@@ -2000,6 +1939,7 @@
         });
       }
       if (this.team === RED) {
+        g.sfx.say('incoming', 2);
         g.postTicker('远处传来敌炮齐射声，前线注意隐蔽！', 'event', '预警');
       } else {
         g.postTicker(`托管${sup.name}${best.isBunker ? '（拆堡打击！）' : (best.calibrated ? '（侦察校准！）' : '')}已锁定敌军目标`);
@@ -2016,7 +1956,6 @@
       this.miniCanvas = document.getElementById('minimap-canvas');
       this.miniCtx = this.miniCanvas.getContext('2d');
       this.paperPattern = this.ctx.createPattern(createPaperPatternCanvas(), 'repeat');
-      this.sfx = new SoundFX();
 
       this.dpr = Math.min(window.devicePixelRatio || 1, 2);
       this.viewW = 800;
@@ -2076,6 +2015,7 @@
       this.lastTick = performance.now();
 
       this.radioOpen = false;
+      this.sfx = new window.BattleAudio(this);
 
       this.resetWorld();
       this.bindUI();
@@ -2138,6 +2078,8 @@
     }
 
     resetWorld() {
+      this.sfx.stop();
+      this.sfx.textOptIn = false;
       const preset = applyMapDimensions(this.mapSize);
       this.map = generateMap(this.mapSeed, preset.id);
       this.squads = [];
@@ -2278,6 +2220,8 @@
       this.recomputeFrontline();
       this.fitCameraToBattle();
       this.syncMapMetaUI();
+      this.updateSpeedBtn();
+      if (this.running) this.sfx.say('start');
       this.setTool('command');
       this.updateSpecialButton();
       this.renderReinforceSheet();
@@ -2824,7 +2768,9 @@
       if (toRadio && s.team === BLUE) {
         const sq = this.squads.find((o) => o.id === s.squadId);
         const speaker = `${sq ? sq.label : '前线'}·${s.fullName || s.name || '士兵'}`;
-        this.addRadio('soldier', speaker, text, { urgent: key === 'fpv_warning' || key === 'bunker_evac' });
+        const urgent = key === 'fpv_warning' || key === 'bunker_evac';
+        this.addRadio('soldier', speaker, text, { urgent });
+        this.sfx.say(key, urgent ? 2 : 0);
       }
       return text;
     }
@@ -2974,6 +2920,10 @@
     issueSquadMove(sq, ...args) {
       this.overrideSquadOrder(sq);
       this.moveSquad(sq, ...args);
+      if (sq.team === BLUE) {
+        if (sq.spec.role === 'vehicle') this.sfx.play('engine', this.getSquadCenter(sq));
+        if (sq.waypoints.length) this.sfx.say('advance', 0);
+      }
     }
 
     moveSquad(sq, tx, ty, order = 'move', targetSquadId = null, buildingId = null, waypoints = []) {
@@ -3051,6 +3001,7 @@
       const c = this.getSquadCenter(sq);
       sq.droneStock--;
       sq.droneCd = sq.spec.droneCd;
+      if (sq.team === BLUE) this.sfx.play('drone', c);
       this.reconDrones.push({
         id: this.nextId++,
         team: sq.team,
@@ -3083,6 +3034,7 @@
       const c = this.getSquadCenter(sq);
       sq.droneStock--;
       sq.droneCd = Math.max(8, sq.spec.droneCd - 2);
+      if (sq.team === BLUE) this.sfx.play('drone', c);
       this.fpvDrones.push({
         id: this.nextId++,
         team: sq.team,
@@ -3119,7 +3071,6 @@
       const cy = clamp((sy + ey) / 2, 70, WORLD_H - 70);
       const calibrated = this.reconDrones.some((d) => d.team === team && dist(d.x, d.y, cx, cy) <= d.vision + 50);
 
-      const hasBlueAA = team === RED ? this.hasTeamAirWarning(BLUE) : true;
       if (air.id === 'cas_airstrike') {
         let ang = angleTo(sx, sy, ex, ey);
         let x1 = sx, y1 = sy, x2 = ex, y2 = ey;
@@ -3144,7 +3095,7 @@
           aborted: false,
           bombsDropped: 0,
           calibrated,
-          playerWarned: team === BLUE || hasBlueAA
+          playerWarned: team === BLUE
         });
       } else if (air.id === 'missile_salvo') {
         const hq = this.map.hqs[team];
@@ -3160,7 +3111,7 @@
           aaHits: 0,
           aborted: false,
           calibrated,
-          playerWarned: team === BLUE || hasBlueAA
+          playerWarned: team === BLUE
         });
       } else if (air.id === 'fpv_swarm') {
         let origin = this.map.hqs[team];
@@ -3188,10 +3139,12 @@
 
       if (team === BLUE) {
         this.emitFactionRadio('commander', '指挥部', 'airstrike_call', `（${air.name}${calibrated ? '·侦察校准' : ''}）`);
-        this.sfx.play('boom');
-      } else if (hasBlueAA || air.id === 'fpv_swarm') {
+        this.sfx.say('support');
+        if (air.id === 'fpv_swarm') this.sfx.play('drone');
+        if (air.id === 'missile_salvo') this.sfx.play('rocket');
+      } else if (air.id === 'fpv_swarm') {
         this.emitFactionRadio('commander', '预警哨', 'airstrike_in', `（防空雷达捕捉敌方${air.name}）`);
-        this.sfx.play('boom');
+        this.sfx.say('swarm', 2);
       }
       if (fromPlayer) this.setTool('command');
       return true;
@@ -3271,9 +3224,9 @@
         this.running = true;
         this.paused = false;
         this.speed = 1;
+        this.textMode = useTextMode;
         this.resetWorld();
         this.setTextMode(useTextMode, false);
-        this.updateSpeedBtn();
         this.sfx.play('chirp');
       };
 
@@ -3397,10 +3350,6 @@
         });
       }
 
-      document.getElementById('btn-sound').addEventListener('click', (e) => {
-        e.currentTarget.textContent = this.sfx.toggle() ? '🔊' : '🔇';
-      });
-
       document.getElementById('btn-manual').addEventListener('click', () => {
         document.getElementById('manual-modal').classList.remove('hidden');
       });
@@ -3409,6 +3358,7 @@
       document.getElementById('btn-restart-from-manual').addEventListener('click', () => {
         document.getElementById('manual-modal').classList.add('hidden');
         this.running = false;
+        this.sfx.stop();
         this.updateContinueButton();
         document.getElementById('start-overlay').classList.remove('hidden');
       });
@@ -3430,6 +3380,8 @@
       document.getElementById('btn-switch-faction').addEventListener('click', () => {
         document.getElementById('result-modal').classList.add('hidden');
         this.running = false;
+        this.gameOver = false;
+        this.sfx.stop();
         document.getElementById('start-overlay').classList.remove('hidden');
       });
       document.getElementById('btn-start-wave-now').addEventListener('click', () => {
@@ -3507,6 +3459,7 @@
     }
 
     updateSpeedBtn() {
+      this.sfx.sync();
       const btn = document.getElementById('btn-speed');
       btn.classList.toggle('paused', this.paused);
       document.getElementById('speed-label').textContent = this.paused ? '暂停' : `${this.speed}×`;
@@ -3799,6 +3752,7 @@
         phase: 'staging', timer: 3.2, elapsed: 0, squadIds
       };
       if (fromPlayer) {
+        this.sfx.say('rally');
         this.postTicker(`协同进攻：${candidates.length} 支小队正在 (${worldToGridCode(stageX, stageY)}) 集结，准备突击 (${worldToGridCode(targetX, targetY)})！`, 'commander', '指挥部');
         this.setTool('command');
         this.sfx.play('chirp');
@@ -3876,6 +3830,7 @@
             }
             if (team === BLUE) {
               const smoke = smokeCount ? `已投烟 ×${smokeCount}` : '本次未投烟';
+              this.sfx.say(smokeCount ? 'screen' : 'assault');
               this.postTicker(`协同进攻展开 · ${smoke} · ${aliveList.length} 队执行突击计划 (${worldToGridCode(op.tx, op.ty)})`, 'commander', '指挥部');
               this.sfx.play('chirp');
             }
@@ -3969,6 +3924,7 @@
 
       if (fromPlayer) {
         const names = targets.map((s) => s.label).slice(0, 3).join('、');
+        this.sfx.say('retreat', 2);
         this.postTicker(`掩护撤救 · ${smokeCount ? `已投烟 ×${smokeCount}` : '本次未投烟'} · ${names} 向安全区撤离`, 'commander', '指挥部');
         this.sfx.play('chirp');
       }
@@ -4291,6 +4247,7 @@
       const rallyX = clamp(hq.x + WORLD_W * (this.mode === 'defense' ? 0.30 : 0.22), 120, WORLD_W - 120);
       const rallyY = clamp(hq.y + rand(-WORLD_H * 0.26, WORLD_H * 0.26), 90, WORLD_H - 90);
       this.moveSquad(sq, rallyX, rallyY);
+      if (sq.spec.role === 'vehicle') this.sfx.play('engine', hq);
       this.postTicker(`增援抵达：${sq.label} 已从 HQ 出发${item.type === 'recon' ? '（点「切FPV」切换侦察/自爆模式）' : (UNIT_SPECS[item.type]?.isTank ? '（正面重甲·注意补给弹药）' : '')}`);
       if (this.isGrandMode()) {
         this.renderReinforceSheet();
@@ -4366,6 +4323,7 @@
       if (!lines || lines.length === 0) return false;
       const msg = `${pick(lines)}${suffix ? ' ' + suffix : ''}`;
       this.addRadio(cat, speaker, msg, { urgent: lineKey === 'airstrike_in' });
+      this.sfx.say(lineKey, 0);
       return true;
     }
 
@@ -4474,7 +4432,7 @@
     // --- Local Browser Save / Load System ---
     serializeState() {
       return {
-        version: '1.5.6',
+        version: '1.5.7',
         coordinatedOps: Object.fromEntries([BLUE, RED].map((team) => {
           const op = this.coordinatedOps[team];
           return [team, op ? { ...op, squadIds: op.squadIds.slice() } : null];
@@ -4952,7 +4910,7 @@
     }
 
     handleKeyDown(e) {
-      if (!this.running) return;
+      if (!this.running || document.getElementById('audio-dialog').open) return;
       const tag = document.activeElement?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (this.rosterOpen && e.key === 'Escape') {
@@ -5272,6 +5230,8 @@
         grid
       });
       if (team === BLUE) {
+        this.sfx.play('engine', origin);
+        this.sfx.say('supply');
         this.postTicker(`前线补给车已发车 → ${grid}（抵达后满弹回血并卸下3次弹药箱）`, 'event', '后勤');
         this.sfx.play('chirp');
       }
@@ -5301,7 +5261,7 @@
       this.supply.blue -= 45;
       this.tunnels.push({ id: this.nextId++, x: clamp(wx, WORLD_W * 0.11, WORLD_W * 0.91), y: clamp(wy, 90, WORLD_H - 90), team: BLUE });
       this.emitFactionRadio('soldier', '工兵组', 'tunnel');
-      this.sfx.play('boom');
+      this.sfx.play('pencil');
       this.setTool('command');
     }
 
@@ -5586,6 +5546,7 @@
         if (prev !== sec.owner && sec.owner !== null) {
           this.recomputeSupplyNetwork();
           const cutWarning = sec.owner === BLUE && !sec.connected.blue ? '（⚠ 公路尚未与 HQ 连通）' : '';
+          this.sfx.say(sec.owner === BLUE ? 'captured' : 'lost');
           this.postTicker(`🚩 据点易主：「${sec.name}」已被${sec.owner === BLUE ? '我军' : '敌军'}占领${cutWarning}`, 'event', '战况', sec.owner === RED);
           this.sfx.play('chirp');
         }
@@ -5638,7 +5599,7 @@
       this.waveSpawnQueue = 2 + this.wave;
       this.waveCheckTimer = 0.2;
       this.postTicker(`⚠️ 警报：敌军第 ${this.wave}/${this.maxWaves} 波攻势发起！`, 'event', '预警');
-      this.sfx.play('boom');
+      this.sfx.say('wave', 2);
     }
 
     spawnDefenseWaveUnit() {
@@ -5746,6 +5707,7 @@
             if (this.supplyCrates.length > 6) this.supplyCrates.shift();
             if (tr.team === BLUE) {
               this.floatingTexts.push({ x: tr.x, y: tr.y - 12, text: `+满弹/弹药箱×${crate.charges}`, color: COLORS.olive, t: 1.9 });
+              this.sfx.say('delivered', 0);
               this.postTicker(`前线补给车已抵达 (${crate.grid})，卸下 ${crate.charges} 次弹药补给箱！`, 'event', '后勤');
               this.sfx.play('chirp');
             }
@@ -5827,6 +5789,7 @@
       };
       this.airdrops.push(drop);
       const rewardTxt = this.mode === 'defense' ? `+${drop.supplyBonus}补给` : `+${drop.scoreBonus}分 / +${drop.supplyBonus}补给`;
+      this.sfx.say('drop');
       this.postTicker(`📦 空投预警：补给箱正降落于 ${drop.grid}！抢占立即 ${rewardTxt}`, 'event', '空投');
       this.sfx.play('chirp');
       return drop;
@@ -5992,10 +5955,11 @@
         const st = this.airStrikes[i];
         if (st.phase === 'approach') {
           st.timer -= dt;
-          if (st.team === RED && st.playerWarned === false && this.isAirStrikeDetectedBy(st, BLUE)) {
+          if (st.team === RED && !st.aborted && !st.playerWarned && this.isAirStrikeDetectedBy(st, BLUE)) {
             st.playerWarned = true;
             this.postTicker(st.kind === 'missile' ? '警报：高空发现敌方战术导弹逼近！' : '警报：低空发现敌方战机逼近！', 'event', '预警');
-            this.sfx.play('boom');
+            this.sfx.say(st.kind === 'missile' ? 'missile' : 'air', 2);
+            if (st.kind === 'missile') this.sfx.play('whistle');
           }
           if (st.timer <= 0) {
             if (st.aborted) {
@@ -6003,6 +5967,7 @@
               continue;
             }
             if (st.kind === 'cas') {
+              this.sfx.play('flyby');
               st.phase = 'pass';
               st.passProg = 0;
             } else if (st.kind === 'missile') {
@@ -6064,6 +6029,7 @@
         if (fpv) {
           s.aaTimer = s.spec.aaCooldown || 2.5;
           if (sq) sq.ammo = Math.max(0, sq.ammo - 2.5);
+          if (s.team === BLUE) this.sfx.play(s.spec.role === 'aa' ? 'rocket' : 'burst', s);
           this.aaMissiles.push({
             team: s.team,
             kind: s.spec.role === 'aa' ? 'sam' : 'flak',
@@ -6085,6 +6051,9 @@
         if (st) {
           s.aaTimer = s.spec.aaCooldown || 2.5;
           if (sq) sq.ammo = Math.max(0, sq.ammo - 4);
+          if (s.team === BLUE && this.isAirStrikeDetectedBy(st, BLUE)) {
+            this.sfx.play(s.spec.role === 'aa' ? 'rocket' : 'burst', s);
+          }
           const ax = st.kind === 'cas' ? (st.sx + st.ex) / 2 : st.x;
           const ay = st.kind === 'cas' ? (st.sy + st.ey) / 2 : st.y;
           this.aaMissiles.push({
@@ -6643,6 +6612,7 @@
             s.y += Math.sin(a) * s.spec.speed * em * dt;
             s.facing = a;
           } else {
+            if (s.team === BLUE && !(s.repairTimer > 0)) this.sfx.say('repairing', 0);
             veh.hp = Math.min(veh.maxHp, veh.hp + 28 * dt);
             s.repairTimer = (s.repairTimer || 0) - dt;
             if (s.repairTimer <= 0) {
@@ -6970,7 +6940,7 @@
           this.tracers.push({ x1: s.x + Math.cos(fireAng) * 14, y1: s.y + Math.sin(fireAng) * 14, x2: foe.x, y2: foe.y, color: s.spec.topAttack ? COLORS.blue : COLORS.rust, width: s.spec.isTank ? 2.8 : 2.3, t: 0.22, maxT: 0.22 });
           this.particles.push({ x: foe.x, y: foe.y, r: 4, maxR: 28, color: COLORS.rust, t: 0.35, maxT: 0.35, ring: false });
           if (s.team === RED) this.emitSoundRipple(s.x, s.y, 62, COLORS.rust);
-          this.sfx.play('boom');
+          this.sfx.fire(s, true);
           return;
         }
 
@@ -6999,7 +6969,7 @@
             this.explode(foe.x, foe.y, s.spec.heBlast, s.spec.isTank ? 36 : 26, s.team);
           }
           if (s.team === RED) this.emitSoundRipple(s.x, s.y, s.spec.armor ? 56 : 34, COLORS.red);
-          this.sfx.play(s.spec.isTank ? 'boom' : 'shot');
+          this.sfx.fire(s);
         }
       }
     }
@@ -7292,7 +7262,7 @@
       this.particles.push({ x, y, r: 4, maxR: radius * 0.9, color: COLORS.rust, t: 0.45, maxT: 0.45, ring: false });
       this.particles.push({ x, y, r: 6, maxR: radius * 1.15, color: COLORS.ink, t: 0.52, maxT: 0.52, ring: true });
       this.emitSoundRipple(x, y, 78, COLORS.rust);
-      this.sfx.play('boom');
+      this.sfx.play(radius >= 75 ? 'bomb' : radius >= 50 ? 'shell' : 'grenade', { x, y, team: attackerTeam });
 
       if (radius >= 45 && dmg >= 40) {
         if (!this.recentExplosions) this.recentExplosions = [];
@@ -7377,6 +7347,10 @@
       for (let i = this.artillery.length - 1; i >= 0; i--) {
         const ar = this.artillery[i];
         ar.fuse -= dt;
+        if (!ar.whistled && ar.fuse > 0 && ar.fuse <= 0.65) {
+          ar.whistled = true;
+          this.sfx.play('whistle', ar.team === BLUE ? ar : null);
+        }
         if (ar.fuse <= 0) { this.explode(ar.x, ar.y, ar.radius, ar.dmg, ar.team, !!ar.topAttack); this.artillery.splice(i, 1); }
       }
     }
@@ -7429,6 +7403,8 @@
 
     finishGame(victory, message) {
       this.gameOver = true; this.running = false;
+      this.sfx.stop();
+      this.sfx.say(victory ? 'victory' : 'defeat', 2, true);
       const preset = MAP_SIZES[this.mapSize] || MAP_SIZES.standard;
       document.getElementById('result-stamp').textContent = victory ? '战役胜利' : '防线失守';
       document.getElementById('result-title').textContent = victory ? '作战成功' : '作战失败';
@@ -9240,7 +9216,9 @@
     // --- v1.5.2 Stealth Pure-Text Document Mode ---
     setTextMode(enabled, announce = true) {
       if (this.rosterOpen) this.setRosterOpen(false);
+      if (enabled && !this.textMode) this.sfx.textOptIn = false;
       this.textMode = Boolean(enabled);
+      this.sfx.sync();
       try {
         if (typeof localStorage !== 'undefined') {
           localStorage.setItem('defilade_text_mode', this.textMode ? '1' : '0');
@@ -9255,7 +9233,7 @@
         btn.classList.toggle('active', this.textMode);
       }
       if (typeof document !== 'undefined') {
-        document.title = this.textMode ? '项目进度备忘 · 实时同步' : 'Defilade · 纸上战线 v1.5.6';
+        document.title = this.textMode ? '项目进度备忘 · 实时同步' : 'Defilade · 纸上战线 v1.5.7';
       }
       const cmdOpen = this.cmdViewMode !== 'off';
       document.getElementById('commander-drawer')?.classList.toggle('hidden', this.textMode || !cmdOpen);
@@ -9453,6 +9431,7 @@
           this.postTicker(`${sel.label} 已执行侧翼包抄，目标「${sec.name}」`);
         } else {
           this.issueSquadMove(sel, sec.x, sec.y, 'move');
+          this.sfx.say('charge', 0);
           this.postTicker(`${sel.label} 正在推进至「${sec.name}」`);
         }
         this.sfx.play('chirp');

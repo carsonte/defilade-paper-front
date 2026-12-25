@@ -18,7 +18,7 @@ after(async () => {
   server.close();
 });
 
-async function battle(t, mode = 'frontlines') {
+async function mobilePage(t) {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   page.setDefaultTimeout(6000);
   const errors = [];
@@ -27,6 +27,11 @@ async function battle(t, mode = 'frontlines') {
     await page.close();
     assert.deepEqual(errors, []);
   });
+  return page;
+}
+
+async function battle(t, mode = 'frontlines') {
+  const page = await mobilePage(t);
   await page.goto(url);
   await page.evaluate((mode) => {
     document.querySelector('[data-mode="' + mode + '"]').click();
@@ -256,4 +261,169 @@ test('收起总览的触点不会变成移动命令，320px 横栏保留完整�
   for (const selector of ['.hud-left', '#ticker-text']) {
     assert.ok(await page.locator(selector).evaluate((el) => el.scrollWidth <= el.clientWidth));
   }
+});
+
+test('开局静音不下载，触摸启用后解码 19 个 MP3，暂停、文字模式和刷新遵守声音设置', async (t) => {
+  const page = await mobilePage(t);
+  const responses = new Map();
+  page.on('response', r => {
+    if (r.url().endsWith('.mp3')) responses.set(r.url(), r.headers()['content-type']);
+  });
+  await page.goto(url);
+  await page.tap('#sound-preflight');
+  await page.tap('#btn-launch');
+  assert.equal(await page.evaluate(() => window.__defiladeGame.sfx.ctx), null);
+  assert.equal(responses.size, 0);
+  await page.tap('#btn-sound');
+  const state = await page.evaluate(async () => {
+    const a = window.__defiladeGame.sfx;
+    await a.ready;
+    return [a.ctx.state, a.buffers.size, [...a.buffers.values()].every(b =>
+      b.duration > 0.25 && b.getChannelData(0).some(v => Math.abs(v) > 0.02)), a.field?.loop];
+  });
+  assert.deepEqual(state, ['running', 19, true, true]);
+  assert.equal(responses.size, 19);
+  for (const mime of responses.values()) assert.equal(mime, 'audio/mpeg');
+  const silent = () => page.evaluate(() => {
+    const a = window.__defiladeGame.sfx;
+    return !a.currentCall && !a.field && !a.active.size;
+  });
+  await page.tap('#btn-speed');
+  await page.tap('#btn-speed');
+  assert.ok(await silent());
+  await page.tap('#btn-speed');
+  assert.equal(await silent(), false);
+  await page.tap('#btn-text-mode');
+  assert.ok(await silent());
+  await page.tap('#btn-text-mode');
+  assert.equal(await silent(), false);
+  await page.tap('#btn-sound');
+  assert.ok(await silent());
+  await page.reload();
+  assert.equal(await page.isChecked('#sound-preflight'), false);
+});
+
+test('窄屏可逐一试听五个普通话角色，语音音量独立保存，关闭试听即停止', async (t) => {
+  const page = await mobilePage(t);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto(url);
+  await page.tap('#start-overlay [data-audio-settings]');
+  assert.ok(await page.locator('#audio-dialog').evaluate(el => el.scrollWidth <= el.clientWidth));
+  for (const [key, role] of Object.entries({
+    start: 'command', tank_spotted: 'front', air: 'watch', supply: 'supply', move: 'leader'
+  })) {
+    await page.tap('[data-audition=' + key + ']');
+    await page.waitForFunction(([key, role]) => {
+      const a = window.__defiladeGame.sfx;
+      return a.currentCall?.key === key && a.currentCall.source?.buffer === a.buffers.get('voice-' + role);
+    }, [key, role]);
+  }
+  await page.locator('#mix-voice').focus();
+  await page.keyboard.press('Home');
+  assert.ok(await page.evaluate(() => !window.__defiladeGame.sfx.currentCall));
+  await page.tap('[data-audition=rifle]');
+  await page.waitForFunction(() => [...window.__defiladeGame.sfx.active].some(s => s.kind === 'rifle'));
+  await page.tap('#audio-dialog form button');
+  await page.waitForFunction(() => !window.__defiladeGame.sfx.active.size);
+  await page.reload();
+  assert.equal(await page.inputValue('#mix-voice'), '0');
+  assert.equal(await page.inputValue('#mix-effects'), '75');
+});
+
+test('枪炮按武器分声并限制连发，手雷和航弹落地才爆炸，敌炮末段才响且不泄露方向', async (t) => {
+  const page = await battle(t);
+  await page.tap('#btn-speed');
+  const result = await page.evaluate(async () => {
+    const g = window.__defiladeGame, a = g.sfx;
+    await a.ready;
+    a.stop();
+    const sample = () => [...a.active].map(s => s.kind);
+    const point = { team: 'blue', x: g.cam.x + 60, y: g.cam.y };
+    const rifle = { ...point, id: 2, type: 'rifle', spec: { role: 'infantry' } };
+    for (let i = 0; i < 25; i++) a.fire(rifle);
+    a.fire({ ...rifle, type: 'mg' });
+    a.fire({ ...rifle, spec: { isTank: true } }, true);
+    a.fire(rifle, true);
+    g.grenades.push({ team: 'red', tx: 60, ty: 60, t: 0, dur: 1 });
+    g.artillery.push({ team: 'red', x: 60, y: 60, radius: 58, dmg: 8, fuse: 1 });
+    g.updateGrenades(0.1);
+    g.updateArtillery(0.1);
+    const early = sample();
+    g.updateArtillery(0.3);
+    g.updateArtillery(0.1);
+    const late = sample();
+    g.updateGrenades(1);
+    g.updateArtillery(0.6);
+    g.airStrikes.push({ team: 'blue', kind: 'cas', phase: 'approach', timer: 0.1,
+      sx: 60, sy: 60, ex: 190, ey: 60, aaHits: 0, bombsDropped: 0 });
+    g.updateAirStrikes(0.2);
+    const pass = sample();
+    g.updateAirStrikes(0.5);
+    return { early, late, pass, impact: sample(), pan: a.spatial(point)[0],
+      hidden: a.spatial({ ...g.map.hqs.red, team: 'red' })[0] };
+  });
+  assert.deepEqual(result.early, ['rifle', 'burst', 'cannon', 'rocket']);
+  assert.deepEqual(result.late, [...result.early, 'whistle']);
+  assert.deepEqual(result.pass, [...result.late, 'grenade', 'shell', 'flyby']);
+  assert.deepEqual(result.impact, [...result.pass, 'bomb']);
+  assert.ok(result.pan > 0);
+  assert.equal(result.hidden, 0);
+});
+
+test('防空预警只在探测后打断普通回话，压低交火声，静音后不再发声', async (t) => {
+  const page = await battle(t);
+  await page.tap('#btn-speed');
+  const result = await page.evaluate(async () => {
+    const g = window.__defiladeGame, a = g.sfx;
+    await a.ready;
+    a.stop();
+    g.reconDrones.push({ team: 'blue', x: 50, y: 50, vision: 150, life: 10 });
+    g.emitFactionRadio('soldier', '一队', 'move');
+    g.supply.red = 999;
+    g.triggerAirSupport('red', 320, 300, 450, 300, false);
+    const strike = g.airStrikes[0];
+    g.updateAirStrikes(strike.timer - 1.56);
+    const before = [strike.playerWarned, a.currentCall?.key];
+    g.updateAirStrikes(0.02);
+    g.emitFactionRadio('soldier', '一队', 'attack');
+    return [before, strike.playerWarned, a.currentCall?.key];
+  });
+  assert.deepEqual(result, [[false, 'move'], true, 'missile']);
+  await page.waitForFunction(() => window.__defiladeGame.sfx.nodes.duck.gain.value < 0.6);
+  await page.tap('#btn-sound');
+  assert.ok(await page.evaluate(() => {
+    const a = window.__defiladeGame.sfx;
+    a.say('incoming', 2);
+    return !a.currentCall && !a.active.size;
+  }));
+  await page.waitForFunction(() => window.__defiladeGame.sfx.nodes.duck.gain.value > 0.95);
+});
+
+test('单个语音文件缺失时保留战局、其他配音与枪声', async (t) => {
+  const page = await mobilePage(t);
+  await page.route('**/audio/voice-command.mp3', route => route.abort());
+  await page.goto(url);
+  await page.tap('#btn-launch');
+  assert.deepEqual(await page.evaluate(async () => {
+    const g = window.__defiladeGame, a = g.sfx;
+    await a.ready;
+    a.say('incoming', 2);
+    return [g.running, a.buffers.size, Boolean(a.currentCall?.source), a.play('rifle')?.kind];
+  }), [true, 18, true, 'rifle']);
+});
+
+test('浏览器没有 Web Audio 时可正常开局、下令和切换视图', async (t) => {
+  const page = await mobilePage(t);
+  await page.addInitScript(() => {
+    window.AudioContext = window.webkitAudioContext = undefined;
+  });
+  await page.goto(url);
+  await page.tap('#btn-launch');
+  await page.tap('#btn-tac-assault');
+  await tapWorld(page, 789, 500);
+  await page.tap('#btn-text-mode');
+  assert.ok(await page.evaluate(() => {
+    const g = window.__defiladeGame;
+    return g.running && g.coordinatedOps.blue && g.textMode && !g.sfx.ctx;
+  }));
 });
