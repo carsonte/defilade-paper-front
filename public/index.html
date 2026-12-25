@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>Defilade · 纸上战线 v1.5.1</title>
-  <meta name="description" content="俯视角纸面战术地图即时战略：新增大兵团作战（30编制上限）、随机种子地形与三档地图规模、随机空投争夺加分、WARNO C2高识别兵牌与单兵自主思考。" />
+  <title>Defilade · 纸上战线 v1.5.2</title>
+  <meta name="description" content="俯视角纸面战术地图即时战略：新增低调纯文字文档模式一键切换、大兵团作战（30编制上限）、随机种子地形与三档地图规模、随机空投争夺加分、WARNO C2高识别兵牌与单兵自主思考。" />
   <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
@@ -42,6 +42,7 @@
         <button id="btn-icon-mode" class="hud-btn" type="button" title="切换兵种剪影 / 北约军标" aria-label="切换图标样式">
           剪影
         </button>
+        <button id="btn-text-mode" class="hud-btn" type="button" title="切换低调纯文字文档模式 (快捷键 T)" aria-label="切换文字模式">文字</button>
         <button id="btn-save" class="hud-btn icon-only" type="button" title="存档与读档" aria-label="存档">
           💾
         </button>
@@ -76,7 +77,7 @@
           <button class="rf-btn" type="button" data-filter="event">战况</button>
         </div>
         <div class="radio-head-right">
-          <span id="radio-count" class="radio-count num">0/30</span>
+          <span id="radio-count" class="radio-count num">0/50</span>
           <button id="btn-close-radio" class="mini-btn" type="button">收起</button>
         </div>
       </div>
@@ -117,6 +118,50 @@
         <span id="sel-detail" class="sel-detail">5/5</span>
         <span id="sel-extra" class="sel-extra hidden"></span>
       </div>
+
+      <!-- Stealth Pure-Text Document Stage (v1.5.2) -->
+      <section id="text-stage" class="text-stage hidden" aria-label="项目进度备忘">
+        <div class="ts-doc-bar">
+          <div class="ts-doc-title-wrap">
+            <span class="ts-doc-title">项目进度备忘</span>
+            <span id="ts-meta" class="ts-meta num">标准 · DF-00000 · 00:00</span>
+          </div>
+          <div class="ts-doc-actions">
+            <button id="ts-btn-wave" class="ts-btn hidden" type="button" data-act="start-wave-now">立即接敌</button>
+            <button class="ts-btn" type="button" data-act="rally-all">全军推主点</button>
+            <button class="ts-btn primary" type="button" data-act="toggle-sheet">增援 / 支援</button>
+          </div>
+        </div>
+        <div class="ts-grid">
+          <div class="ts-main">
+            <section class="ts-card" aria-label="节点与空投">
+              <div class="ts-head"><span>节点与空投</span><span id="ts-sec-summary" class="ts-sub num"></span></div>
+              <div id="ts-sectors" class="ts-list"></div>
+            </section>
+            <section class="ts-card" aria-label="敌情与接触">
+              <div class="ts-head"><span>敌情与接触</span><span id="ts-enemy-summary" class="ts-sub num"></span></div>
+              <div id="ts-enemies" class="ts-list"></div>
+            </section>
+            <section class="ts-card ts-squads-card" aria-label="当前编制与指令">
+              <div class="ts-head"><span>当前编制与指令</span><span id="ts-squad-summary" class="ts-sub num"></span></div>
+              <div id="ts-cmd-bar" class="ts-cmd-bar"></div>
+              <div id="ts-squad-list" class="ts-list ts-squad-list"></div>
+            </section>
+          </div>
+          <aside class="ts-card ts-log-pane" aria-label="实时记录">
+            <div class="ts-head">
+              <span>实时记录</span>
+              <div class="ts-log-filters" id="ts-log-filters">
+                <button class="ts-fbtn active" type="button" data-act="log-filter" data-filter="all">全部</button>
+                <button class="ts-fbtn" type="button" data-act="log-filter" data-filter="soldier">士兵</button>
+                <button class="ts-fbtn" type="button" data-act="log-filter" data-filter="commander">指挥</button>
+                <button class="ts-fbtn" type="button" data-act="log-filter" data-filter="event">战况</button>
+              </div>
+            </div>
+            <div id="ts-log-list" class="ts-log-list"></div>
+          </aside>
+        </div>
+      </section>
     </main>
 
     <!-- Bottom Thumb Command Deck -->
@@ -166,9 +211,9 @@
     <!-- Start / Mission Briefing Overlay -->
     <div id="start-overlay" class="overlay">
       <div class="paper-modal start-modal">
-        <div class="modal-stamp">大兵团 · 随机空投 · v1.5.1</div>
+        <div class="modal-stamp">纸面 + 低调纯文字双视图 · v1.5.2</div>
         <h1>Defilade · 纸上战线</h1>
-        <p class="modal-sub">新增大兵团作战（30编制上限）· 随机种子地形与三档规模 · 双方争抢空投补给加分 · WARNO C2高识别兵牌。</p>
+        <p class="modal-sub">支持「文字」纯白文档模式一键切换（同引擎实时共享战场，快捷键 T）· 大兵团 30 编 · 随机种子与空投争夺。</p>
 
         <div class="picker-group">
           <span class="picker-label">作战模式</span>
@@ -240,7 +285,10 @@
 
         <div class="start-cta-row">
           <button id="btn-continue-save" class="secondary-cta hidden" type="button">继续上次作战</button>
-          <button id="btn-launch" class="primary-cta" type="button">展开作战地图</button>
+          <div class="launch-pair">
+            <button id="btn-launch" class="primary-cta" type="button">展开作战地图</button>
+            <button id="btn-launch-text" class="secondary-cta" type="button">文字版进入</button>
+          </div>
         </div>
       </div>
     </div>
@@ -262,7 +310,7 @@
     <div id="manual-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="manual-title">
       <div class="paper-modal manual-modal">
         <div class="modal-head">
-          <h2 id="manual-title">v1.5.1 战术图例与操作说明</h2>
+          <h2 id="manual-title">v1.5.2 战术图例与操作说明</h2>
           <button id="btn-close-manual" class="mini-btn" type="button">关闭</button>
         </div>
         <div id="manual-map-info" class="manual-map-info">当前地图：标准 · DF-00000</div>
@@ -277,12 +325,13 @@
           <div class="legend-item"><span class="lg-chip lg-crit"></span><span>无人机班<strong>双模</strong>（点「切FPV」切换侦察/自爆）；空袭/导弹/蜂群支援可被便携防空与车载防空<strong>拦截</strong></span></div>
         </div>
         <ul class="manual-tips">
+          <li><strong>低调纯文字摸鱼模式</strong>：点顶栏「文字」或桌面快捷键 <code>T</code> 一键切换白底文档视图（标签页标题自动伪装为「项目进度备忘」），同引擎共享全部兵种、大兵团、空投和存档；文字模式下空袭、导弹、无人机、IED 与地道会自动选点。</li>
           <li><strong>大兵团作战（30编）</strong>：我方编制上限提升至 <code>30</code> 支，敌方 AI 同步扩编至 <code>26</code> 支；初始 8 支先遣队、<code>2.4×</code> 补给增速、<code>1800</code> 补给上限与 <code>2.5×</code> 战力票数，支持连续点选增援不关面板。</li>
           <li><strong>随机种子 + 三档地图大小</strong>：开局可选 <code>小型(3点) / 标准(3点) / 大型(5点)</code> 并输入自定义种子复现相同地形，小地图底部实时显示当前种子。</li>
           <li><strong>底栏队伍卡</strong>：深蓝战术卡片带职能色带（步兵蓝/装甲绿/反甲防空琥珀/医疗无人机青/FPV红）、矢量剪影、单兵圆点与血/弹双条。</li>
           <li><strong>分类增援面板</strong>：点「增援」按 <code>步兵 / 装甲 / 支援</code> 页签呼叫坦克、防空与空袭支援。</li>
-          <li><strong>电台与本地存档</strong>：点击「电台」展开 30 条记录；「💾」保存地图种子、规模与空投状态（兼容读取 v1.2–v1.4 经典地图存档）。</li>
-          <li><strong>快捷键（桌面）</strong>：右键强制下令，滚轮缩放，<code>Space</code> 暂停/继续，<code>1–9</code> 切换小队。</li>
+          <li><strong>电台与本地存档</strong>：点击「电台」展开 50 条记录；「💾」保存地图种子、规模、文字模式与空投状态（兼容读取 v1.2–v1.5.1 存档）。</li>
+          <li><strong>快捷键（桌面）</strong>：<code>T</code> 切换文字/地图，右键强制下令，滚轮缩放，<code>Space</code> 暂停/继续，<code>1–9</code> 切换小队。</li>
         </ul>
         <div class="manual-actions">
           <button id="btn-restart-from-manual" class="secondary-cta" type="button">重新开局 / 换地图</button>

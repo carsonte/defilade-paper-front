@@ -1411,4 +1411,556 @@ html, body {
   color: var(--red);
 }
 
+/* v1.5.2 Stealth Minimalist Pure-Text Document Mode */
+.launch-pair {
+  display: grid;
+  grid-template-columns: 1.45fr 1fr;
+  gap: 6px;
+}
 
+body.text-mode,
+body.text-mode #app-shell,
+body.text-mode #map-stage {
+  background: #ffffff;
+  color: #1f2937;
+}
+
+body.text-mode #battle-canvas,
+body.text-mode #minimap-wrap,
+body.text-mode .map-controls,
+body.text-mode #selection-chip,
+body.text-mode #mode-banner,
+body.text-mode #event-ticker,
+body.text-mode #radio-drawer,
+body.text-mode #btn-icon-mode,
+body.text-mode #squad-roster,
+body.text-mode #action-bar {
+  display: none !important;
+}
+
+body.text-mode #command-deck {
+  padding: 0;
+  background: transparent;
+  border-top: none;
+}
+
+body.text-mode #top-hud {
+  background: #fafafa;
+  border-bottom: 1px solid #e5e7eb;
+  min-height: 40px;
+}
+
+body.text-mode .score-widget,
+body.text-mode .supply-pill,
+body.text-mode .wave-widget {
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  color: #374151;
+}
+
+body.text-mode .side-tag.blue {
+  background: #e5e7eb;
+  color: #111827;
+}
+
+body.text-mode .side-tag.red {
+  background: #f3f4f6;
+  color: #6b7280;
+}
+
+body.text-mode .score-widget .num.blue {
+  color: #111827;
+}
+
+body.text-mode .score-widget .num.red {
+  color: #6b7280;
+}
+
+body.text-mode .front-bar {
+  background: #f3f4f6;
+  border-color: #d1d5db;
+}
+
+body.text-mode .front-bar-blue {
+  background: #4b5563;
+}
+
+body.text-mode .supply-icon,
+body.text-mode .supply-pill .num,
+body.text-mode .supply-pill .rate {
+  color: #4b5563;
+}
+
+body.text-mode .hud-btn {
+  background: #ffffff;
+  border: 1px solid #d1d5db;
+  color: #374151;
+  font-weight: 500;
+}
+
+body.text-mode .hud-btn:active {
+  background: #f3f4f6;
+}
+
+body.text-mode .hud-btn.active,
+body.text-mode .hud-btn.paused {
+  background: #111827;
+  border-color: #111827;
+  color: #ffffff;
+}
+
+body.text-mode .hud-btn.icon-only {
+  filter: grayscale(1);
+  opacity: 0.78;
+}
+
+/* Stealth reinforce sheet & modals */
+body.text-mode #reinforce-sheet {
+  background: #ffffff;
+  border-top: 1px solid #d1d5db;
+  box-shadow: 0 -6px 20px rgba(15, 23, 42, 0.08);
+  padding: 10px 12px 12px;
+  max-height: 48dvh;
+  overflow-y: auto;
+}
+
+body.text-mode .unit-card-icon {
+  display: none;
+}
+
+body.text-mode .unit-card {
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  color: #1f2937;
+  box-shadow: none;
+}
+
+body.text-mode .unit-card.tank,
+body.text-mode .unit-card.support,
+body.text-mode .unit-card.air {
+  border-left: 3px solid #9ca3af;
+}
+
+body.text-mode .unit-card-name,
+body.text-mode .unit-card-cost {
+  color: #111827;
+}
+
+body.text-mode .unit-card-desc,
+body.text-mode .unit-card-cd {
+  color: #6b7280;
+}
+
+body.text-mode .sheet-tab {
+  background: #f9fafb;
+  border: 1px solid #e5e7eb;
+  color: #4b5563;
+}
+
+body.text-mode .sheet-tab.active {
+  background: #111827;
+  color: #ffffff;
+  border-color: #111827;
+}
+
+body.text-mode .sheet-cap-badge {
+  background: #f3f4f6;
+  color: #374151;
+}
+
+body.text-mode .sheet-cap-badge.full {
+  background: #111827;
+  color: #ffffff;
+}
+
+body.text-mode .overlay {
+  background: rgba(15, 23, 42, 0.25);
+}
+
+body.text-mode .paper-modal {
+  background: #ffffff;
+  border: 1px solid #d1d5db;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.12);
+  color: #1f2937;
+}
+
+body.text-mode .modal-stamp {
+  background: #f3f4f6;
+  color: #4b5563;
+  border-color: #e5e7eb;
+}
+
+body.text-mode .primary-cta {
+  background: #111827;
+  border-color: #111827;
+  color: #ffffff;
+}
+
+body.text-mode .secondary-cta {
+  background: #ffffff;
+  border-color: #d1d5db;
+  color: #374151;
+}
+
+body.text-mode .seg-btn,
+body.text-mode .diff-btn,
+body.text-mode .faction-btn,
+body.text-mode .seed-btn,
+body.text-mode .mini-btn {
+  background: #ffffff;
+  border-color: #d1d5db;
+  color: #374151;
+}
+
+body.text-mode .seg-btn.active,
+body.text-mode .diff-btn.active,
+body.text-mode .faction-btn.active {
+  background: #f3f4f6;
+  border-color: #111827;
+  color: #111827;
+}
+
+/* Text Stage Layout */
+.text-stage {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+  color: #1f2937;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 10px 12px 16px;
+  gap: 10px;
+  user-select: text;
+  -webkit-user-select: text;
+  z-index: 5;
+}
+
+.ts-doc-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #e5e7eb;
+  width: 100%;
+  max-width: 1160px;
+  margin: 0 auto;
+  flex-shrink: 0;
+}
+
+.ts-doc-title-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ts-doc-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #111827;
+  letter-spacing: 0.01em;
+}
+
+.ts-meta {
+  font-size: 11.5px;
+  color: #6b7280;
+}
+
+.ts-doc-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.ts-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+  width: 100%;
+  max-width: 1160px;
+  margin: 0 auto;
+  flex: 1;
+  min-height: 0;
+}
+
+.ts-main {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+
+.ts-card {
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ts-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #374151;
+  padding-bottom: 5px;
+  border-bottom: 1px solid #f3f4f6;
+  flex-shrink: 0;
+}
+
+.ts-sub {
+  font-size: 11px;
+  font-weight: 400;
+  color: #6b7280;
+}
+
+.ts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ts-squad-list {
+  max-height: 290px;
+  overflow-y: auto;
+}
+
+.ts-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 7px;
+  border: 1px solid #f3f4f6;
+  border-left: 2.5px solid transparent;
+  border-radius: 4px;
+  background: #ffffff;
+  font-size: 12px;
+  line-height: 1.35;
+  transition: background 0.12s ease;
+}
+
+.ts-row.clickable {
+  cursor: pointer;
+}
+
+.ts-row.clickable:hover {
+  background: #f9fafb;
+}
+
+.ts-row.selected {
+  background: #f3f4f6;
+  border-color: #d1d5db;
+  border-left-color: #111827;
+}
+
+.ts-row.alert {
+  border-left-color: #6b7280;
+  background: #fafafa;
+}
+
+.ts-row-main {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+  flex: 1;
+}
+
+.ts-row-acts {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.ts-tag {
+  display: inline-block;
+  padding: 1px 5px;
+  border-radius: 3px;
+  font-size: 10.5px;
+  font-weight: 500;
+  background: #f3f4f6;
+  color: #4b5563;
+  border: 1px solid #e5e7eb;
+}
+
+.ts-tag.own-blue {
+  background: #f1f5f9;
+  color: #0f172a;
+  border-color: #cbd5e1;
+}
+
+.ts-tag.own-red {
+  background: #fafafa;
+  color: #6b7280;
+  border-color: #d1d5db;
+  text-decoration: underline dotted;
+}
+
+.ts-tag.drop {
+  background: #f9fafb;
+  color: #111827;
+  border-color: #9ca3af;
+  font-weight: 600;
+}
+
+.ts-tag.warn {
+  background: #f3f4f6;
+  color: #111827;
+  border-color: #9ca3af;
+}
+
+.ts-thought {
+  font-size: 11px;
+  color: #6b7280;
+  font-style: normal;
+}
+
+.ts-cmd-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 7px;
+  background: #f9fafb;
+  border: 1px solid #e5e7eb;
+  border-radius: 4px;
+  font-size: 11.5px;
+  color: #374151;
+}
+
+.ts-btn {
+  height: 25px;
+  padding: 0 8px;
+  border-radius: 4px;
+  border: 1px solid #d1d5db;
+  background: #ffffff;
+  color: #374151;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ts-btn:hover:not(:disabled) {
+  background: #f3f4f6;
+  border-color: #9ca3af;
+}
+
+.ts-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.ts-btn.primary {
+  background: #111827;
+  border-color: #111827;
+  color: #ffffff;
+}
+
+.ts-btn.primary:hover:not(:disabled) {
+  background: #374151;
+}
+
+.ts-log-filters {
+  display: flex;
+  gap: 4px;
+}
+
+.ts-fbtn {
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid #e5e7eb;
+  border-radius: 3px;
+  background: #ffffff;
+  color: #6b7280;
+  font-size: 10.5px;
+  cursor: pointer;
+}
+
+.ts-fbtn.active {
+  background: #111827;
+  color: #ffffff;
+  border-color: #111827;
+}
+
+.ts-log-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 240px;
+  overflow-y: auto;
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.ts-log-item {
+  padding: 4px 6px;
+  border-bottom: 1px solid #f3f4f6;
+  color: #374151;
+  word-break: break-word;
+}
+
+.ts-log-time {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: #9ca3af;
+  margin-right: 5px;
+}
+
+.ts-log-spk {
+  font-weight: 600;
+  color: #111827;
+  margin-right: 4px;
+}
+
+.ts-empty {
+  padding: 8px 6px;
+  font-size: 11.5px;
+  color: #9ca3af;
+}
+
+@media (min-width: 780px) {
+  .text-stage {
+    overflow: hidden;
+    padding: 12px 18px 14px;
+  }
+  .ts-grid {
+    grid-template-columns: 1.18fr 0.82fr;
+    gap: 14px;
+    align-items: stretch;
+  }
+  .ts-main {
+    overflow-y: auto;
+    padding-right: 2px;
+  }
+  .ts-squad-list {
+    max-height: 360px;
+  }
+  .ts-log-pane {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .ts-log-list {
+    flex: 1;
+    max-height: none;
+    overflow-y: auto;
+  }
+}
