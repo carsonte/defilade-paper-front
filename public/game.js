@@ -28,18 +28,22 @@
     trenchDark: '#4a3a26'
   };
 
-  // --- Factions & Unit Definitions (v1.0) ---
+  // --- Factions & Unit Definitions (v1.3) ---
   const FACTIONS = {
     west: {
       id: 'west',
       name: '西方联军',
       support: { id: 'mortar', name: '校准迫击炮', cost: 55, cooldown: 16, desc: '3发精准弹·侦察校准' },
+      airSupport: { id: 'cas_airstrike', name: '精确制导空袭', cost: 110, cooldown: 32, desc: '拖动划航线·扫射+2枚攻顶航弹' },
       roster: [
-        { type: 'rifle', name: '步兵班', cost: 40, desc: '5人·交替推进/烟雾' },
-        { type: 'medic', name: '担架医疗', cost: 35, desc: '2人·高速担架后送' },
-        { type: 'recon', name: '侦察无人机班', cost: 45, desc: '2人·开雾15s/校准' },
-        { type: 'at', name: '标枪反甲', cost: 55, desc: '3人·高穿反坦克' },
-        { type: 'ifv', name: '斯特赖克', cost: 95, desc: '轮战·移动掩体+烟' }
+        { type: 'rifle', name: '步兵班', cost: 40, cat: 'infantry', desc: '5人·交替推进/烟雾' },
+        { type: 'engineer', name: '战斗工兵', cost: 42, cat: 'infantry', desc: '3人·抢修装甲/速壕/排雷' },
+        { type: 'medic', name: '担架医疗', cost: 35, cat: 'infantry', desc: '2人·高速担架后送' },
+        { type: 'recon', name: '无人机班', cost: 45, cat: 'infantry', desc: '2人·双模：开雾15s/FPV自爆' },
+        { type: 'at', name: '标枪反甲', cost: 55, cat: 'infantry', desc: '3人·攻顶高穿反坦克' },
+        { type: 'manpads', name: '毒刺防空', cost: 50, cat: 'infantry', desc: '2人·拦截FPV与干扰空袭' },
+        { type: 'ifv', name: '斯特赖克', cost: 95, cat: 'armor', desc: '装甲车·载1支步兵+车载防空' },
+        { type: 'abrams', name: 'M1A2坦克', cost: 165, cat: 'armor', desc: '正面重甲·主炮拆房·高耗弹' }
       ],
       initial: ['rifle', 'rifle', 'medic', 'recon']
     },
@@ -47,12 +51,15 @@
       id: 'east',
       name: '东方重装',
       support: { id: 'barrage', name: '重炮弹幕', cost: 60, cooldown: 18, desc: '5发拆房造坑覆盖' },
+      airSupport: { id: 'missile_salvo', name: '伊斯坎德尔齐射', cost: 115, cooldown: 34, desc: '1发战术导弹+3发火箭·毁坦拆楼' },
       roster: [
-        { type: 'rifle', name: '摩步班', cost: 38, desc: '5人·稳健推进' },
-        { type: 'engineer', name: '突击工兵', cost: 42, desc: '3人·速壕/排公路IED' },
-        { type: 'mg', name: '重机枪组', cost: 48, desc: '3人·强压制高耗弹' },
-        { type: 'recon', name: '侦察无人机班', cost: 45, desc: '2人·开雾校准重炮' },
-        { type: 'bmp', name: 'BMP步战', cost: 100, desc: '重装·高爆拆建筑' }
+        { type: 'rifle', name: '摩步班', cost: 38, cat: 'infantry', desc: '5人·稳健推进' },
+        { type: 'engineer', name: '突击工兵', cost: 42, cat: 'infantry', desc: '3人·抢修装甲/速壕/排IED' },
+        { type: 'mg', name: '重机枪组', cost: 48, cat: 'infantry', desc: '3人·强压制高耗弹' },
+        { type: 'recon', name: '无人机班', cost: 45, cat: 'infantry', desc: '2人·双模：开雾校准/FPV自爆' },
+        { type: 'manpads', name: '针式防空', cost: 48, cat: 'infantry', desc: '2人·拦截FPV与火箭弹' },
+        { type: 'bmp', name: 'BMP步战', cost: 100, cat: 'armor', desc: '步战车·载1支步兵+高爆拆楼' },
+        { type: 't90', name: 'T-90M坦克', cost: 160, cat: 'armor', desc: '正面重甲·高爆主炮·高耗弹' }
       ],
       initial: ['rifle', 'engineer', 'mg', 'medic']
     },
@@ -60,13 +67,17 @@
       id: 'rebels',
       name: '叛军游击',
       support: { id: 'rebel_mortar', name: '骚扰迫击炮', cost: 48, cooldown: 15, desc: '3发快速压制弹' },
+      airSupport: { id: 'fpv_swarm', name: 'FPV 蜂群突袭', cost: 85, cooldown: 26, desc: '4架自爆FPV扇形猎杀坦克装甲' },
       tunnelAction: { id: 'tunnel', name: '挖地道口', cost: 45, desc: '上限2处·渗透/后送' },
       roster: [
-        { type: 'guerrilla', name: '游击小队', cost: 30, desc: '6人·隐蔽/低耗弹' },
-        { type: 'medic', name: '战地救护', cost: 32, desc: '2人·地道短距后送' },
-        { type: 'sapper', name: '爆破工兵', cost: 40, desc: '3人·埋自动公路IED' },
-        { type: 'rpg', name: 'RPG伏击', cost: 42, desc: '3人·近中程反装甲' },
-        { type: 'technical', name: '武装皮卡', cost: 68, desc: '高速·机枪+车载RPG' }
+        { type: 'guerrilla', name: '游击小队', cost: 30, cat: 'infantry', desc: '6人·隐蔽/低耗弹' },
+        { type: 'medic', name: '战地救护', cost: 32, cat: 'infantry', desc: '2人·地道短距后送' },
+        { type: 'sapper', name: '爆破工兵', cost: 40, cat: 'infantry', desc: '3人·埋公路IED/抢修载具' },
+        { type: 'rpg', name: 'RPG伏击', cost: 42, cat: 'infantry', desc: '3人·侧后破甲反坦克' },
+        { type: 'recon', name: '改装无人机', cost: 38, cat: 'infantry', desc: '2人·双模：开雾/廉价FPV' },
+        { type: 'manpads', name: '便携防空', cost: 44, cat: 'infantry', desc: '2人·伏击拦截无人机与战机' },
+        { type: 'technical', name: '武装皮卡', cost: 68, cat: 'armor', desc: '高速突击车·载1支步兵+车载防空' },
+        { type: 't62', name: '改装T-62', cost: 135, cat: 'armor', desc: '老式重坦·正面重甲·高耗弹' }
       ],
       initial: ['guerrilla', 'sapper', 'rpg', 'medic']
     }
@@ -75,16 +86,20 @@
   const UNIT_SPECS = {
     rifle:     { name: '步兵班', nato: '✕', count: 5, hp: 100, speed: 62, range: 175, vision: 245, dmg: 11, fireRate: 0.9, supDmg: 10, ammoPerShot: 4.5, role: 'infantry', grenades: 3, smokes: 2, digRate: 1.0 },
     guerrilla: { name: '游击小队', nato: '╱', count: 6, hp: 82, speed: 74, range: 158, vision: 235, dmg: 9.5, fireRate: 0.86, supDmg: 8, ammoPerShot: 2.6, role: 'infantry', stealth: 0.72, grenades: 3, smokes: 2, digRate: 0.9 },
-    engineer:  { name: '突击工兵', nato: 'E', count: 3, hp: 98, speed: 62, range: 145, vision: 235, dmg: 9, fireRate: 1.0, supDmg: 8, ammoPerShot: 4.0, role: 'engineer', grenades: 2, smokes: 2, digRate: 2.3 },
-    sapper:    { name: '爆破工兵', nato: 'B', count: 3, hp: 86, speed: 68, range: 145, vision: 240, dmg: 9, fireRate: 1.0, supDmg: 7, ammoPerShot: 3.0, role: 'sapper', stealth: 0.78, grenades: 2, smokes: 2, ieds: 2, digRate: 1.1 },
+    engineer:  { name: '突击工兵', nato: 'E', count: 3, hp: 98, speed: 62, range: 145, vision: 235, dmg: 9, fireRate: 1.0, supDmg: 8, ammoPerShot: 4.0, role: 'engineer', canRepair: true, grenades: 2, smokes: 2, digRate: 2.3 },
+    sapper:    { name: '爆破工兵', nato: 'B', count: 3, hp: 86, speed: 68, range: 145, vision: 240, dmg: 9, fireRate: 1.0, supDmg: 7, ammoPerShot: 3.0, role: 'sapper', canRepair: true, stealth: 0.78, grenades: 2, smokes: 2, ieds: 2, digRate: 1.1 },
     medic:     { name: '担架医疗', nato: '+', count: 2, hp: 95, speed: 74, range: 115, vision: 225, dmg: 6, fireRate: 1.15, supDmg: 4, ammoPerShot: 3.0, role: 'medic', grenades: 0, smokes: 3, digRate: 0.5 },
     mg:        { name: '重机枪组', nato: 'H', count: 3, hp: 105, speed: 46, range: 235, vision: 255, dmg: 14, fireRate: 0.44, supDmg: 22, ammoPerShot: 7.8, role: 'infantry', grenades: 1, smokes: 1, digRate: 0.7 },
-    at:        { name: '标枪反甲', nato: '△', count: 3, hp: 92, speed: 55, range: 260, vision: 265, dmg: 10, atDmg: 62, fireRate: 1.35, atCooldown: 4.5, supDmg: 7, ammoPerShot: 5.0, role: 'at', grenades: 1, smokes: 1, digRate: 0.6 },
+    at:        { name: '标枪反甲', nato: '△', count: 3, hp: 92, speed: 55, range: 260, vision: 265, dmg: 10, atDmg: 62, topAttack: true, fireRate: 1.35, atCooldown: 4.5, supDmg: 7, ammoPerShot: 5.0, role: 'at', grenades: 1, smokes: 1, digRate: 0.6 },
     rpg:       { name: 'RPG伏击', nato: '∠', count: 3, hp: 85, speed: 66, range: 195, vision: 240, dmg: 9, atDmg: 50, fireRate: 1.15, atCooldown: 3.4, supDmg: 7, ammoPerShot: 4.2, role: 'at', stealth: 0.78, grenades: 2, smokes: 1, digRate: 0.7 },
-    recon:     { name: '侦察无人机班', nato: '◇', count: 2, hp: 80, speed: 62, range: 140, vision: 300, dmg: 7, fireRate: 1.2, supDmg: 4, ammoPerShot: 3.0, role: 'recon', droneStock: 3, droneCd: 12, digRate: 0.5 },
-    ifv:       { name: '斯特赖克', nato: '▭', count: 1, hp: 420, speed: 78, range: 255, vision: 280, dmg: 22, atDmg: 32, fireRate: 0.52, supDmg: 18, ammoPerShot: 3.8, role: 'vehicle', armor: true, smokes: 2, radius: 17 },
-    bmp:       { name: 'BMP步战', nato: '▭', count: 1, hp: 460, speed: 68, range: 245, vision: 270, dmg: 26, atDmg: 38, heBlast: 26, fireRate: 0.65, supDmg: 20, ammoPerShot: 4.2, role: 'vehicle', armor: true, radius: 18 },
-    technical: { name: '武装皮卡', nato: 'T', count: 1, hp: 230, speed: 108, range: 210, vision: 255, dmg: 15, atDmg: 34, fireRate: 0.48, atCooldown: 3.8, supDmg: 12, ammoPerShot: 4.0, role: 'vehicle', armor: false, radius: 14 }
+    recon:     { name: '无人机班', nato: '◇', count: 2, hp: 80, speed: 62, range: 140, vision: 300, dmg: 7, fireRate: 1.2, supDmg: 4, ammoPerShot: 3.0, role: 'recon', droneStock: 3, droneCd: 12, digRate: 0.5 },
+    manpads:   { name: '便携防空', nato: '⊥', count: 2, hp: 86, speed: 60, range: 150, vision: 275, dmg: 8, fireRate: 1.15, supDmg: 5, ammoPerShot: 3.5, role: 'aa', aaRange: 340, aaChance: 0.62, aaCooldown: 2.2, smokes: 1, digRate: 0.6 },
+    ifv:       { name: '斯特赖克', nato: '▭', count: 1, hp: 420, speed: 78, range: 255, vision: 280, dmg: 22, atDmg: 32, fireRate: 0.52, supDmg: 18, ammoPerShot: 3.8, role: 'vehicle', armor: true, armorTier: 1, canCarry: true, aaRange: 215, aaChance: 0.28, aaCooldown: 2.8, smokes: 2, radius: 17 },
+    bmp:       { name: 'BMP步战', nato: '▭', count: 1, hp: 460, speed: 68, range: 245, vision: 270, dmg: 26, atDmg: 38, heBlast: 26, fireRate: 0.65, supDmg: 20, ammoPerShot: 4.2, role: 'vehicle', armor: true, armorTier: 1, canCarry: true, aaRange: 205, aaChance: 0.24, aaCooldown: 3.0, radius: 18 },
+    technical: { name: '武装皮卡', nato: 'T', count: 1, hp: 230, speed: 108, range: 210, vision: 255, dmg: 15, atDmg: 34, fireRate: 0.48, atCooldown: 3.8, supDmg: 12, ammoPerShot: 4.0, role: 'vehicle', armor: false, armorTier: 0, canCarry: true, aaRange: 200, aaChance: 0.22, aaCooldown: 2.8, radius: 14 },
+    abrams:    { name: 'M1A2坦克', nato: '⬭', count: 1, hp: 780, speed: 56, range: 295, vision: 290, dmg: 46, atDmg: 96, atCooldown: 3.4, heBlast: 36, fireRate: 1.55, supDmg: 32, ammoPerShot: 11.5, role: 'vehicle', armor: true, armorTier: 2, isTank: true, aaRange: 195, aaChance: 0.22, aaCooldown: 3.2, smokes: 2, radius: 20 },
+    t90:       { name: 'T-90M坦克', nato: '⬭', count: 1, hp: 740, speed: 58, range: 285, vision: 280, dmg: 48, atDmg: 92, atCooldown: 3.3, heBlast: 38, fireRate: 1.50, supDmg: 34, ammoPerShot: 12.0, role: 'vehicle', armor: true, armorTier: 2, isTank: true, aaRange: 195, aaChance: 0.24, aaCooldown: 3.1, smokes: 2, radius: 20 },
+    t62:       { name: '改装T-62', nato: '⬭', count: 1, hp: 620, speed: 52, range: 265, vision: 260, dmg: 42, atDmg: 78, atCooldown: 3.8, heBlast: 34, fireRate: 1.75, supDmg: 30, ammoPerShot: 12.5, role: 'vehicle', armor: true, armorTier: 2, isTank: true, aaRange: 185, aaChance: 0.18, aaCooldown: 3.4, smokes: 1, radius: 19 }
   };
 
   // --- Utilities ---
@@ -343,7 +358,15 @@
       rope: ['抓紧绳子！把你拖回掩体！', '别慌，拉你进来包扎！'],
       evac: ['伤员送抵安全区，申请票数核销！', '担架交接完成，保住兄弟了！'],
       recon: ['侦察机升空，正在扫描目标扇区。', '空中视角就位，可以校准迫击炮！'],
-      garrison: ['已进楼占领射击窗口！', '窗口架枪完毕，视野良好。']
+      garrison: ['已进楼占领射击窗口！', '窗口架枪完毕，视野良好。'],
+      tank_contact: ['前方目视重型坦克！呼叫反甲和 FPV！', '发现敌方主战坦克，注意隐蔽正面！'],
+      fpv_launch: ['FPV 穿越机升空！锁定敌军目标俯冲！', '已切自爆模式，盯紧对方坦克顶甲！'],
+      fpv_intercept: ['防空锁定！成功凌空拦截敌方 FPV！', '毒刺击落来袭无人机，空域暂安全！'],
+      airstrike_call: ['空袭航线已上传，请求精确制导航弹！', 'CAS 攻击机已起飞，注意低空规避！'],
+      airstrike_in: ['⚠️ 发现敌方空袭/导弹预警，防空就位！', '快找掩体！敌方空中打击来袭！'],
+      repair: ['战地抢修完成，车辆装甲已恢复！', '扳手焊枪搞定，坦克可以重新前压！'],
+      embark: ['全班登车完毕，装甲突击就绪！', '上车了！送我们切进侧翼！'],
+      armor_flank: ['侧后装甲被打了！快调转车头！', '侧甲告警！注意保护车体侧面！']
     },
     east: {
       cmd_EXPAND: ['各排全速展开，抢占高地与交通枢纽！', '先期控制要点，确保补给公路畅通。'],
@@ -362,7 +385,15 @@
       evac: ['重伤员已后送交接，归队待命！', '救护组完成任务，伤员安全！'],
       recon: ['侦察机就位，准备引导重炮覆盖！', '空中回传目标坐标，请炮兵校准！'],
       garrison: ['已占领建筑，依托墙体设防！', '楼内阵地构筑完毕！'],
-      defuse: ['发现路边炸弹，排雷小组上！', 'IED 已安全拆除，道路恢复通行！']
+      defuse: ['发现路边炸弹，排雷小组上！', 'IED 已安全拆除，道路恢复通行！'],
+      tank_contact: ['目视敌方坦克！请求重炮与导弹锁定！', '敌坦抵近，准备打侧面装甲！'],
+      fpv_launch: ['自爆 FPV 已起飞，扑向敌方装甲！', '穿越机直奔目标，等待起爆！'],
+      fpv_intercept: ['针式防空发射！凌空打爆敌 FPV！', '防空网生效，敌无人机已击落！'],
+      airstrike_call: ['伊斯坎德尔战术导弹点火！附带火箭齐射！', '导弹坐标已确认，准备夷平目标！'],
+      airstrike_in: ['⚠️ 敌方空袭警报！全员疏散防空！', '防空哨报警，拦截敌方空中打击！'],
+      repair: ['工兵焊补完毕，装甲重新满状态！', '履带与装甲修复，继续推进！'],
+      embark: ['摩步班全员上车，关舱门开进！', '步战车载人完毕，准备突破！'],
+      armor_flank: ['侧翼中弹！立刻旋转正面装甲对敌！', '后部装甲受击，工兵跟上抢修！']
     },
     rebels: {
       cmd_EXPAND: ['弟兄们散开走林子，先摸过去占点！', '动起来，趁对面没站稳先占高地！'],
@@ -381,7 +412,15 @@
       evac: ['人拉回地道口了，总算保住命！', '送回去了，弟兄安全！'],
       ied: ['货车快过来了，IED 埋好了！', '公路上埋了份大礼，坐等炸响！'],
       tunnel: ['地道口通了，等会直接从后面钻出来！', '暗道挖好，随时能偷家！'],
-      garrison: ['钻进这栋破楼里伏击！', '窗台架好 RPG，等车队进来！']
+      garrison: ['钻进这栋破楼里伏击！', '窗台架好 RPG，等车队进来！'],
+      tank_contact: ['大铁罐子来了！快放 FPV 和 RPG！', '躲开坦克正面，钻林子绕它屁股！'],
+      fpv_launch: ['便宜改装机挂上炸药飞出去了！', '看我一发 FPV 掀翻对面炮塔！'],
+      fpv_intercept: ['哼，打下来一架嗡嗡叫的小东西！', '防空筒子立功，干掉敌机了！'],
+      airstrike_call: ['四架 FPV 蜂群一起放！扑烂他们坦克！', '无人机全军出击，给我狠狠砸！'],
+      airstrike_in: ['⚠️ 头顶有飞机/导弹声！快钻屋子和地道！', '警报！对面大杀器过来了！'],
+      repair: ['铁皮焊上了，这破车还能继续冲！', '敲敲打打修好了，省了辆车！'],
+      embark: ['全挤上皮卡后斗，走起！', '坐稳了，冲过去就把人甩下来！'],
+      armor_flank: ['哎哟侧面挨炸了！快调车头！', '侧甲破了，快躲进烟里！']
     }
   };
 
@@ -424,9 +463,10 @@
     }
 
     getPower(s) {
+      if (s.spec.isTank) return 5.5;
       if (s.spec.armor) return 3.2;
       if (s.type === 'technical') return 1.8;
-      if (s.type === 'mg' || s.type === 'at' || s.type === 'rpg') return 1.1;
+      if (s.type === 'mg' || s.type === 'at' || s.type === 'rpg' || s.type === 'manpads') return 1.2;
       if (s.spec.role === 'medic' || s.spec.role === 'recon') return 0.35;
       return 0.75;
     }
@@ -439,22 +479,27 @@
 
       // Update intel memory ONLY from genuinely spotted enemies
       let spottedArmor = 0;
+      let spottedTanks = 0;
       let spottedCount = 0;
       const intelPoints = [];
       for (const e of g.soldiers) {
-        if (e.team !== this.enemyTeam || e.state !== 'alive') continue;
+        if (e.team !== this.enemyTeam || e.state !== 'alive' || e.embarked) continue;
         if (g.isSoldierSpottedByTeam(e, this.team)) {
           this.intelMemory.set(e.id, {
-            x: e.x, y: e.y, type: e.type, armor: !!e.spec.armor,
-            power: this.getPower(e), t: 18
+            x: e.x, y: e.y, type: e.type, armor: !!e.spec.armor, isTank: !!e.spec.isTank,
+            squadId: e.squadId, power: this.getPower(e), t: 18
           });
           spottedCount++;
           if (e.spec.armor) spottedArmor++;
+          if (e.spec.isTank) spottedTanks++;
         }
       }
       for (const m of this.intelMemory.values()) {
         intelPoints.push(m);
       }
+      const enemyAirActive = g.fpvDrones.some((d) => d.team === this.enemyTeam)
+        || g.reconDrones.some((d) => d.team === this.enemyTeam)
+        || g.airStrikes.some((a) => a.team === this.enemyTeam);
 
       const ownedSectors = g.map.sectors.filter((s) => s.owner === this.team);
       const enemySectors = g.map.sectors.filter((s) => s.owner === this.enemyTeam);
@@ -485,7 +530,7 @@
         let myPower = 0;
         for (const sq of combatSquads) {
           const c = g.getSquadCenter(sq);
-          if (dist(c.x, c.y, sec.x, sec.y) < 340) myPower += g.getAliveSoldiers(sq).length * 0.8 + (sq.spec.armor ? 2.5 : 0);
+          if (dist(c.x, c.y, sec.x, sec.y) < 340) myPower += g.getAliveSoldiers(sq).length * 0.8 + (sq.spec.isTank ? 4.2 : (sq.spec.armor ? 2.5 : 0));
         }
         let foePower = 0;
         for (const pt of intelPoints) {
@@ -513,6 +558,8 @@
         critWounded,
         ticketDiff,
         spottedArmor,
+        spottedTanks,
+        enemyAirActive,
         spottedCount,
         intelPoints,
         focusSector: bestSec
@@ -567,21 +614,33 @@
       const countType = (fn) => intel.mySquads.filter(fn).length;
       const infantryCount = countType((s) => s.spec.role === 'infantry' || s.spec.role === 'engineer' || s.spec.role === 'sapper');
       const atCount = countType((s) => s.spec.role === 'at');
+      const aaCount = countType((s) => s.spec.role === 'aa');
       const medicCount = countType((s) => s.spec.role === 'medic');
       const reconCount = countType((s) => s.spec.role === 'recon');
-      const engCount = countType((s) => s.spec.role === 'engineer');
+      const engCount = countType((s) => s.spec.role === 'engineer' || s.spec.role === 'sapper');
+      const tankCount = countType((s) => !!s.spec.isTank);
+      const hasDamagedArmor = g.soldiers.some((s) => s.team === this.team && s.state === 'alive' && s.spec.role === 'vehicle' && s.hp < s.maxHp * 0.85);
+      const tankItem = fac.roster.find((r) => UNIT_SPECS[r.type]?.isTank);
 
       let desiredType = null;
       if (infantryCount < 2) {
         desiredType = this.factionId === 'rebels' ? 'guerrilla' : 'rifle';
-      } else if (intel.spottedArmor > 0 && atCount < 2) {
-        desiredType = this.factionId === 'rebels' ? 'rpg' : (this.factionId === 'west' ? 'at' : null);
+      } else if ((intel.spottedArmor > 0 || intel.spottedTanks > 0) && atCount < 2 && fac.roster.some((r) => r.type === 'at' || r.type === 'rpg')) {
+        desiredType = this.factionId === 'rebels' ? 'rpg' : 'at';
+      } else if (intel.enemyAirActive && aaCount < 1 && fac.roster.some((r) => r.type === 'manpads')) {
+        desiredType = 'manpads';
       } else if ((intel.critWounded > 0 || intel.combatSquads.length >= 3) && medicCount < 1 && fac.roster.some((r) => r.type === 'medic')) {
         desiredType = 'medic';
-      } else if (reconCount < 1 && fac.roster.some((r) => r.type === 'recon') && intel.spottedCount < 3) {
+      } else if (reconCount < 1 && fac.roster.some((r) => r.type === 'recon') && (intel.spottedCount < 3 || intel.spottedTanks > 0)) {
         desiredType = 'recon';
+      } else if (hasDamagedArmor && engCount < 1 && fac.roster.some((r) => r.type === 'engineer' || r.type === 'sapper')) {
+        desiredType = this.factionId === 'rebels' ? 'sapper' : 'engineer';
       } else if (this.factionId === 'east' && g.ieds.some((i) => i.team !== this.team) && engCount < 2) {
         desiredType = 'engineer';
+      } else if (tankItem && tankCount === 0 && g.elapsed > 45 && budget >= tankItem.cost) {
+        desiredType = tankItem.type;
+      } else if (tankItem && tankCount === 0 && g.elapsed > 50 && g.supply[this.team] >= tankItem.cost * 0.6) {
+        return; // Save supply for 1st MBT!
       } else if (this.posture === 'FLANK_CUT' && this.factionId === 'rebels') {
         desiredType = Math.random() < 0.5 ? 'sapper' : 'technical';
       } else {
@@ -589,6 +648,8 @@
           if (r.cost > budget) return false;
           if (r.type === 'recon' && reconCount >= 1) return false;
           if (r.type === 'medic' && medicCount >= 2) return false;
+          if (r.type === 'manpads' && aaCount >= 2) return false;
+          if (UNIT_SPECS[r.type]?.isTank && tankCount >= 2) return false;
           return true;
         });
         if (affordable.length > 0) desiredType = pick(affordable).type;
@@ -629,10 +690,11 @@
 
       let combatIdx = 0;
       for (const sq of intel.mySquads) {
+        if (sq.embarkedVehicleId) continue;
         const c = g.getSquadCenter(sq);
 
         // Hard ammo discipline: retreat to nearest connected friendly sector/HQ to resupply
-        if (sq.ammo <= 6 || (this.posture === 'REGROUP_RESUPPLY' && sq.ammo < 40 && sq.spec.role !== 'medic')) {
+        if (sq.ammo <= (sq.spec.isTank ? 15 : 6) || (this.posture === 'REGROUP_RESUPPLY' && sq.ammo < 42 && sq.spec.role !== 'medic' && sq.spec.role !== 'aa')) {
           const safe = g.findNearestEvacPoint(this.team, c.x, c.y);
           if (dist(c.x, c.y, safe.x, safe.y) > 85) {
             g.issueSquadMove(sq, safe.x + rand(-25, 25), safe.y + rand(-25, 25));
@@ -640,15 +702,31 @@
           continue;
         }
 
-        // Recon Drone Squad: stay back, dispatch unarmed drone over focus/fogged enemy sector
+        // Recon / FPV Drone Squad: hunt spotted enemy tanks/armor with FPV, else recon fogged sector
         if (sq.spec.role === 'recon') {
           if (sq.droneStock > 0 && sq.droneCd <= 0) {
-            const targetSec = g.map.sectors.find((s) => s.owner !== this.team) || focus;
-            g.launchReconDrone(sq, targetSec.x + rand(-35, 35), targetSec.y + rand(-35, 35), this.team === BLUE);
+            const armorPt = intel.intelPoints.find((p) => p.isTank) || intel.intelPoints.find((p) => p.armor);
+            if (armorPt) {
+              sq.droneMode = 'fpv';
+              g.launchFpvDrone(sq, armorPt.x, armorPt.y, armorPt.squadId || null, this.team === BLUE);
+            } else {
+              sq.droneMode = 'recon';
+              const targetSec = g.map.sectors.find((s) => s.owner !== this.team) || focus;
+              g.launchReconDrone(sq, targetSec.x + rand(-35, 35), targetSec.y + rand(-35, 35), this.team === BLUE);
+            }
           }
           const safeX = lerp(home.x, focus.x, 0.45);
           const safeY = clamp(focus.y + (this.team === BLUE ? 90 : -90), 110, WORLD_H - 110);
           if (dist(c.x, c.y, safeX, safeY) > 95) g.issueSquadMove(sq, safeX, safeY);
+          continue;
+        }
+
+        // MANPADS AA Squad: escort friendly tanks or screen behind focus sector
+        if (sq.spec.role === 'aa') {
+          const myTank = g.soldiers.find((s) => s.team === this.team && s.state === 'alive' && s.spec.isTank);
+          const ax = myTank ? lerp(myTank.x, home.x, 0.18) : lerp(focus.x, home.x, 0.25);
+          const ay = myTank ? clamp(myTank.y + 38, 95, WORLD_H - 95) : clamp(focus.y - 45, 95, WORLD_H - 95);
+          if (dist(c.x, c.y, ax, ay) > 90) g.issueSquadMove(sq, ax, ay);
           continue;
         }
 
@@ -661,6 +739,15 @@
             if (dist(c.x, c.y, backX, backY) > 90) g.issueSquadMove(sq, backX, backY);
           }
           continue;
+        }
+
+        // Engineers/Sappers: repair nearby damaged friendly tanks/IFVs first
+        if (sq.spec.canRepair) {
+          const damaged = g.soldiers.find((v) => v.team === this.team && v.state === 'alive' && v.spec.role === 'vehicle' && v.hp < v.maxHp * 0.85);
+          if (damaged && dist(c.x, c.y, damaged.x, damaged.y) > 45 && dist(c.x, c.y, damaged.x, damaged.y) < 360) {
+            g.issueSquadMove(sq, damaged.x, damaged.y);
+            continue;
+          }
         }
 
         // Rebel Sappers: move to enemy road midpoints and plant hidden auto-IEDs
@@ -717,7 +804,7 @@
           if (unowned.length > 0) targetSec = unowned[combatIdx % unowned.length];
         }
 
-        const shouldFlank = flankersAllowed && (combatIdx % 2 === 1 || sq.type === 'technical' || sq.type === 'guerrilla');
+        const shouldFlank = !sq.spec.isTank && flankersAllowed && (combatIdx % 2 === 1 || sq.type === 'technical' || sq.type === 'guerrilla');
         if (dist(c.x, c.y, targetSec.x, targetSec.y) > 118) {
           if (shouldFlank) {
             const side = combatIdx % 4 === 1 ? -1 : 1;
@@ -731,36 +818,46 @@
       }
     }
 
-    // Stage 5: Recon -> Fire Support Kill Chain
+    // Stage 5: Recon -> Fire Support & Air/Missile/Swarm Kill Chain
     decideFireSupport(intel) {
       const g = this.game;
       const fac = FACTIONS[this.factionId];
       if (!fac) return;
-      const sup = fac.support;
-      if (g.supportCd[this.team] > 0 || g.supply[this.team] < sup.cost) return;
       if (this.team === RED && g.mode === 'defense' && (g.prepTimer > 0 || g.wave < 2)) return;
       if (intel.intelPoints.length < 2) return;
 
       // Pick densest cluster from own intel memory (fair Fog of War!)
       let best = null, bestScore = -1;
       for (const p of intel.intelPoints) {
-        let clusterScore = p.armor ? 3.5 : 1.0;
+        let clusterScore = p.isTank ? 5.5 : (p.armor ? 3.5 : 1.0);
         for (const o of intel.intelPoints) {
-          if (dist(p.x, p.y, o.x, o.y) < 115) clusterScore += o.armor ? 2.0 : 1.0;
+          if (dist(p.x, p.y, o.x, o.y) < 120) clusterScore += o.isTank ? 3.0 : (o.armor ? 2.0 : 1.0);
         }
-        // Prefer targets already calibrated by friendly Recon Drone!
         const calibrated = g.reconDrones.some((d) => d.team === this.team && dist(d.x, d.y, p.x, p.y) <= d.vision + 40);
-        if (calibrated) clusterScore *= 1.55;
-        if (clusterScore > bestScore) { bestScore = clusterScore; best = { x: p.x, y: p.y, calibrated }; }
+        if (calibrated) clusterScore *= 1.5;
+        if (clusterScore > bestScore) { bestScore = clusterScore; best = { x: p.x, y: p.y, calibrated, hasTank: !!p.isTank }; }
       }
       if (!best || bestScore < 2.6) return;
+
+      // Prefer faction Air/Missile/Swarm support against spotted tanks or dense clusters
+      const air = fac.airSupport;
+      if (air && g.airCd[this.team] <= 0 && g.supply[this.team] >= air.cost && (best.hasTank || bestScore >= 5.2)) {
+        const sx = this.team === BLUE ? best.x - 110 : best.x + 110;
+        const ex = this.team === BLUE ? best.x + 110 : best.x - 110;
+        g.triggerAirSupport(this.team, sx, best.y, ex, best.y, false);
+        return;
+      }
+
+      const sup = fac.support;
+      if (g.supportCd[this.team] > 0 || g.supply[this.team] < sup.cost) return;
 
       // Try launching a friendly Recon Drone first if uncalibrated & available
       if (!best.calibrated && Math.random() < this.profile.reconSync) {
         const reconSq = intel.mySquads.find((s) => s.spec.role === 'recon' && s.droneStock > 0 && s.droneCd <= 0);
         if (reconSq) {
+          reconSq.droneMode = 'recon';
           g.launchReconDrone(reconSq, best.x, best.y, this.team === BLUE);
-          return; // wait one cycle so artillery benefits from calibration!
+          return;
         }
       }
 
@@ -816,11 +913,13 @@
       this.copilot = false;
       this.selectedSquadId = null;
       this.sheetOpen = false;
+      this.sheetCategory = 'infantry';
       this.nextId = 1;
 
       this.pointers = new Map();
       this.gesture = null;
       this.flankDraft = null;
+      this.airDraft = null;
       this.miniDragging = false;
       this.lastRosterRender = 0;
       this.lastHudRender = 0;
@@ -858,6 +957,9 @@
       this.craters = [];
       this.grenades = [];
       this.reconDrones = [];
+      this.fpvDrones = [];
+      this.airStrikes = [];
+      this.aaMissiles = [];
       this.ieds = [];
       this.tunnels = [];
       this.smokes = [];
@@ -880,6 +982,7 @@
       this.supply = { blue: this.mode === 'defense' ? 230 : 150, red: 135 };
       this.tickets = { blue: 120, red: 120 };
       this.supportCd = { blue: 0, red: 0 };
+      this.airCd = { blue: 0, red: 0 };
       this.blueIncomeRate = 5.0;
       this.wave = 0;
       this.maxWaves = 6;
@@ -895,6 +998,7 @@
       this.selectedSquadId = null;
       this.tool = 'command';
       this.flankDraft = null;
+      this.airDraft = null;
 
       this.stats = {
         kills: 0,
@@ -905,7 +1009,10 @@
         trucksDestroyed: 0,
         iedsTriggered: 0,
         iedsDefused: 0,
-        foxholesDug: 0
+        foxholesDug: 0,
+        tanksDestroyed: 0,
+        fpvsIntercepted: 0,
+        airStrikesCalled: 0
       };
 
       this.enemyFactionId = this.playerFactionId === 'west' ? 'east' : 'west';
@@ -1017,6 +1124,7 @@
     }
 
     isSoldierSpottedByTeam(target, viewerTeam) {
+      if (target.embarked) return false;
       if (viewerTeam === target.team) return true;
       // If viewer has a recon drone overhead, spot immediately
       for (const dr of this.reconDrones) {
@@ -1028,7 +1136,7 @@
       if (target.underFireTimer > 0.4) stealthMult = 1.2; // Firing exposes position!
 
       for (const v of this.soldiers) {
-        if (v.team !== viewerTeam || v.state !== 'alive') continue;
+        if (v.team !== viewerTeam || v.state !== 'alive' || v.embarked) continue;
         const elevBonus = this.getElevation(v.x, v.y) >= 124 ? 1.2 : 1.0;
         const maxR = (v.spec.vision || 240) * elevBonus * stealthMult;
         if (dist(v.x, v.y, target.x, target.y) <= maxR && this.hasLineOfSight(v.x, v.y, target.x, target.y)) {
@@ -1050,7 +1158,7 @@
         if (sec.owner === BLUE) viewers.push({ x: sec.x, y: sec.y, r: 175, aerial: false });
       }
       for (const s of this.soldiers) {
-        if (s.team === BLUE && s.state === 'alive') {
+        if (s.team === BLUE && s.state === 'alive' && !s.embarked) {
           const elevBonus = this.getElevation(s.x, s.y) >= 124 ? 1.2 : 1.0;
           viewers.push({ x: s.x, y: s.y, r: (s.spec.vision || 240) * elevBonus, aerial: false });
         }
@@ -1227,6 +1335,10 @@
         iedsLeft: spec.ieds || 0,
         droneStock: spec.droneStock || 0,
         droneCd: 0,
+        droneMode: 'recon', // recon | fpv
+        passengerSquadId: null,
+        embarkedVehicleId: null,
+        embarkTargetId: null,
         foxholeTimer: 0,
         boundingTimer: 0,
         boundingPhase: 0,
@@ -1262,6 +1374,9 @@
           underFireTimer: 0,
           fireTimer: rand(0.1, spec.fireRate || 0.8),
           atTimer: rand(0.4, spec.atCooldown || 4),
+          aaTimer: rand(0.2, spec.aaCooldown || 2.5),
+          repairTimer: 0,
+          armorMsgCd: 0,
           grenadeTimer: 2.0,
           coverType: null, // building | foxhole | wall | rubble | fallen_tree | crater | tree | vehicle | null
           coverArc: 0,
@@ -1281,7 +1396,8 @@
           defuseTargetId: null,
           defuseProg: 0,
           flashTimer: 0,
-          garrisoned: false
+          garrisoned: false,
+          embarked: false
         };
         squad.soldiers.push(s);
         this.soldiers.push(s);
@@ -1294,6 +1410,10 @@
     getAliveSoldiers(sq) { return sq.soldiers.filter((s) => s.state === 'alive'); }
     getActiveSoldiers(sq) { return sq.soldiers.filter((s) => s.state !== 'dead'); }
     getSquadCenter(sq) {
+      if (sq.embarkedVehicleId) {
+        const veh = this.squads.find((v) => v.id === sq.embarkedVehicleId && !v.dead);
+        if (veh) return this.getSquadCenter(veh);
+      }
       const alive = this.getAliveSoldiers(sq);
       const src = alive.length > 0 ? alive : this.getActiveSoldiers(sq);
       if (src.length === 0) return { x: sq.anchorX, y: sq.anchorY };
@@ -1302,8 +1422,45 @@
       return { x: sx / src.length, y: sy / src.length };
     }
 
+    disembarkSquad(vehicleSq, forced = false) {
+      if (!vehicleSq || !vehicleSq.passengerSquadId) return false;
+      const passSq = this.squads.find((s) => s.id === vehicleSq.passengerSquadId && !s.dead);
+      vehicleSq.passengerSquadId = null;
+      if (!passSq) return false;
+      const vc = this.getSquadCenter(vehicleSq);
+      passSq.embarkedVehicleId = null;
+      passSq.embarkTargetId = null;
+      passSq.order = 'hold';
+      passSq.anchorX = vc.x;
+      passSq.anchorY = vc.y;
+      passSq.soldiers.forEach((s, i) => {
+        s.embarked = false;
+        const ang = (i / Math.max(1, passSq.soldiers.length)) * Math.PI * 2;
+        s.x = clamp(vc.x + Math.cos(ang) * 22, 45, WORLD_W - 45);
+        s.y = clamp(vc.y + Math.sin(ang) * 22, 45, WORLD_H - 45);
+        if (forced && s.state === 'alive') {
+          s.hp = Math.max(15, s.hp - s.maxHp * 0.45);
+          s.suppression = Math.max(s.suppression, 75);
+        }
+      });
+      if (forced) {
+        this.postTicker(`⚠ ${vehicleSq.label} 被毁，${passSq.label} 紧急跳车受损！`);
+      } else if (vehicleSq.team === BLUE) {
+        this.postTicker(`⇩ ${passSq.label} 已从 ${vehicleSq.label} 下车展开`);
+        this.sfx.play('chirp');
+      }
+      this.updateContextActionButtons();
+      return true;
+    }
+
     issueSquadMove(sq, tx, ty, order = 'move', targetSquadId = null, buildingId = null, waypoints = []) {
+      if (sq.embarkedVehicleId) {
+        const carrier = this.squads.find((v) => v.id === sq.embarkedVehicleId);
+        if (carrier) this.disembarkSquad(carrier, false);
+        else sq.embarkedVehicleId = null;
+      }
       if (sq.garrisonBuildingId && sq.garrisonBuildingId !== buildingId) this.ungarrisonSquad(sq);
+      if (order !== 'embark') sq.embarkTargetId = null;
       sq.waypoints = waypoints.slice();
       if (sq.waypoints.length > 0) {
         sq.anchorX = clamp(sq.waypoints[0].x, 50, WORLD_W - 50);
@@ -1354,11 +1511,11 @@
 
     launchReconDrone(sq, tx, ty, announce = true) {
       if (sq.droneStock <= 0) {
-        if (announce) this.postTicker(`${sq.label} 侦察机备件耗尽，请靠近补给车补装`);
+        if (announce) this.postTicker(`${sq.label} 无人机备件耗尽，请靠近补给车补装`);
         return false;
       }
       if (sq.droneCd > 0) {
-        if (announce) this.postTicker(`${sq.label} 侦察机整备中（剩 ${Math.ceil(sq.droneCd)}s）`);
+        if (announce) this.postTicker(`${sq.label} 无人机整备中（剩 ${Math.ceil(sq.droneCd)}s）`);
         return false;
       }
       const c = this.getSquadCenter(sq);
@@ -1381,6 +1538,129 @@
         this.emitFactionRadio('soldier', sq.label, 'recon', '（盘旋15s校准炮火）', 6);
         this.sfx.play('chirp');
       }
+      return true;
+    }
+
+    launchFpvDrone(sq, tx, ty, targetSquadId = null, announce = true) {
+      if (sq.droneStock <= 0) {
+        if (announce) this.postTicker(`${sq.label} FPV 备件耗尽，请靠近补给车补装`);
+        return false;
+      }
+      if (sq.droneCd > 0) {
+        if (announce) this.postTicker(`${sq.label} FPV 整备中（剩 ${Math.ceil(sq.droneCd)}s）`);
+        return false;
+      }
+      const c = this.getSquadCenter(sq);
+      sq.droneStock--;
+      sq.droneCd = Math.max(8, sq.spec.droneCd - 2);
+      this.fpvDrones.push({
+        id: this.nextId++,
+        team: sq.team,
+        x: c.x, y: c.y,
+        tx: clamp(tx, 60, WORLD_W - 60),
+        ty: clamp(ty, 60, WORLD_H - 60),
+        targetSquadId,
+        speed: 265,
+        life: 9.5,
+        dmg: 225,
+        radius: 44
+      });
+      if (announce) {
+        this.emitFactionRadio('soldier', sq.label, 'fpv_launch', `（剩${sq.droneStock}架）`, 4);
+        this.sfx.play('chirp');
+      }
+      return true;
+    }
+
+    triggerAirSupport(team, sx, sy, ex, ey, fromPlayer = true) {
+      const facId = team === BLUE ? this.playerFactionId : this.enemyFactionId;
+      const fac = FACTIONS[facId];
+      if (!fac || !fac.airSupport) return false;
+      const air = fac.airSupport;
+      if (this.airCd[team] > 0 || this.supply[team] < air.cost) {
+        if (fromPlayer) this.postTicker(`${air.name} 冷却中或补给不足（需 ${air.cost}）`);
+        return false;
+      }
+      this.supply[team] -= air.cost;
+      this.airCd[team] = air.cooldown;
+      if (team === BLUE) this.stats.airStrikesCalled++;
+
+      const cx = clamp((sx + ex) / 2, 70, WORLD_W - 70);
+      const cy = clamp((sy + ey) / 2, 70, WORLD_H - 70);
+      const calibrated = this.reconDrones.some((d) => d.team === team && dist(d.x, d.y, cx, cy) <= d.vision + 50);
+
+      if (air.id === 'cas_airstrike') {
+        let ang = angleTo(sx, sy, ex, ey);
+        let x1 = sx, y1 = sy, x2 = ex, y2 = ey;
+        if (dist(x1, y1, x2, y2) < 40) {
+          ang = team === BLUE ? 0 : Math.PI;
+          x1 = clamp(cx - Math.cos(ang) * 140, 60, WORLD_W - 60);
+          y1 = clamp(cy - Math.sin(ang) * 140, 60, WORLD_H - 60);
+          x2 = clamp(cx + Math.cos(ang) * 140, 60, WORLD_W - 60);
+          y2 = clamp(cy + Math.sin(ang) * 140, 60, WORLD_H - 60);
+        }
+        this.airStrikes.push({
+          id: this.nextId++,
+          kind: 'cas',
+          team,
+          sx: x1, sy: y1, ex: x2, ey: y2,
+          angle: ang,
+          phase: 'approach',
+          timer: 2.2,
+          maxTimer: 2.2,
+          passProg: 0,
+          aaHits: 0,
+          aborted: false,
+          bombsDropped: 0,
+          calibrated
+        });
+      } else if (air.id === 'missile_salvo') {
+        const hq = this.map.hqs[team];
+        this.airStrikes.push({
+          id: this.nextId++,
+          kind: 'missile',
+          team,
+          x: cx, y: cy,
+          fromX: hq.x, fromY: hq.y,
+          phase: 'approach',
+          timer: 2.8,
+          maxTimer: 2.8,
+          aaHits: 0,
+          aborted: false,
+          calibrated
+        });
+      } else if (air.id === 'fpv_swarm') {
+        let origin = this.map.hqs[team];
+        if (team === BLUE && this.tunnels.length > 0) {
+          origin = this.tunnels.slice().sort((a, b) => dist(cx, cy, a.x, a.y) - dist(cx, cy, b.x, b.y))[0];
+        }
+        for (let i = 0; i < 4; i++) {
+          const offsetAng = (i - 1.5) * 0.45;
+          const baseAng = angleTo(origin.x, origin.y, cx, cy);
+          this.fpvDrones.push({
+            id: this.nextId++,
+            team,
+            x: clamp(origin.x + Math.cos(baseAng + offsetAng) * 26, 50, WORLD_W - 50),
+            y: clamp(origin.y + Math.sin(baseAng + offsetAng) * 26, 50, WORLD_H - 50),
+            tx: clamp(cx + rand(-45, 45), 60, WORLD_W - 60),
+            ty: clamp(cy + rand(-45, 45), 60, WORLD_H - 60),
+            targetSquadId: null,
+            speed: 255,
+            life: 11,
+            dmg: 185,
+            radius: 40
+          });
+        }
+      }
+
+      if (team === BLUE) {
+        this.emitFactionRadio('commander', '指挥部', 'airstrike_call', `（${air.name}${calibrated ? '·侦察校准' : ''}）`);
+        this.sfx.play('boom');
+      } else {
+        this.emitFactionRadio('commander', '预警哨', 'airstrike_in', `（敌方${air.name}）`);
+        this.sfx.play('boom');
+      }
+      if (fromPlayer) this.setTool('command');
       return true;
     }
 
@@ -1503,7 +1783,7 @@
       // Bottom 5 action buttons
       document.getElementById('act-command').addEventListener('click', () => this.setTool('command'));
       document.getElementById('act-flank').addEventListener('click', () => this.setTool('flank'));
-      document.getElementById('act-foxhole').addEventListener('click', () => this.triggerSelectedFoxhole());
+      document.getElementById('act-foxhole').addEventListener('click', () => this.triggerContextAction());
       document.getElementById('act-special').addEventListener('click', () => {
         if (this.playerFactionId === 'rebels') {
           this.setTool(this.tool === 'ied' ? 'command' : 'ied');
@@ -1512,6 +1792,14 @@
         }
       });
       document.getElementById('btn-cancel-mode').addEventListener('click', () => this.setTool('command'));
+
+      document.querySelectorAll('#sheet-tabs .sheet-tab').forEach((tab) => {
+        tab.addEventListener('click', () => {
+          this.sheetCategory = tab.dataset.cat;
+          document.querySelectorAll('#sheet-tabs .sheet-tab').forEach((t) => t.classList.toggle('active', t === tab));
+          this.renderReinforceSheet();
+        });
+      });
 
       document.getElementById('act-reinforce').addEventListener('click', () => {
         this.sheetOpen = !this.sheetOpen;
@@ -1542,11 +1830,53 @@
         sym.textContent = '◎';
         lbl.textContent = '烟雾';
       }
+      this.updateContextActionButtons();
+    }
+
+    updateContextActionButtons() {
+      const sym = document.getElementById('act-foxhole-sym');
+      const lbl = document.getElementById('act-foxhole-lbl');
+      if (!sym || !lbl) return;
+      const sel = this.squads.find((s) => s.id === this.selectedSquadId && s.team === BLUE && !s.dead);
+      if (sel && sel.spec.role === 'recon') {
+        if (sel.droneMode === 'fpv') {
+          sym.textContent = '◉';
+          lbl.textContent = '切侦察';
+        } else {
+          sym.textContent = '✈';
+          lbl.textContent = '切FPV';
+        }
+      } else if (sel && sel.passengerSquadId) {
+        sym.textContent = '⇩';
+        lbl.textContent = '下车';
+      } else {
+        sym.textContent = '◡';
+        lbl.textContent = '散兵坑';
+      }
+    }
+
+    triggerContextAction() {
+      const sel = this.squads.find((s) => s.id === this.selectedSquadId && s.team === BLUE && !s.dead);
+      if (sel && sel.spec.role === 'recon') {
+        sel.droneMode = sel.droneMode === 'fpv' ? 'recon' : 'fpv';
+        this.updateContextActionButtons();
+        this.postTicker(sel.droneMode === 'fpv'
+          ? `✈ ${sel.label} 已切至【FPV自爆】模式（轻点敌军或远方目标俯冲猎坦，剩${sel.droneStock}架）`
+          : `◉ ${sel.label} 已切至【侦察开雾】模式（轻点迷雾区放飞盘旋15s，剩${sel.droneStock}架）`);
+        this.sfx.play('chirp');
+        return;
+      }
+      if (sel && sel.passengerSquadId) {
+        this.disembarkSquad(sel, false);
+        return;
+      }
+      this.triggerSelectedFoxhole();
     }
 
     setTool(next) {
       this.tool = next;
       this.flankDraft = null;
+      this.airDraft = null;
       document.querySelectorAll('#action-bar .act-btn[data-tool]').forEach((b) => {
         const match = b.dataset.tool === next || (b.dataset.tool === 'special' && next === 'ied');
         b.classList.toggle('active', match);
@@ -1566,6 +1896,13 @@
         banner.classList.remove('hidden');
         txt.textContent = '轻点战场放置叛军地道出口';
         cost.textContent = '45 补给';
+      } else if (next === 'air_strike') {
+        const air = FACTIONS[this.playerFactionId]?.airSupport;
+        banner.classList.remove('hidden');
+        if (air?.id === 'cas_airstrike') txt.textContent = '拖动划出空袭航线（或轻点目标区）';
+        else if (air?.id === 'missile_salvo') txt.textContent = '轻点目标区呼出伊斯坎德尔导弹齐射';
+        else txt.textContent = '轻点目标区释放 4 架 FPV 自爆蜂群';
+        cost.textContent = air ? `${air.cost} 补给` : '';
       } else {
         banner.classList.add('hidden');
       }
@@ -1575,6 +1912,7 @@
       const sq = this.squads.find((s) => s.id === this.selectedSquadId && s.team === BLUE && !s.dead);
       if (!sq) { this.postTicker('请先点选一支己方步兵小队'); return; }
       if (sq.spec.armor || sq.type === 'technical') { this.postTicker(`${sq.label} 为载具，无法挖散兵坑`); return; }
+      if (sq.embarkedVehicleId) { this.postTicker(`${sq.label} 在车内，请先下车再挖散兵坑`); return; }
       if (this.getAliveSoldiers(sq).length === 0) return;
       this.ungarrisonSquad(sq);
       sq.order = 'dig_foxhole';
@@ -1605,25 +1943,34 @@
     renderReinforceSheet() {
       const fac = FACTIONS[this.playerFactionId];
       document.getElementById('sheet-faction-name').textContent = fac.name;
+      document.querySelectorAll('#sheet-tabs .sheet-tab').forEach((t) => {
+        t.classList.toggle('active', t.dataset.cat === this.sheetCategory);
+      });
       const box = document.getElementById('unit-cards');
       box.innerHTML = '';
 
       const squadCount = this.squads.filter((s) => s.team === BLUE && !s.dead).length;
-      fac.roster.forEach((item) => {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'unit-card';
-        btn.disabled = this.supply.blue < item.cost || squadCount >= 10;
-        btn.innerHTML = `
-          <div class="unit-card-top">
-            <span class="unit-card-name">${item.name}</span>
-            <span class="unit-card-cost">${item.cost}</span>
-          </div>
-          <span class="unit-card-desc">${item.desc}</span>`;
-        btn.addEventListener('click', () => this.buyUnit(item));
-        box.appendChild(btn);
-      });
+      if (this.sheetCategory === 'infantry' || this.sheetCategory === 'armor') {
+        fac.roster
+          .filter((item) => (item.cat || 'infantry') === this.sheetCategory)
+          .forEach((item) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = `unit-card${UNIT_SPECS[item.type]?.isTank ? ' tank' : ''}`;
+            btn.disabled = this.supply.blue < item.cost || squadCount >= 10;
+            btn.innerHTML = `
+              <div class="unit-card-top">
+                <span class="unit-card-name">${item.name}</span>
+                <span class="unit-card-cost">${item.cost}</span>
+              </div>
+              <span class="unit-card-desc">${item.desc}</span>`;
+            btn.addEventListener('click', () => this.buyUnit(item));
+            box.appendChild(btn);
+          });
+        return;
+      }
 
+      // Support tab
       const sup = fac.support;
       const cd = this.supportCd.blue;
       const sBtn = document.createElement('button');
@@ -1639,6 +1986,29 @@
         ${cd > 0 ? `<span class="unit-card-cd">冷却 ${Math.ceil(cd)}s</span>` : ''}`;
       sBtn.addEventListener('click', () => this.callSupport(sup));
       box.appendChild(sBtn);
+
+      if (fac.airSupport) {
+        const air = fac.airSupport;
+        const acd = this.airCd.blue;
+        const aBtn = document.createElement('button');
+        aBtn.type = 'button';
+        aBtn.className = 'unit-card air';
+        aBtn.disabled = this.supply.blue < air.cost || acd > 0;
+        aBtn.innerHTML = `
+          <div class="unit-card-top">
+            <span class="unit-card-name">${air.name}</span>
+            <span class="unit-card-cost">${air.cost}</span>
+          </div>
+          <span class="unit-card-desc">${air.desc}</span>
+          ${acd > 0 ? `<span class="unit-card-cd">冷却 ${Math.ceil(acd)}s</span>` : ''}`;
+        aBtn.addEventListener('click', () => {
+          this.sheetOpen = false;
+          document.getElementById('reinforce-sheet').classList.add('hidden');
+          document.getElementById('act-reinforce').classList.remove('open');
+          this.setTool('air_strike');
+        });
+        box.appendChild(aBtn);
+      }
 
       if (fac.tunnelAction) {
         const ta = fac.tunnelAction;
@@ -1670,10 +2040,11 @@
       const sq = this.spawnSquad(BLUE, item.type, hq.x + rand(35, 85), hq.y + rand(-110, 110));
       this.selectedSquadId = sq.id;
       this.issueSquadMove(sq, this.mode === 'defense' ? 600 : 480, rand(280, 680));
-      this.postTicker(`增援抵达：${sq.label} 已从 HQ 出发${item.type === 'recon' ? '（选中轻点目标可放飞侦察机）' : ''}`);
+      this.postTicker(`增援抵达：${sq.label} 已从 HQ 出发${item.type === 'recon' ? '（点「切FPV」切换侦察/自爆模式）' : (UNIT_SPECS[item.type]?.isTank ? '（正面重甲·注意补给弹药）' : '')}`);
       this.sheetOpen = false;
       document.getElementById('reinforce-sheet').classList.add('hidden');
       document.getElementById('act-reinforce').classList.remove('open');
+      this.updateContextActionButtons();
       this.renderRoster();
       this.sfx.play('chirp');
     }
@@ -1824,7 +2195,7 @@
     // --- Local Browser Save / Load System ---
     serializeState() {
       return {
-        version: '1.2',
+        version: '1.3',
         savedAt: Date.now(),
         mode: this.mode,
         playerFactionId: this.playerFactionId,
@@ -1839,6 +2210,7 @@
         supply: { ...this.supply },
         tickets: { ...this.tickets },
         supportCd: { ...this.supportCd },
+        airCd: { ...this.airCd },
         blueIncomeRate: this.blueIncomeRate,
         wave: this.wave,
         prepTimer: this.prepTimer,
@@ -1869,6 +2241,9 @@
         craters: this.craters.map((c) => ({ ...c })),
         grenades: this.grenades.map((g) => ({ ...g })),
         reconDrones: this.reconDrones.map((d) => ({ ...d })),
+        fpvDrones: this.fpvDrones.map((d) => ({ ...d })),
+        airStrikes: this.airStrikes.map((a) => ({ ...a })),
+        aaMissiles: this.aaMissiles.map((m) => ({ ...m })),
         ieds: this.ieds.map((m) => ({ ...m })),
         tunnels: this.tunnels.map((t) => ({ ...t })),
         smokes: this.smokes.map((sm) => ({ ...sm })),
@@ -1948,13 +2323,19 @@
       this.supply = { ...(data.supply || { blue: 150, red: 135 }) };
       this.tickets = { ...(data.tickets || { blue: 120, red: 120 }) };
       this.supportCd = { ...(data.supportCd || { blue: 0, red: 0 }) };
+      this.airCd = { ...(data.airCd || { blue: 0, red: 0 }) };
       this.blueIncomeRate = data.blueIncomeRate || 5;
       this.wave = data.wave || 0;
       this.prepTimer = data.prepTimer || 0;
       this.waveSpawnQueue = data.waveSpawnQueue || 0;
       this.waveCheckTimer = data.waveCheckTimer || 0;
       this.supplyTruckTimer = data.supplyTruckTimer || 6;
-      this.stats = { ...(data.stats || this.stats) };
+      this.stats = {
+        kills: 0, losses: 0, evacs: 0, ropeRescues: 0, lightBandages: 0,
+        trucksDestroyed: 0, iedsTriggered: 0, iedsDefused: 0, foxholesDug: 0,
+        tanksDestroyed: 0, fpvsIntercepted: 0, airStrikesCalled: 0,
+        ...(data.stats || {})
+      };
       this.gameOver = false;
       this.running = true;
       this.paused = true; // Pause on load so player can orient safely
@@ -1977,15 +2358,26 @@
         }
       }
 
-      // Restore squads & soldiers with relinked UNIT_SPECS
+      // Restore squads & soldiers with relinked UNIT_SPECS (safe defaults for v1.2 saves)
       this.squads = (data.squads || []).map((sq) => ({
+        droneMode: 'recon',
+        passengerSquadId: null,
+        embarkedVehicleId: null,
+        embarkTargetId: null,
         ...sq,
         spec: UNIT_SPECS[sq.type] || UNIT_SPECS.rifle,
         soldiers: []
       }));
       const sqMap = new Map(this.squads.map((sq) => [sq.id, sq]));
       this.soldiers = (data.soldiers || []).map((s) => {
-        const sol = { ...s, spec: UNIT_SPECS[s.type] || UNIT_SPECS.rifle };
+        const sol = {
+          embarked: false,
+          aaTimer: 0,
+          repairTimer: 0,
+          armorMsgCd: 0,
+          ...s,
+          spec: UNIT_SPECS[s.type] || UNIT_SPECS.rifle
+        };
         const owner = sqMap.get(sol.squadId);
         if (owner) owner.soldiers.push(sol);
         return sol;
@@ -1995,6 +2387,9 @@
       this.craters = (data.craters || []).map((c) => ({ ...c }));
       this.grenades = (data.grenades || []).map((g) => ({ ...g }));
       this.reconDrones = (data.reconDrones || []).map((d) => ({ ...d }));
+      this.fpvDrones = (data.fpvDrones || []).map((d) => ({ ...d }));
+      this.airStrikes = (data.airStrikes || []).map((a) => ({ ...a }));
+      this.aaMissiles = (data.aaMissiles || []).map((m) => ({ ...m }));
       this.ieds = (data.ieds || []).map((m) => ({ ...m }));
       this.tunnels = (data.tunnels || []).map((t) => ({ ...t }));
       this.smokes = (data.smokes || []).map((sm) => ({ ...sm }));
@@ -2190,6 +2585,7 @@
       if (this.pointers.size === 2) {
         const pts = [...this.pointers.values()];
         this.flankDraft = null;
+        this.airDraft = null;
         this.gesture = {
           kind: 'pinch',
           startDist: Math.max(10, dist(pts[0].x, pts[0].y, pts[1].x, pts[1].y)),
@@ -2208,6 +2604,9 @@
         const c = this.getSquadCenter(sq);
         this.flankDraft = { pts: [{ x: c.x, y: c.y }, { x: clamp(w.x, 50, WORLD_W - 50), y: clamp(w.y, 50, WORLD_H - 50) }] };
         this.gesture = { kind: 'flank' };
+      } else if (this.tool === 'air_strike' && FACTIONS[this.playerFactionId]?.airSupport?.id === 'cas_airstrike') {
+        this.airDraft = { sx: clamp(w.x, 60, WORLD_W - 60), sy: clamp(w.y, 60, WORLD_H - 60), ex: clamp(w.x, 60, WORLD_W - 60), ey: clamp(w.y, 60, WORLD_H - 60) };
+        this.gesture = { kind: 'air' };
       } else {
         this.gesture = { kind: 'tap_or_pan', startX: sx, startY: sy, startCamX: this.cam.x, startCamY: this.cam.y, moved: false };
       }
@@ -2238,6 +2637,12 @@
         }
         return;
       }
+      if (this.gesture && this.gesture.kind === 'air' && this.airDraft) {
+        const w = this.screenToWorld(sx, sy);
+        this.airDraft.ex = clamp(w.x, 60, WORLD_W - 60);
+        this.airDraft.ey = clamp(w.y, 60, WORLD_H - 60);
+        return;
+      }
       if (this.gesture && this.gesture.kind === 'tap_or_pan') {
         const dx = sx - this.gesture.startX, dy = sy - this.gesture.startY;
         if (!this.gesture.moved && Math.hypot(dx, dy) > 8) this.gesture.moved = true;
@@ -2265,11 +2670,19 @@
         this.setTool('command');
         return;
       }
+      if (this.gesture && this.gesture.kind === 'air' && this.airDraft) {
+        const { sx, sy, ex, ey } = this.airDraft;
+        this.airDraft = null;
+        this.gesture = null;
+        this.triggerAirSupport(BLUE, sx, sy, ex, ey, true);
+        return;
+      }
       if (this.gesture && this.gesture.kind === 'tap_or_pan' && !this.gesture.moved) {
         const rect = this.canvas.getBoundingClientRect();
         const w = this.screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
         if (this.tool === 'ied') this.tryPlaceIED(w.x, w.y);
         else if (this.tool === 'tunnel') this.tryPlaceTunnel(w.x, w.y);
+        else if (this.tool === 'air_strike') this.triggerAirSupport(BLUE, w.x, w.y, w.x, w.y, true);
         else this.handleCommandTap(w.x, w.y, false);
       }
       if (this.pointers.size === 0) this.gesture = null;
@@ -2304,27 +2717,67 @@
     handleCommandTap(wx, wy, forceOrder) {
       const selected = this.squads.find((s) => s.id === this.selectedSquadId && s.team === BLUE && !s.dead);
 
+      // Find spotted enemy squad under tap
+      const enemyHit = this.squads.find((sq) => sq.team === RED && !sq.dead && sq.spotted && dist(wx, wy, this.getSquadCenter(sq).x, this.getSquadCenter(sq).y) < 38);
+
+      // Find friendly squad under tap (for selecting, embarking, or engineer repairing)
+      let hitBlue = null;
       if (!forceOrder) {
-        let hitBlue = null, minD = 34 / Math.max(0.55, this.cam.zoom * 0.85);
+        let minD = 34 / Math.max(0.55, this.cam.zoom * 0.85);
         for (const sq of this.squads) {
-          if (sq.team !== BLUE || sq.dead) continue;
+          if (sq.team !== BLUE || sq.dead || sq.embarkedVehicleId) continue;
           const d = dist(wx, wy, this.getSquadCenter(sq).x, this.getSquadCenter(sq).y);
           if (d < minD) { minD = d; hitBlue = sq; }
         }
-        if (hitBlue) { this.selectedSquadId = hitBlue.id; this.renderRoster(); return; }
       }
-      if (!selected) return;
 
-      // If Recon Drone Squad is selected and taps inside fog or distant point -> dispatch Recon Drone!
-      if (selected.spec.role === 'recon' && (!this.isWorldPointVisibleToBlue(wx, wy) || dist(this.getSquadCenter(selected).x, this.getSquadCenter(selected).y, wx, wy) > 220)) {
-        if (selected.droneStock > 0 && selected.droneCd <= 0) {
-          this.launchReconDrone(selected, wx, wy);
+      if (hitBlue && selected && hitBlue.id !== selected.id) {
+        // Infantry taps empty friendly transport -> embark!
+        if (!selected.spec.armor && selected.spec.role !== 'vehicle' && !selected.embarkedVehicleId && hitBlue.spec.canCarry && !hitBlue.passengerSquadId) {
+          const vc = this.getSquadCenter(hitBlue);
+          this.issueSquadMove(selected, vc.x, vc.y, 'embark', null, null, []);
+          selected.embarkTargetId = hitBlue.id;
+          this.postTicker(`↥ ${selected.label} 正在登乘 ${hitBlue.label}`);
+          this.sfx.play('chirp');
+          return;
+        }
+        // Engineer taps damaged friendly vehicle -> move to repair!
+        const vehSol = hitBlue.soldiers.find((s) => s.state === 'alive');
+        if (selected.spec.canRepair && hitBlue.spec.role === 'vehicle' && vehSol && vehSol.hp < vehSol.maxHp) {
+          const vc = this.getSquadCenter(hitBlue);
+          this.issueSquadMove(selected, vc.x, vc.y, 'move');
+          this.postTicker(`🔧 ${selected.label} 前往抢修 ${hitBlue.label}`);
+          this.sfx.play('chirp');
           return;
         }
       }
 
+      if (hitBlue) {
+        this.selectedSquadId = hitBlue.id;
+        this.updateContextActionButtons();
+        this.renderRoster();
+        return;
+      }
+      if (!selected) return;
+
+      // Dual-mode Drone Squad: FPV attack mode vs Recon mode
+      if (selected.spec.role === 'recon') {
+        if (selected.droneMode === 'fpv' && (enemyHit || dist(this.getSquadCenter(selected).x, this.getSquadCenter(selected).y, wx, wy) > 90)) {
+          if (selected.droneStock > 0 && selected.droneCd <= 0) {
+            const tx = enemyHit ? this.getSquadCenter(enemyHit).x : wx;
+            const ty = enemyHit ? this.getSquadCenter(enemyHit).y : wy;
+            this.launchFpvDrone(selected, tx, ty, enemyHit ? enemyHit.id : null, true);
+            return;
+          }
+        } else if (selected.droneMode !== 'fpv' && (!this.isWorldPointVisibleToBlue(wx, wy) || dist(this.getSquadCenter(selected).x, this.getSquadCenter(selected).y, wx, wy) > 220)) {
+          if (selected.droneStock > 0 && selected.droneCd <= 0) {
+            this.launchReconDrone(selected, wx, wy);
+            return;
+          }
+        }
+      }
+
       // Click spotted enemy squad to focus attack
-      const enemyHit = this.squads.find((sq) => sq.team === RED && !sq.dead && sq.spotted && dist(wx, wy, this.getSquadCenter(sq).x, this.getSquadCenter(sq).y) < 38);
       if (enemyHit) {
         const ec = this.getSquadCenter(enemyHit);
         this.issueSquadMove(selected, ec.x, ec.y, 'attack', enemyHit.id);
@@ -2371,6 +2824,8 @@
       this.elapsed += dt;
       this.supportCd.blue = Math.max(0, this.supportCd.blue - dt);
       this.supportCd.red = Math.max(0, this.supportCd.red - dt);
+      this.airCd.blue = Math.max(0, this.airCd.blue - dt);
+      this.airCd.red = Math.max(0, this.airCd.red - dt);
 
       this.autoSaveTimer -= dt;
       if (this.autoSaveTimer <= 0) {
@@ -2382,6 +2837,10 @@
       this.updateModeFlow(dt);
       this.updateSupplyTrucks(dt);
       this.updateReconDrones(dt);
+      this.updateFpvDrones(dt);
+      this.updateAirStrikes(dt);
+      this.updateAntiAir(dt);
+      this.updateAaMissiles(dt);
       this.updateIEDs(dt);
 
       this.supplyNetTimer -= dt;
@@ -2397,7 +2856,7 @@
 
       this.updateSquads(dt);
       for (const s of this.soldiers) {
-        if (s.state !== 'dead') this.updateSoldier(s, dt);
+        if (s.state !== 'dead' && !s.embarked) this.updateSoldier(s, dt);
       }
 
       this.updateGrenades(dt);
@@ -2411,15 +2870,17 @@
         if (g.t <= 0) this.lastSeen.delete(id);
       }
 
-      // Clean dead squads
+      // Clean dead squads (force-eject embarked passengers if carrier dies)
       for (const sq of this.squads) {
         if (!sq.dead && this.getActiveSoldiers(sq).length === 0) {
+          if (sq.passengerSquadId) this.disembarkSquad(sq, true);
           sq.dead = true;
           this.lastSeen.delete(sq.id);
           this.ungarrisonSquad(sq);
           if (sq.team === BLUE && this.selectedSquadId === sq.id) {
             const next = this.squads.find((o) => o.team === BLUE && !o.dead);
             this.selectedSquadId = next ? next.id : null;
+            this.updateContextActionButtons();
           }
         }
       }
@@ -2444,7 +2905,7 @@
       for (const sec of this.map.sectors) {
         let bCount = 0, rCount = 0;
         for (const s of this.soldiers) {
-          if (s.state !== 'alive') continue;
+          if (s.state !== 'alive' || s.embarked) continue;
           if (dist(s.x, s.y, sec.x, sec.y) <= sec.radius) {
             if (s.team === BLUE) bCount += s.spec.armor ? 2 : 1;
             else rCount += s.spec.armor ? 2 : 1;
@@ -2515,7 +2976,9 @@
     }
 
     spawnDefenseWaveUnit() {
-      const pool = this.wave <= 2 ? ['rifle', 'rifle', 'guerrilla', 'rpg'] : ['rifle', 'mg', 'at', 'bmp', 'technical'];
+      const pool = this.wave <= 2
+        ? ['rifle', 'rifle', 'guerrilla', 'rpg']
+        : (this.wave <= 4 ? ['rifle', 'mg', 'at', 'manpads', 'ifv', 'bmp', 'technical'] : ['rifle', 'at', 'manpads', 'bmp', 'abrams', 't90']);
       const sq = this.spawnSquad(RED, pick(pool), 1490, rand(210, 790));
       const sec = pick([this.map.sectors[1], this.map.sectors[0]]);
       this.issueSquadMove(sq, sec.x + rand(-40, 40), sec.y + rand(-40, 40));
@@ -2587,16 +3050,197 @@
       }
     }
 
+    updateFpvDrones(dt) {
+      for (let i = this.fpvDrones.length - 1; i >= 0; i--) {
+        const d = this.fpvDrones[i];
+        d.life -= dt;
+        const enemyTeam = d.team === BLUE ? RED : BLUE;
+
+        // Track assigned target squad if alive
+        if (d.targetSquadId) {
+          const tsq = this.squads.find((o) => o.id === d.targetSquadId && !o.dead);
+          if (tsq) {
+            const tc = this.getSquadCenter(tsq);
+            d.tx = tc.x; d.ty = tc.y;
+          } else {
+            d.targetSquadId = null;
+          }
+        }
+        // Auto-lock nearest enemy near aimpoint, prioritizing tanks -> armor -> support -> infantry
+        if (!d.targetSquadId) {
+          let best = null, bestScore = -1;
+          for (const e of this.soldiers) {
+            if (e.team !== enemyTeam || e.state !== 'alive' || e.embarked) continue;
+            const de = dist(d.tx, d.ty, e.x, e.y);
+            if (de > 175) continue;
+            const prio = e.spec.isTank ? 120 : (e.spec.armor ? 85 : ((e.spec.role === 'at' || e.type === 'mg' || e.spec.role === 'aa') ? 50 : 25));
+            const sc = prio - de * 0.25;
+            if (sc > bestScore) { bestScore = sc; best = e; }
+          }
+          if (best) { d.tx = best.x; d.ty = best.y; d.targetSquadId = best.squadId; }
+        }
+
+        const a = angleTo(d.x, d.y, d.tx, d.ty);
+        d.x += Math.cos(a) * d.speed * dt;
+        d.y += Math.sin(a) * d.speed * dt;
+        if (dist(d.x, d.y, d.tx, d.ty) <= 18 || d.life <= 0) {
+          this.explode(d.x, d.y, d.radius, d.dmg, d.team, true);
+          this.fpvDrones.splice(i, 1);
+        }
+      }
+    }
+
+    updateAirStrikes(dt) {
+      for (let i = this.airStrikes.length - 1; i >= 0; i--) {
+        const st = this.airStrikes[i];
+        if (st.phase === 'approach') {
+          st.timer -= dt;
+          if (st.timer <= 0) {
+            if (st.aborted) {
+              this.airStrikes.splice(i, 1);
+              continue;
+            }
+            if (st.kind === 'cas') {
+              st.phase = 'pass';
+              st.passProg = 0;
+            } else if (st.kind === 'missile') {
+              // Massive Iskander top-attack warhead + Tornado rockets (reduced by AA hits)
+              this.explode(st.x, st.y, 105, 320, st.team, true);
+              const rockets = Math.max(1, 3 - st.aaHits);
+              for (let r = 0; r < rockets; r++) {
+                const sp = st.calibrated ? 46 : 78;
+                this.artillery.push({
+                  team: st.team,
+                  x: clamp(st.x + rand(-sp, sp), 60, WORLD_W - 60),
+                  y: clamp(st.y + rand(-sp, sp), 60, WORLD_H - 60),
+                  fuse: 0.25 + r * 0.2,
+                  maxFuse: 0.25 + r * 0.2,
+                  radius: 64,
+                  dmg: 95,
+                  topAttack: true
+                });
+              }
+              this.postTicker(st.team === BLUE ? `🚀 伊斯坎德尔导弹命中！（附带 ${rockets} 发火箭）` : `💥 敌方战术导弹击中目标区！`);
+              this.airStrikes.splice(i, 1);
+            }
+          }
+        } else if (st.phase === 'pass' && st.kind === 'cas') {
+          st.passProg += dt / 1.2;
+          const px = lerp(st.sx, st.ex, clamp(st.passProg, 0, 1));
+          const py = lerp(st.sy, st.ey, clamp(st.passProg, 0, 1));
+          // Occasional strafe tracers along path
+          if (Math.random() < 0.45) {
+            this.tracers.push({ x1: px, y1: py, x2: px + rand(-25, 25), y2: py + rand(-25, 25), color: st.team === BLUE ? COLORS.blue : COLORS.red, width: 2.0, t: 0.14, maxT: 0.14 });
+          }
+          const maxBombs = st.aaHits >= 1 ? 1 : 2;
+          const dmgMult = st.aaHits >= 1 ? 0.65 : 1.0;
+          if (st.bombsDropped === 0 && st.passProg >= 0.35 && maxBombs >= 1) {
+            st.bombsDropped++;
+            this.explode(px, py, 78, 280 * dmgMult, st.team, true);
+          } else if (st.bombsDropped === 1 && st.passProg >= 0.68 && maxBombs >= 2) {
+            st.bombsDropped++;
+            this.explode(px, py, 78, 280 * dmgMult, st.team, true);
+          }
+          if (st.passProg >= 1.15) this.airStrikes.splice(i, 1);
+        }
+      }
+    }
+
+    updateAntiAir(dt) {
+      for (const s of this.soldiers) {
+        if (s.state !== 'alive' || s.embarked || !s.spec.aaRange) continue;
+        s.aaTimer -= dt;
+        if (s.aaTimer > 0) continue;
+
+        const sq = this.squads.find((o) => o.id === s.squadId);
+        if (sq && sq.ammo <= 0) continue;
+
+        // Priority 1: Enemy FPV drones
+        const fpv = this.fpvDrones.find((d) => d.team !== s.team && dist(s.x, s.y, d.x, d.y) <= s.spec.aaRange);
+        if (fpv) {
+          s.aaTimer = s.spec.aaCooldown || 2.5;
+          if (sq) sq.ammo = Math.max(0, sq.ammo - 2.5);
+          this.aaMissiles.push({
+            team: s.team,
+            kind: s.spec.role === 'aa' ? 'sam' : 'flak',
+            sx: s.x, sy: s.y, tx: fpv.x, ty: fpv.y,
+            targetKind: 'fpv', targetId: fpv.id,
+            hit: Math.random() < (s.spec.aaChance || 0.35),
+            t: 0, dur: 0.28
+          });
+          continue;
+        }
+
+        // Priority 2: Approaching enemy CAS airstrikes or Missile salvos
+        const st = this.airStrikes.find((a) => {
+          if (a.team === s.team || a.phase !== 'approach' || a.aborted) return false;
+          const ax = a.kind === 'cas' ? (a.sx + a.ex) / 2 : a.x;
+          const ay = a.kind === 'cas' ? (a.sy + a.ey) / 2 : a.y;
+          return dist(s.x, s.y, ax, ay) <= s.spec.aaRange + 95;
+        });
+        if (st) {
+          s.aaTimer = s.spec.aaCooldown || 2.5;
+          if (sq) sq.ammo = Math.max(0, sq.ammo - 4);
+          const ax = st.kind === 'cas' ? (st.sx + st.ex) / 2 : st.x;
+          const ay = st.kind === 'cas' ? (st.sy + st.ey) / 2 : st.y;
+          this.aaMissiles.push({
+            team: s.team,
+            kind: s.spec.role === 'aa' ? 'sam' : 'flak',
+            sx: s.x, sy: s.y, tx: ax, ty: ay,
+            targetKind: 'air', targetId: st.id,
+            hit: Math.random() < (s.spec.aaChance || 0.3),
+            t: 0, dur: 0.36
+          });
+        }
+      }
+    }
+
+    updateAaMissiles(dt) {
+      for (let i = this.aaMissiles.length - 1; i >= 0; i--) {
+        const m = this.aaMissiles[i];
+        m.t += dt;
+        if (m.t < m.dur) continue;
+
+        if (m.targetKind === 'fpv') {
+          const idx = this.fpvDrones.findIndex((d) => d.id === m.targetId);
+          if (idx !== -1 && m.hit) {
+            const d = this.fpvDrones[idx];
+            this.particles.push({ x: d.x, y: d.y, r: 4, maxR: 22, color: COLORS.amber, t: 0.3, maxT: 0.3, ring: true });
+            this.floatingTexts.push({ x: d.x, y: d.y - 10, text: '拦截FPV!', color: COLORS.olive, t: 1.3 });
+            this.fpvDrones.splice(idx, 1);
+            if (m.team === BLUE) {
+              this.stats.fpvsIntercepted++;
+              this.emitFactionRadio('soldier', '防空哨', 'fpv_intercept', '', 4);
+            }
+          }
+        } else if (m.targetKind === 'air') {
+          const st = this.airStrikes.find((a) => a.id === m.targetId);
+          if (st && m.hit) {
+            st.aaHits++;
+            const ax = st.kind === 'cas' ? (st.sx + st.ex) / 2 : st.x;
+            const ay = st.kind === 'cas' ? (st.sy + st.ey) / 2 : st.y;
+            this.particles.push({ x: ax, y: ay, r: 6, maxR: 32, color: COLORS.amber, t: 0.38, maxT: 0.38, ring: true });
+            this.floatingTexts.push({ x: ax, y: ay - 14, text: '防空干扰!', color: COLORS.olive, t: 1.4 });
+            if (st.kind === 'cas' && st.aaHits >= 2 && !st.aborted) {
+              st.aborted = true;
+              this.postTicker('🚀 防空导弹击退敌方攻击机！');
+            }
+          }
+        }
+        this.aaMissiles.splice(i, 1);
+      }
+    }
+
     updateIEDs(dt) {
       for (let i = this.ieds.length - 1; i >= 0; i--) {
         const ied = this.ieds[i];
         const enemyTeam = ied.team === BLUE ? RED : BLUE;
         // Auto-detonate if enemy supply truck, armored vehicle, or >=2 soldiers enter 32px
         const hitTruck = this.supplyTrucks.some((tr) => tr.team === enemyTeam && dist(tr.x, tr.y, ied.x, ied.y) <= 36);
-        const hitArmor = this.soldiers.some((s) => s.team === enemyTeam && s.state === 'alive' && s.spec.armor && dist(s.x, s.y, ied.x, ied.y) <= 34);
-        const nearInf = this.soldiers.filter((s) => s.team === enemyTeam && s.state === 'alive' && dist(s.x, s.y, ied.x, ied.y) <= 32).length;
+        const hitArmor = this.soldiers.some((s) => s.team === enemyTeam && s.state === 'alive' && !s.embarked && s.spec.armor && dist(s.x, s.y, ied.x, ied.y) <= 34);
+        const nearInf = this.soldiers.filter((s) => s.team === enemyTeam && s.state === 'alive' && !s.embarked && dist(s.x, s.y, ied.x, ied.y) <= 32).length;
         if (hitTruck || hitArmor || nearInf >= 2) {
-          this.explode(ied.x, ied.y, 64, 125, ied.team);
+          this.explode(ied.x, ied.y, 64, 125, ied.team, true);
           if (hitTruck) {
             for (const tr of this.supplyTrucks) {
               if (tr.team === enemyTeam && dist(tr.x, tr.y, ied.x, ied.y) <= 68) tr.hp = 0;
@@ -2614,6 +3258,47 @@
         if (sq.dead) continue;
         if (sq.tunnelCd > 0) sq.tunnelCd -= dt;
         if (sq.droneCd > 0) sq.droneCd = Math.max(0, sq.droneCd - dt);
+
+        // Keep embarked passenger soldiers synced inside their carrier vehicle
+        if (sq.embarkedVehicleId) {
+          const carrier = this.squads.find((v) => v.id === sq.embarkedVehicleId && !v.dead);
+          if (!carrier) {
+            sq.embarkedVehicleId = null;
+            sq.order = 'hold';
+            sq.soldiers.forEach((s) => { s.embarked = false; });
+          } else {
+            const vc = this.getSquadCenter(carrier);
+            sq.anchorX = vc.x; sq.anchorY = vc.y;
+            sq.soldiers.forEach((s) => { s.x = vc.x; s.y = vc.y; s.embarked = true; });
+            sq.aiStateText = '乘车';
+            continue;
+          }
+        }
+
+        // Complete embark order when approaching friendly transport
+        if (sq.order === 'embark' && sq.embarkTargetId) {
+          const veh = this.squads.find((v) => v.id === sq.embarkTargetId && !v.dead);
+          if (!veh || veh.passengerSquadId) {
+            sq.order = 'hold'; sq.embarkTargetId = null;
+          } else {
+            const vc = this.getSquadCenter(veh);
+            sq.anchorX = vc.x; sq.anchorY = vc.y;
+            if (dist(this.getSquadCenter(sq).x, this.getSquadCenter(sq).y, vc.x, vc.y) <= 34) {
+              veh.passengerSquadId = sq.id;
+              sq.embarkedVehicleId = veh.id;
+              sq.embarkTargetId = null;
+              sq.order = 'embarked';
+              sq.soldiers.forEach((s) => { s.embarked = true; s.x = vc.x; s.y = vc.y; });
+              this.floatingTexts.push({ x: vc.x, y: vc.y - 16, text: '登车突击', color: COLORS.olive, t: 1.4 });
+              if (sq.team === BLUE) {
+                this.emitFactionRadio('soldier', sq.label, 'embark', `（${veh.label}）`, 4);
+                this.updateContextActionButtons();
+              }
+              sq.aiStateText = '乘车';
+              continue;
+            }
+          }
+        }
 
         // Bounding Overwatch swap timer
         sq.boundingTimer += dt;
@@ -2677,6 +3362,7 @@
         else if (wLight > 0) sq.aiStateText = `轻伤${wLight}`;
         else if (sq.ammo <= 0) sq.aiStateText = '无弹';
         else if (flanked) sq.aiStateText = '侧袭!';
+        else if (sq.order === 'embark') sq.aiStateText = '登车';
         else if (sq.order === 'dig_foxhole') sq.aiStateText = '掘坑';
         else if (sq.order === 'garrison') sq.aiStateText = '驻守';
         else if (pinned) sq.aiStateText = '压制';
@@ -2692,7 +3378,7 @@
     findNearestEnemySoldier(x, y, team, maxRange = 999) {
       let best = null, bestD = maxRange;
       for (const s of this.soldiers) {
-        if (s.team === team || s.state !== 'alive') continue;
+        if (s.team === team || s.state !== 'alive' || s.embarked) continue;
         const d = dist(x, y, s.x, s.y);
         if (d < bestD) { bestD = d; best = s; }
       }
@@ -2785,6 +3471,7 @@
       s.underFireTimer = Math.max(0, s.underFireTimer - dt);
       s.flankedTimer = Math.max(0, s.flankedTimer - dt);
       s.ropeTimer = Math.max(0, s.ropeTimer - dt);
+      s.armorMsgCd = Math.max(0, (s.armorMsgCd || 0) - dt);
       s.suppression = Math.max(0, s.suppression - (s.coverProtected ? 18 : 10) * dt);
 
       // Wounded states: Light (30s -> critical) vs Critical (35s -> dead)
@@ -2831,6 +3518,33 @@
               this.emitFactionRadio('soldier', sq.label, 'defuse', '（+12补给）', 4);
             }
             this.sfx.play('chirp');
+          }
+          return;
+        }
+      }
+
+      // Engineer / Sapper field repair for nearby damaged friendly vehicles
+      if (s.spec.canRepair && s.suppression < 70) {
+        const veh = this.soldiers.find((v) => v.team === s.team && v.state === 'alive' && v.spec.role === 'vehicle' && v.hp < v.maxHp && dist(s.x, s.y, v.x, v.y) <= 115);
+        if (veh) {
+          const dV = dist(s.x, s.y, veh.x, veh.y);
+          if (dV > 34) {
+            const a = angleTo(s.x, s.y, veh.x, veh.y);
+            s.x += Math.cos(a) * s.spec.speed * dt;
+            s.y += Math.sin(a) * s.spec.speed * dt;
+            s.facing = a;
+          } else {
+            veh.hp = Math.min(veh.maxHp, veh.hp + 28 * dt);
+            s.repairTimer = (s.repairTimer || 0) - dt;
+            if (s.repairTimer <= 0) {
+              s.repairTimer = 1.4;
+              this.particles.push({ x: veh.x + rand(-8, 8), y: veh.y + rand(-8, 8), r: 2, maxR: 12, color: COLORS.amber, t: 0.35, maxT: 0.35, ring: false });
+              if (s.team === BLUE) this.floatingTexts.push({ x: veh.x, y: veh.y - 18, text: '+修', color: COLORS.amber, t: 1.0 });
+            }
+            if (veh.hp >= veh.maxHp && s.team === BLUE) {
+              this.emitFactionRadio('soldier', sq.label, 'repair', '', 6);
+              this.sfx.play('chirp');
+            }
           }
           return;
         }
@@ -2927,7 +3641,7 @@
       // Soft separation
       if (!s.spec.armor && !s.garrisoned) {
         for (const o of this.soldiers) {
-          if (o === s || o.state !== 'alive' || o.garrisoned || o.spec.armor) continue;
+          if (o === s || o.state !== 'alive' || o.garrisoned || o.embarked || o.spec.armor) continue;
           const d = dist(s.x, s.y, o.x, o.y);
           if (d > 0.1 && d < 12) {
             const push = (12 - d) * 1.8 * dt;
@@ -2953,6 +3667,9 @@
       if (foe && this.hasLineOfSight(s.x, s.y, foe.x, foe.y)) {
         s.facing = angleTo(s.x, s.y, foe.x, foe.y);
         const dFoe = dist(s.x, s.y, foe.x, foe.y);
+        if (foe.spec.isTank && s.team === BLUE) {
+          this.emitFactionRadio('soldier', sq.label, 'tank_contact', '', 24);
+        }
 
         // Auto-grenade vs covered enemies
         if (!s.spec.armor && sq.grenadesLeft > 0 && s.grenadeTimer <= 0 && dFoe >= 46 && dFoe <= 135 && foe.coverProtected) {
@@ -2961,14 +3678,15 @@
         }
         s.grenadeTimer = Math.max(0, s.grenadeTimer - dt);
 
-        // Anti-armor rocket / BMP HE shell
+        // Anti-armor rocket / ATGM (top-attack for Javelin) / Tank AP shell
         if (s.spec.atDmg && foe.spec.armor && s.atTimer <= 0) {
           s.atTimer = s.spec.atCooldown || 4.0;
-          sq.ammo = Math.max(0, sq.ammo - 6);
-          this.applyDamage(foe, s.spec.atDmg, 28, true, s.x, s.y);
-          this.tracers.push({ x1: s.x, y1: s.y, x2: foe.x, y2: foe.y, color: COLORS.rust, width: 2.3, t: 0.22, maxT: 0.22 });
-          this.particles.push({ x: foe.x, y: foe.y, r: 4, maxR: 26, color: COLORS.rust, t: 0.35, maxT: 0.35, ring: false });
-          if (s.team === RED) this.emitSoundRipple(s.x, s.y, 58, COLORS.rust);
+          sq.ammo = Math.max(0, sq.ammo - (s.spec.isTank ? 12 : 6));
+          this.applyDamage(foe, s.spec.atDmg, 28, true, s.x, s.y, !!s.spec.topAttack);
+          if (s.spec.isTank && s.spec.heBlast) this.explode(foe.x, foe.y, s.spec.heBlast * 0.75, 22, s.team);
+          this.tracers.push({ x1: s.x, y1: s.y, x2: foe.x, y2: foe.y, color: s.spec.topAttack ? COLORS.blue : COLORS.rust, width: s.spec.isTank ? 2.8 : 2.3, t: 0.22, maxT: 0.22 });
+          this.particles.push({ x: foe.x, y: foe.y, r: 4, maxR: 28, color: COLORS.rust, t: 0.35, maxT: 0.35, ring: false });
+          if (s.team === RED) this.emitSoundRipple(s.x, s.y, 62, COLORS.rust);
           this.sfx.play('boom');
           return;
         }
@@ -2983,12 +3701,14 @@
             x1: s.x + Math.cos(s.facing) * 7, y1: s.y + Math.sin(s.facing) * 7,
             x2: foe.x + rand(-5, 5), y2: foe.y + rand(-5, 5),
             color: s.team === BLUE ? '#2b5f94' : '#b53328',
-            width: s.spec.armor ? 1.8 : 1.0, t: 0.13, maxT: 0.13
+            width: s.spec.isTank ? 2.5 : (s.spec.armor ? 1.8 : 1.0), t: 0.14, maxT: 0.14
           });
-          this.applyDamage(foe, s.spec.dmg, s.spec.supDmg || 8, !!s.spec.armor, s.x, s.y);
-          if (s.spec.heBlast && Math.random() < 0.35) this.explode(foe.x, foe.y, s.spec.heBlast, 26, s.team);
-          if (s.team === RED) this.emitSoundRipple(s.x, s.y, s.spec.armor ? 52 : 34, COLORS.red);
-          this.sfx.play('shot');
+          this.applyDamage(foe, s.spec.dmg, s.spec.supDmg || 8, !!s.spec.armor, s.x, s.y, false);
+          if (s.spec.heBlast && Math.random() < (s.spec.isTank ? 0.78 : 0.35)) {
+            this.explode(foe.x, foe.y, s.spec.heBlast, s.spec.isTank ? 36 : 26, s.team);
+          }
+          if (s.team === RED) this.emitSoundRipple(s.x, s.y, s.spec.armor ? 56 : 34, COLORS.red);
+          this.sfx.play(s.spec.isTank ? 'boom' : 'shot');
         }
       }
     }
@@ -3083,33 +3803,81 @@
       return false;
     }
 
-    applyDamage(target, dmg, supDmg, heavy, attackerX = null, attackerY = null) {
-      if (target.state === 'dead') return;
+    applyDamage(target, dmg, supDmg, heavy, attackerX = null, attackerY = null, topAttack = false) {
+      if (target.state === 'dead' || target.embarked) return;
       let mult = 1.0;
 
-      // True directional cover arc check
-      if (target.coverType) {
-        const hitAngle = attackerX !== null ? angleTo(target.x, target.y, attackerX, attackerY) : target.coverAngle;
-        const inArc = target.coverArc >= Math.PI - 0.1 || angleDiff(target.coverAngle, hitAngle) <= target.coverArc;
-        if (inArc) {
-          if (target.coverType === 'building') {
-            const b = this.map.buildings.find((it) => it.occupants.includes(target.squadId));
-            mult = (b && b.state === 'damaged') ? 0.42 : 0.28;
-          } else if (target.coverType === 'foxhole_r') mult = 0.34;
-          else if (target.coverType === 'foxhole') mult = 0.40;
-          else if (target.coverType === 'wall' || target.coverType === 'rubble') mult = 0.48;
-          else if (target.coverType === 'fallen_tree' || target.coverType === 'crater' || target.coverType === 'vehicle') mult = 0.60;
-          else mult = 0.68;
+      if (target.spec.armor) {
+        const hitAngle = attackerX !== null ? angleTo(target.x, target.y, attackerX, attackerY) : target.facing;
+        const isFront = angleDiff(target.facing, hitAngle) <= 1.05; // ~±60° frontal armor arc
+        const tsq = this.squads.find((o) => o.id === target.squadId);
+
+        if (target.spec.armorTier === 2) {
+          if (!heavy) {
+            mult = isFront ? 0.04 : 0.10;
+            if (isFront && (target.armorMsgCd || 0) <= 0) {
+              target.armorMsgCd = 2.4;
+              this.floatingTexts.push({ x: target.x, y: target.y - 18, text: '跳弹', color: COLORS.inkSoft, t: 0.9 });
+            }
+          } else if (topAttack) {
+            mult = 1.40;
+            if ((target.armorMsgCd || 0) <= 0) {
+              target.armorMsgCd = 1.6;
+              this.floatingTexts.push({ x: target.x, y: target.y - 20, text: '!攻顶', color: COLORS.red, t: 1.1 });
+            }
+          } else if (isFront) {
+            mult = 0.55;
+            if ((target.armorMsgCd || 0) <= 0) {
+              target.armorMsgCd = 1.8;
+              this.floatingTexts.push({ x: target.x, y: target.y - 18, text: '正面硬抗', color: COLORS.inkSoft, t: 1.0 });
+            }
+          } else {
+            mult = 1.55;
+            target.flankedTimer = 1.8;
+            if ((target.armorMsgCd || 0) <= 0) {
+              target.armorMsgCd = 1.6;
+              this.floatingTexts.push({ x: target.x, y: target.y - 20, text: '!侧甲', color: COLORS.red, t: 1.2 });
+            }
+            if (target.team === BLUE && tsq) this.emitFactionRadio('soldier', tsq.label, 'armor_flank', '', 12);
+          }
         } else {
-          target.flankedTimer = 1.8; // FLANKED! Cover bypassed
-          if (target.team === BLUE) {
-            const tsq = this.squads.find((o) => o.id === target.squadId);
-            if (tsq) this.emitFactionRadio('soldier', tsq.label, 'flanked', '', 12);
+          if (!heavy) mult = isFront ? 0.24 : 0.38;
+          else if (topAttack) mult = 1.35;
+          else if (isFront) mult = 0.85;
+          else {
+            mult = 1.35;
+            target.flankedTimer = 1.6;
+            if ((target.armorMsgCd || 0) <= 0) {
+              target.armorMsgCd = 1.8;
+              this.floatingTexts.push({ x: target.x, y: target.y - 18, text: '!侧甲', color: COLORS.red, t: 1.1 });
+            }
+            if (target.team === BLUE && tsq) this.emitFactionRadio('soldier', tsq.label, 'armor_flank', '', 12);
           }
         }
+      } else {
+        // True directional cover arc check for infantry
+        if (target.coverType) {
+          const hitAngle = attackerX !== null ? angleTo(target.x, target.y, attackerX, attackerY) : target.coverAngle;
+          const inArc = target.coverArc >= Math.PI - 0.1 || angleDiff(target.coverAngle, hitAngle) <= target.coverArc;
+          if (inArc) {
+            if (target.coverType === 'building') {
+              const b = this.map.buildings.find((it) => it.occupants.includes(target.squadId));
+              mult = (b && b.state === 'damaged') ? 0.42 : 0.28;
+            } else if (target.coverType === 'foxhole_r') mult = 0.34;
+            else if (target.coverType === 'foxhole') mult = 0.40;
+            else if (target.coverType === 'wall' || target.coverType === 'rubble') mult = 0.48;
+            else if (target.coverType === 'fallen_tree' || target.coverType === 'crater' || target.coverType === 'vehicle') mult = 0.60;
+            else mult = 0.68;
+          } else {
+            target.flankedTimer = 1.8; // FLANKED! Cover bypassed
+            if (target.team === BLUE) {
+              const tsq = this.squads.find((o) => o.id === target.squadId);
+              if (tsq) this.emitFactionRadio('soldier', tsq.label, 'flanked', '', 12);
+            }
+          }
+        }
+        if (heavy) mult = Math.max(mult, 0.72);
       }
-      if (heavy) mult = Math.max(mult, 0.72);
-      if (target.spec.armor && !heavy) mult *= 0.28;
 
       target.hp -= dmg * mult;
       target.suppression = Math.min(100, target.suppression + supDmg * mult);
@@ -3117,7 +3885,7 @@
       target.flashTimer = 0.14;
 
       if (target.hp <= 0) {
-        if (!target.spec.armor && target.state === 'alive') {
+        if (target.spec.role !== 'vehicle' && target.state === 'alive') {
           if (heavy) {
             target.state = 'wounded_critical';
             target.bleedTimer = 35; target.healProg = 0;
@@ -3130,16 +3898,23 @@
             if (this.mode === 'frontlines') this.tickets[target.team] = Math.max(0, this.tickets[target.team] - 1);
             if (target.team === BLUE) this.stats.losses++; else this.stats.kills++;
           }
-        } else if (target.spec.armor) {
+        } else if (target.spec.role === 'vehicle') {
           target.state = 'dead';
-          if (this.mode === 'frontlines') this.tickets[target.team] = Math.max(0, this.tickets[target.team] - 6);
-          if (target.team === BLUE) this.stats.losses++; else this.stats.kills++;
-          this.explode(target.x, target.y, 50, 32, target.team === BLUE ? RED : BLUE);
+          const vehSq = this.squads.find((o) => o.id === target.squadId);
+          if (vehSq && vehSq.passengerSquadId) this.disembarkSquad(vehSq, true);
+          const ticketLoss = target.spec.isTank ? 8 : (target.spec.armor ? 6 : 3);
+          if (this.mode === 'frontlines') this.tickets[target.team] = Math.max(0, this.tickets[target.team] - ticketLoss);
+          if (target.team === BLUE) this.stats.losses++;
+          else {
+            this.stats.kills++;
+            if (target.spec.isTank) this.stats.tanksDestroyed++;
+          }
+          this.explode(target.x, target.y, target.spec.isTank ? 66 : (target.spec.armor ? 50 : 40), target.spec.isTank ? 45 : (target.spec.armor ? 32 : 24), target.team === BLUE ? RED : BLUE);
         }
       }
     }
 
-    explode(x, y, radius, dmg, attackerTeam) {
+    explode(x, y, radius, dmg, attackerTeam, topAttack = false) {
       this.craters.push({ x, y, r: radius * rand(0.28, 0.42) });
       if (this.craters.length > 65) this.craters.shift();
       this.particles.push({ x, y, r: 4, maxR: radius * 0.9, color: COLORS.rust, t: 0.45, maxT: 0.45, ring: false });
@@ -3171,11 +3946,11 @@
         }
       }
       for (const s of this.soldiers) {
-        if (s.state === 'dead') continue;
+        if (s.state === 'dead' || s.embarked) continue;
         const d = dist(s.x, s.y, x, y);
         if (d <= radius) {
           const ff = s.team === attackerTeam ? 0.18 : 1;
-          this.applyDamage(s, dmg * (1 - (d / radius) * 0.55) * ff, 34, true, x, y);
+          this.applyDamage(s, dmg * (1 - (d / radius) * 0.55) * ff, 34, true, x, y, topAttack);
         }
       }
     }
@@ -3191,7 +3966,7 @@
       for (let i = this.artillery.length - 1; i >= 0; i--) {
         const ar = this.artillery[i];
         ar.fuse -= dt;
-        if (ar.fuse <= 0) { this.explode(ar.x, ar.y, ar.radius, ar.dmg, ar.team); this.artillery.splice(i, 1); }
+        if (ar.fuse <= 0) { this.explode(ar.x, ar.y, ar.radius, ar.dmg, ar.team, !!ar.topAttack); this.artillery.splice(i, 1); }
       }
     }
     spawnSmoke(x, y, radius, dur) { this.smokes.push({ x, y, radius, t: dur, maxT: dur }); }
@@ -3246,10 +4021,10 @@
       document.getElementById('result-stats').innerHTML = `
         <div class="stat-box"><span>歼灭敌军</span><strong>${this.stats.kills}</strong></div>
         <div class="stat-box"><span>我军阵亡</span><strong>${this.stats.losses}</strong></div>
+        <div class="stat-box"><span>摧毁坦克 / 拦截FPV</span><strong>${this.stats.tanksDestroyed || 0}/${this.stats.fpvsIntercepted || 0}</strong></div>
         <div class="stat-box"><span>重伤后送保票</span><strong>${this.stats.evacs}</strong></div>
-        <div class="stat-box"><span>绳索拖救/轻伤包扎</span><strong>${this.stats.ropeRescues}/${this.stats.lightBandages}</strong></div>
         <div class="stat-box"><span>毁敌补给车 / IED引爆</span><strong>${this.stats.trucksDestroyed}/${this.stats.iedsTriggered}</strong></div>
-        <div class="stat-box"><span>挖掘散兵坑</span><strong>${this.stats.foxholesDug}</strong></div>`;
+        <div class="stat-box"><span>空袭支援 / 散兵坑</span><strong>${this.stats.airStrikesCalled || 0}/${this.stats.foxholesDug}</strong></div>`;
       document.getElementById('result-modal').classList.remove('hidden');
     }
 
@@ -3293,9 +4068,13 @@
       this.drawSoldiers(ctx);
       this.drawSquadNatoOverlays(ctx);
       this.drawReconDrones(ctx);
+      this.drawFpvDrones(ctx);
+      this.drawAirStrikes(ctx);
+      this.drawAaMissiles(ctx);
       this.drawCombatObjects(ctx);
       this.drawEffects(ctx);
       this.drawFlankDraft(ctx);
+      this.drawAirDraft(ctx);
 
       ctx.restore();
       ctx.strokeStyle = COLORS.ink;
@@ -3584,7 +4363,7 @@
     drawSoldiers(ctx) {
       const selSq = this.selectedSquadId;
       for (const s of this.soldiers) {
-        if (s.state === 'dead') continue;
+        if (s.state === 'dead' || s.embarked) continue;
         if (s.team === RED && !this.isSoldierSpottedByTeam(s, BLUE)) continue;
         const col = s.team === BLUE ? COLORS.blue : COLORS.red;
         const isSel = s.squadId === selSq && s.team === BLUE;
@@ -3604,14 +4383,14 @@
         ctx.save(); ctx.translate(s.x, s.y);
         if (isSel) {
           ctx.strokeStyle = 'rgba(30,90,150,0.52)'; ctx.lineWidth = 1.2;
-          ctx.beginPath(); ctx.arc(0, 0, s.spec.armor ? 22 : 9, 0, Math.PI * 2); ctx.stroke();
+          ctx.beginPath(); ctx.arc(0, 0, s.spec.isTank ? 28 : (s.spec.armor ? 22 : 9), 0, Math.PI * 2); ctx.stroke();
         }
         if (s.coverProtected && s.state === 'alive' && !s.spec.armor) {
           ctx.strokeStyle = COLORS.olive; ctx.lineWidth = 2.1;
           ctx.beginPath(); ctx.arc(0, 0, 8.2, s.coverAngle - 0.85, s.coverAngle + 0.85); ctx.stroke();
         } else if (s.flankedTimer > 0 && s.state === 'alive') {
           ctx.fillStyle = COLORS.red; ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'center';
-          ctx.fillText('!侧袭', 0, -11);
+          ctx.fillText(s.spec.armor ? '!侧甲' : '!侧袭', 0, s.spec.isTank ? -20 : -11);
         }
 
         if (s.state === 'wounded_light' || s.state === 'wounded_critical') {
@@ -3624,7 +4403,28 @@
         }
 
         ctx.rotate(s.facing);
-        if (s.spec.armor || s.type === 'technical') {
+        if (s.spec.isTank) {
+          // Main Battle Tank: dark treads + heavy hull + frontal armor chevron + angled turret + long barrel
+          const w = 36, h = 22;
+          ctx.fillStyle = '#3a342a';
+          ctx.fillRect(-w / 2, -h / 2 - 2, w, 4);
+          ctx.fillRect(-w / 2, h / 2 - 2, w, 4);
+          ctx.fillStyle = s.flashTimer > 0 ? '#fff' : COLORS.paper;
+          ctx.strokeStyle = col; ctx.lineWidth = 2.4;
+          ctx.fillRect(-w / 2 + 1, -h / 2 + 1, w - 2, h - 2);
+          ctx.strokeRect(-w / 2 + 1, -h / 2 + 1, w - 2, h - 2);
+          // Frontal heavy armor chevron arc (~±60°)
+          ctx.strokeStyle = col; ctx.lineWidth = 3.0;
+          ctx.beginPath(); ctx.arc(0, 0, 24, -0.95, 0.95); ctx.stroke();
+          // Angled turret polygon
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.moveTo(-9, -6); ctx.lineTo(6, -5); ctx.lineTo(10, 0); ctx.lineTo(6, 5); ctx.lineTo(-9, 6);
+          ctx.closePath(); ctx.fill();
+          // Thick main cannon barrel
+          ctx.strokeStyle = COLORS.ink; ctx.lineWidth = 3.0;
+          ctx.beginPath(); ctx.moveTo(6, 0); ctx.lineTo(w / 2 + 11, 0); ctx.stroke();
+        } else if (s.spec.armor || s.type === 'technical') {
           const w = s.type === 'technical' ? 22 : 30, h = s.type === 'technical' ? 12 : 17;
           ctx.fillStyle = s.flashTimer > 0 ? '#fff' : COLORS.paper;
           ctx.strokeStyle = col; ctx.lineWidth = 2.2;
@@ -3640,13 +4440,36 @@
           ctx.beginPath(); ctx.moveTo(2, 0); ctx.lineTo(prone ? 10 : 8.5, 0); ctx.stroke();
         }
         ctx.restore();
+
+        // Vehicle HP bar & embarked cargo badge (unrotated)
+        if (s.spec.role === 'vehicle') {
+          if (s.hp < s.maxHp) {
+            const bw = s.spec.isTank ? 36 : 28, pct = clamp(s.hp / s.maxHp, 0, 1);
+            ctx.save();
+            ctx.fillStyle = 'rgba(35,32,27,0.75)';
+            ctx.fillRect(s.x - bw / 2, s.y + (s.spec.isTank ? 16 : 12), bw, 4);
+            ctx.fillStyle = pct > 0.5 ? COLORS.olive : (pct > 0.25 ? COLORS.amber : COLORS.red);
+            ctx.fillRect(s.x - bw / 2 + 0.5, s.y + (s.spec.isTank ? 16.5 : 12.5), (bw - 1) * pct, 3);
+            ctx.restore();
+          }
+          const vsq = this.squads.find((o) => o.id === s.squadId);
+          if (vsq && vsq.passengerSquadId) {
+            ctx.save();
+            ctx.fillStyle = COLORS.olive;
+            ctx.fillRect(s.x + 12, s.y - 16, 13, 13);
+            ctx.fillStyle = '#f8f3e6';
+            ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'center';
+            ctx.fillText('载', s.x + 18.5, s.y - 6.5);
+            ctx.restore();
+          }
+        }
       }
     }
 
     drawSquadNatoOverlays(ctx) {
       const alpha = clamp(1.3 - this.cam.zoom * 0.9, 0.28, 0.94);
       for (const sq of this.squads) {
-        if (sq.dead || (sq.team === RED && !sq.spotted)) continue;
+        if (sq.dead || sq.embarkedVehicleId || (sq.team === RED && !sq.spotted)) continue;
         const c = this.getSquadCenter(sq);
         const col = sq.team === BLUE ? COLORS.blue : COLORS.red;
         const isSel = sq.id === this.selectedSquadId && sq.team === BLUE;
@@ -3662,7 +4485,7 @@
         }
 
         ctx.save(); ctx.globalAlpha = isSel ? 0.98 : alpha;
-        const bx = c.x - 12, by = c.y - (sq.spec.armor ? 32 : 24);
+        const bx = c.x - 12, by = c.y - (sq.spec.isTank ? 38 : (sq.spec.armor ? 32 : 24));
         ctx.fillStyle = sq.team === BLUE ? 'rgba(248,243,230,0.92)' : 'rgba(250,238,235,0.92)';
         ctx.strokeStyle = col; ctx.lineWidth = isSel ? 2.4 : 1.5;
         ctx.fillRect(bx, by, 24, 16); ctx.strokeRect(bx, by, 24, 16);
@@ -3693,6 +4516,96 @@
         ctx.save();
         ctx.fillStyle = col; ctx.font = 'bold 10px ui-monospace, monospace'; ctx.textAlign = 'center';
         ctx.fillText(`${isBlue ? '侦察' : '敌侦'} ${Math.ceil(d.life)}s`, d.x, d.y - 12);
+        ctx.restore();
+      }
+    }
+
+    drawFpvDrones(ctx) {
+      for (const d of this.fpvDrones) {
+        const isBlue = d.team === BLUE;
+        const col = isBlue ? COLORS.rust : COLORS.red;
+        const ang = angleTo(d.x, d.y, d.tx, d.ty);
+        ctx.save();
+        ctx.strokeStyle = isBlue ? 'rgba(166,94,26,0.45)' : 'rgba(181,51,40,0.5)';
+        ctx.lineWidth = 1.2; ctx.setLineDash([4, 4]);
+        ctx.beginPath(); ctx.moveTo(d.x, d.y); ctx.lineTo(d.tx, d.ty); ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.translate(d.x, d.y);
+        ctx.rotate(ang);
+        ctx.fillStyle = col;
+        ctx.beginPath(); ctx.moveTo(8, 0); ctx.lineTo(-6, -5); ctx.lineTo(-3, 0); ctx.lineTo(-6, 5); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = COLORS.ink; ctx.lineWidth = 1; ctx.stroke();
+        ctx.restore();
+
+        ctx.save();
+        ctx.fillStyle = col; ctx.font = 'bold 9px ui-monospace, monospace'; ctx.textAlign = 'center';
+        ctx.fillText('FPV', d.x, d.y - 9);
+        ctx.restore();
+      }
+    }
+
+    drawAirStrikes(ctx) {
+      for (const st of this.airStrikes) {
+        const col = st.team === BLUE ? COLORS.blue : COLORS.red;
+        if (st.kind === 'cas') {
+          ctx.save();
+          ctx.strokeStyle = col;
+          ctx.fillStyle = st.team === BLUE ? 'rgba(30,90,150,0.10)' : 'rgba(181,51,40,0.12)';
+          const len = dist(st.sx, st.sy, st.ex, st.ey);
+          ctx.translate(st.sx, st.sy); ctx.rotate(st.angle);
+          ctx.lineWidth = 2; ctx.setLineDash([8, 5]);
+          ctx.fillRect(0, -34, len, 68);
+          ctx.strokeRect(0, -34, len, 68);
+          ctx.setLineDash([]);
+          if (st.phase === 'approach') {
+            ctx.fillStyle = col; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
+            ctx.fillText(st.aborted ? '被击退!' : `空袭 ${st.timer.toFixed(1)}s`, len / 2, 4);
+          } else {
+            // Swept-wing ink aircraft silhouette flying across corridor
+            const jx = clamp(st.passProg, 0, 1) * len;
+            ctx.translate(jx, 0);
+            ctx.fillStyle = col;
+            ctx.beginPath();
+            ctx.moveTo(22, 0); ctx.lineTo(-10, -24); ctx.lineTo(-6, -4); ctx.lineTo(-20, -10);
+            ctx.lineTo(-18, 0); ctx.lineTo(-20, 10); ctx.lineTo(-6, 4); ctx.lineTo(-10, 24);
+            ctx.closePath(); ctx.fill();
+            ctx.strokeStyle = 'rgba(248,243,230,0.6)'; ctx.lineWidth = 1.6;
+            ctx.beginPath(); ctx.moveTo(-18, -12); ctx.lineTo(-68, -12); ctx.moveTo(-18, 12); ctx.lineTo(-68, 12); ctx.stroke();
+          }
+          ctx.restore();
+        } else if (st.kind === 'missile') {
+          const frac = clamp(1 - st.timer / st.maxTimer, 0, 1);
+          const mx = lerp(st.fromX, st.x, frac);
+          const my = lerp(st.fromY, st.y, frac) - Math.sin(frac * Math.PI) * 140;
+          ctx.save();
+          ctx.strokeStyle = col; ctx.lineWidth = 1.8; ctx.setLineDash([7, 5]);
+          ctx.beginPath(); ctx.moveTo(st.fromX, st.fromY);
+          ctx.quadraticCurveTo((st.fromX + st.x) / 2, (st.fromY + st.y) / 2 - 220, st.x, st.y);
+          ctx.stroke(); ctx.setLineDash([]);
+          ctx.fillStyle = st.team === BLUE ? 'rgba(30,90,150,0.12)' : 'rgba(181,51,40,0.15)';
+          ctx.beginPath(); ctx.arc(st.x, st.y, 105, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.beginPath(); ctx.arc(st.x, st.y, 105 * frac, 0, Math.PI * 2); ctx.stroke();
+          ctx.fillStyle = COLORS.ink;
+          ctx.beginPath(); ctx.arc(mx, my, 5, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = col; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText(`导弹 ${st.timer.toFixed(1)}s`, st.x, st.y - 6);
+          ctx.restore();
+        }
+      }
+    }
+
+    drawAaMissiles(ctx) {
+      for (const m of this.aaMissiles) {
+        const p = clamp(m.t / m.dur, 0, 1);
+        const cx = lerp(m.sx, m.tx, p), cy = lerp(m.sy, m.ty, p);
+        ctx.save();
+        ctx.strokeStyle = m.kind === 'sam' ? COLORS.olive : COLORS.amber;
+        ctx.lineWidth = m.kind === 'sam' ? 2 : 1.4;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath(); ctx.moveTo(m.sx, m.sy); ctx.lineTo(cx, cy); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = COLORS.ink; ctx.beginPath(); ctx.arc(cx, cy, 2.6, 0, Math.PI * 2); ctx.fill();
         ctx.restore();
       }
     }
@@ -3759,6 +4672,23 @@
       ctx.stroke(); ctx.restore();
     }
 
+    drawAirDraft(ctx) {
+      if (!this.airDraft) return;
+      const { sx, sy, ex, ey } = this.airDraft;
+      const len = Math.max(80, dist(sx, sy, ex, ey));
+      const ang = dist(sx, sy, ex, ey) > 12 ? angleTo(sx, sy, ex, ey) : 0;
+      ctx.save();
+      ctx.translate(sx, sy); ctx.rotate(ang);
+      ctx.fillStyle = 'rgba(30,90,150,0.16)';
+      ctx.strokeStyle = COLORS.blue; ctx.lineWidth = 2.4; ctx.setLineDash([8, 5]);
+      ctx.fillRect(0, -34, len, 68);
+      ctx.strokeRect(0, -34, len, 68);
+      ctx.setLineDash([]);
+      ctx.fillStyle = COLORS.blue; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('空袭航线 ▸', len / 2, 4);
+      ctx.restore();
+    }
+
     renderMinimap() {
       const m = this.miniCtx, w = this.miniCanvas.width, h = this.miniCanvas.height;
       const sx = w / WORLD_W, sy = h / WORLD_H;
@@ -3812,13 +4742,36 @@
 
       const chip = document.getElementById('selection-chip');
       const sel = this.squads.find((s) => s.id === this.selectedSquadId && !s.dead);
+      const extraEl = document.getElementById('sel-extra');
       if (sel && this.running) {
         chip.classList.remove('hidden');
         document.getElementById('sel-name').textContent = sel.label;
         document.getElementById('sel-state').textContent = sel.aiStateText;
         document.getElementById('sel-ammo').textContent = `弹${Math.round(sel.ammo)}%`;
         document.getElementById('sel-detail').textContent = `${this.getAliveSoldiers(sel).length}/${sel.spec.count}`;
-      } else chip.classList.add('hidden');
+        if (extraEl) {
+          if (sel.spec.role === 'recon') {
+            extraEl.classList.remove('hidden');
+            extraEl.className = `sel-extra${sel.droneMode === 'fpv' ? ' fpv' : ''}`;
+            extraEl.textContent = `${sel.droneMode === 'fpv' ? 'FPV' : '侦察'}(${sel.droneStock})`;
+          } else if (sel.passengerSquadId) {
+            const psq = this.squads.find((o) => o.id === sel.passengerSquadId);
+            extraEl.classList.remove('hidden');
+            extraEl.className = 'sel-extra armor';
+            extraEl.textContent = `载:${psq ? psq.label : '步兵'}`;
+          } else if (sel.spec.isTank) {
+            extraEl.classList.remove('hidden');
+            extraEl.className = 'sel-extra armor';
+            extraEl.textContent = '重甲';
+          } else {
+            extraEl.classList.add('hidden');
+          }
+        }
+      } else {
+        chip.classList.add('hidden');
+        if (extraEl) extraEl.classList.add('hidden');
+      }
+      this.updateContextActionButtons();
     }
 
     renderRoster() {
@@ -3841,6 +4794,7 @@
             if (!cur) return;
             if (this.selectedSquadId === cur.id) { const c = this.getSquadCenter(cur); this.cam.x = c.x; this.cam.y = c.y; this.clampCamera(); }
             this.selectedSquadId = cur.id;
+            this.updateContextActionButtons();
             this.renderRoster();
           });
           roster.appendChild(btn);
@@ -3853,8 +4807,8 @@
         const stEl = btn.querySelector('.sq-status');
         stEl.textContent = `${alive}/${sq.spec.count} · ${sq.aiStateText}`;
         stEl.className = `sq-status ${
-          (sq.aiStateText === '掩体' || sq.aiStateText === '驻守') ? 'cover'
-          : (sq.aiStateText === '掘坑' ? 'dig'
+          (sq.aiStateText === '掩体' || sq.aiStateText === '驻守' || sq.aiStateText === '乘车') ? 'cover'
+          : (sq.aiStateText === '掘坑' || sq.aiStateText === '登车' ? 'dig'
           : (wounded > 0 || sq.aiStateText === '侧袭!' || sq.aiStateText === '无弹' ? 'alert'
           : (sq.aiStateText === '低弹' ? 'warn' : '')))
         }`;

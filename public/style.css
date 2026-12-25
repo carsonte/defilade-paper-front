@@ -516,6 +516,26 @@ html, body {
   color: var(--ink-soft);
   font-family: var(--font-mono);
 }
+.sel-extra {
+  background: rgba(30, 90, 150, 0.14);
+  color: var(--blue);
+  border: 1px solid rgba(30, 90, 150, 0.35);
+  border-radius: 3px;
+  padding: 0 5px;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.sel-extra.fpv {
+  background: rgba(181, 51, 40, 0.14);
+  color: var(--red);
+  border-color: rgba(181, 51, 40, 0.45);
+}
+.sel-extra.armor {
+  background: rgba(58, 107, 72, 0.14);
+  color: var(--olive);
+  border-color: rgba(58, 107, 72, 0.42);
+}
 
 /* Bottom Command Deck */
 #command-deck {
@@ -545,8 +565,31 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 8px;
+  margin-bottom: 6px;
   font-size: 12px;
+}
+.sheet-tabs {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.sheet-tab {
+  flex: 1;
+  border: 1.2px solid rgba(35, 32, 27, 0.35);
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 4px;
+  padding: 4px 8px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: var(--font-sans);
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.sheet-tab.active {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper-card);
 }
 .unit-cards {
   display: grid;
@@ -572,9 +615,19 @@ html, body {
 }
 .unit-card:active:not(:disabled) { transform: translateY(1px); background: var(--paper-warm); }
 .unit-card:disabled { opacity: 0.48; cursor: not-allowed; }
+.unit-card.tank {
+  border-color: var(--olive);
+  border-width: 1.6px;
+  background: rgba(58, 107, 72, 0.08);
+}
 .unit-card.support {
   border-color: var(--rust);
   background: rgba(166, 94, 26, 0.08);
+}
+.unit-card.air {
+  border-color: var(--red);
+  border-width: 1.6px;
+  background: rgba(181, 51, 40, 0.09);
 }
 .unit-card-top {
   display: flex;

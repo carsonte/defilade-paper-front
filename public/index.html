@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>Defilade · 纸上战线 v1.2</title>
-  <meta name="description" content="俯视角纸面战术地图即时战略：宏观AI指挥官、双层迷雾、方向掩体、弹药/补给线、分级后送、本地存档与战地无线电日志。" />
+  <title>Defilade · 纸上战线 v1.3</title>
+  <meta name="description" content="俯视角纸面战术地图即时战略：主战坦克正面重甲、装甲车运兵与工兵抢修、侦察/FPV双模无人机、三阵营空袭导弹与便携防空。" />
   <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
@@ -111,6 +111,7 @@
         <span id="sel-state" class="sel-state">待命</span>
         <span id="sel-ammo" class="sel-detail">弹100%</span>
         <span id="sel-detail" class="sel-detail">5/5</span>
+        <span id="sel-extra" class="sel-extra hidden"></span>
       </div>
     </main>
 
@@ -121,6 +122,11 @@
         <div class="sheet-head">
           <span class="sheet-title">呼叫增援 · <strong id="sheet-faction-name">西方联军</strong></span>
           <button id="btn-close-sheet" class="mini-btn" type="button">收起</button>
+        </div>
+        <div id="sheet-tabs" class="sheet-tabs" role="tablist" aria-label="增援分类">
+          <button class="sheet-tab active" type="button" role="tab" data-cat="infantry">步兵</button>
+          <button class="sheet-tab" type="button" role="tab" data-cat="armor">装甲</button>
+          <button class="sheet-tab" type="button" role="tab" data-cat="support">支援</button>
         </div>
         <div id="unit-cards" class="unit-cards"></div>
       </section>
@@ -139,8 +145,8 @@
           <span class="act-lbl">画包抄</span>
         </button>
         <button id="act-foxhole" class="act-btn" type="button" data-tool="foxhole">
-          <span class="act-sym">◡</span>
-          <span class="act-lbl">散兵坑</span>
+          <span id="act-foxhole-sym" class="act-sym">◡</span>
+          <span id="act-foxhole-lbl" class="act-lbl">散兵坑</span>
         </button>
         <button id="act-special" class="act-btn" type="button" data-tool="special">
           <span id="act-special-sym" class="act-sym">◎</span>
@@ -156,9 +162,9 @@
     <!-- Start / Mission Briefing Overlay -->
     <div id="start-overlay" class="overlay">
       <div class="paper-modal start-modal">
-        <div class="modal-stamp">电台存档 · v1.2</div>
+        <div class="modal-stamp">装甲空袭 · v1.3</div>
         <h1>Defilade · 纸上战线</h1>
-        <p class="modal-sub">宏观 AI 指挥官 + 微观智能步兵：双层迷雾 · 方向掩体 · 补给断线 · 分级后送 · 本地存档与阵营无线电台词。</p>
+        <p class="modal-sub">主战坦克正面重甲 · 装甲车运兵与工兵抢修 · 侦察/FPV双模无人机 · 三阵营空袭导弹与便携防空。</p>
 
         <div class="picker-group">
           <span class="picker-label">作战模式</span>
@@ -180,17 +186,17 @@
             <button class="faction-btn active" type="button" data-faction="west">
               <span class="fac-code">W</span>
               <strong>西方联军</strong>
-              <small>侦察机班·标枪·快救</small>
+              <small>M1A2主战·精确空袭·毒刺防空</small>
             </button>
             <button class="faction-btn" type="button" data-faction="east">
               <span class="fac-code">E</span>
               <strong>东方重装</strong>
-              <small>工兵排雷·机枪·BMP</small>
+              <small>T-90M主战·导弹齐射·工兵抢修</small>
             </button>
             <button class="faction-btn" type="button" data-faction="rebels">
               <span class="fac-code">R</span>
               <strong>叛军游击</strong>
-              <small>自动IED·地道·皮卡</small>
+              <small>改装T-62·FPV蜂群·地道IED</small>
             </button>
           </div>
         </div>
@@ -234,7 +240,7 @@
     <div id="manual-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="manual-title">
       <div class="paper-modal manual-modal">
         <div class="modal-head">
-          <h2 id="manual-title">v1.2 战术图例与操作说明</h2>
+          <h2 id="manual-title">v1.3 战术图例与操作说明</h2>
           <button id="btn-close-manual" class="mini-btn" type="button">关闭</button>
         </div>
         <div class="legend-grid">
@@ -243,13 +249,15 @@
           <div class="legend-item"><span class="lg-chip lg-road"></span><span>蓝色实线=补给连通公路；红色虚线=被截断孤立区</span></div>
           <div class="legend-item"><span class="lg-chip lg-light"></span><span>黄十字=轻伤（绳救/原地包扎4s起立，不扣票）</span></div>
           <div class="legend-item"><span class="lg-chip lg-crit"></span><span>红十字=重伤（<strong>预扣1票</strong>，医疗担架后送连通点<strong>返票+补给</strong>）</span></div>
-          <div class="legend-item"><span class="lg-chip lg-trench"></span><span>半月散兵坑 / 破损与瓦砾建筑 / 倒木 / 弹坑皆可作掩体</span></div>
-          <div class="legend-item"><span class="lg-chip lg-ied"></span><span>叛军「埋IED」=公路隐蔽<strong>自动引爆</strong>（东方工兵靠近排雷）</span></div>
+          <div class="legend-item"><span class="lg-chip lg-trench"></span><span>主战坦克<strong>正面重甲</strong>（免疫轻武器）；侧后受击 <strong>!侧甲</strong>(1.55×)，攻顶 <strong>!攻顶</strong>(1.4×)，高耗弹</span></div>
+          <div class="legend-item"><span class="lg-chip lg-ied"></span><span>装甲车/皮卡可<strong>运载步兵</strong>（选步兵点载具上车，选载具点「下车」）；工兵靠近受损载具自动<strong>战地抢修</strong></span></div>
+          <div class="legend-item"><span class="lg-chip lg-blue"></span><span>无人机班<strong>双模</strong>：选班点「切FPV」切换侦察开雾 / 自爆俯冲猎坦</span></div>
+          <div class="legend-item"><span class="lg-chip lg-crit"></span><span>空袭/导弹/FPV蜂群支援需防空注意：便携防空(MANPADS)与车载防空可<strong>拦截FPV并干扰空袭</strong></span></div>
         </div>
         <ul class="manual-tips">
-          <li><strong>战地无线电日志</strong>：点击顶栏「电台」条展开最近 30 条记录，支持筛选士兵呼救、AI 指挥官态势命令与战况事件；三大阵营各有专属说话风格。</li>
-          <li><strong>本地存档</strong>：顶栏「💾」支持自动存档与 3 个手动槽位，随时保存/续玩残局（零登录）。</li>
-          <li><strong>AI 指挥官（公平迷雾）</strong>：敌军与「托管」共用五阶段战略大脑，仅依据自身视野与记忆决策，会反制征兵、侧翼包抄并先侦察再砸炮。</li>
+          <li><strong>分类增援面板</strong>：点「增援」按 <code>步兵 / 装甲 / 支援</code> 页签快速呼叫坦克、防空与空袭支援。</li>
+          <li><strong>战地无线电日志</strong>：点击顶栏「电台」条展开最近 30 条记录，支持筛选士兵呼救、AI 指挥官态势命令与战况事件。</li>
+          <li><strong>本地存档</strong>：顶栏「💾」支持自动存档与 3 个手动槽位，随时保存/续玩残局（兼容旧版存档）。</li>
           <li><strong>快捷键（桌面）</strong>：右键强制下令，滚轮缩放，<code>Space</code> 暂停/继续，<code>1–9</code> 切换小队。</li>
         </ul>
         <div class="manual-actions">
