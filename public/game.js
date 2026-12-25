@@ -102,6 +102,338 @@
     t62:       { name: '改装T-62', nato: '⬭', count: 1, hp: 620, speed: 52, range: 265, vision: 260, dmg: 42, atDmg: 78, atCooldown: 3.8, heBlast: 34, fireRate: 1.75, supDmg: 30, ammoPerShot: 12.5, role: 'vehicle', armor: true, armorTier: 2, isTank: true, aaRange: 185, aaChance: 0.18, aaCooldown: 3.4, smokes: 1, radius: 19 }
   };
 
+  // --- WARNO C2 Role Palette, Short Labels & Dual-Mode Vector Icons (v1.4) ---
+  const ROLE_COLORS = {
+    inf: '#4ea1e8',
+    armor: '#6db85a',
+    anti: '#f0a830',
+    util: '#3ec2a8',
+    fpv: '#e85445'
+  };
+
+  const UNIT_SHORT_LABELS = {
+    rifle: '步兵',
+    guerrilla: '游击',
+    engineer: '工兵',
+    sapper: '爆破',
+    medic: '医疗',
+    mg: '机枪',
+    at: '标枪',
+    rpg: 'RPG',
+    recon: '无人机',
+    manpads: '防空',
+    ifv: '斯特赖克',
+    bmp: 'BMP',
+    technical: '皮卡',
+    abrams: 'M1A2',
+    t90: 'T-90M',
+    t62: 'T-62'
+  };
+
+  function getUnitRoleCat(type, droneMode = 'recon') {
+    if (type === 'recon' && droneMode === 'fpv') return 'fpv';
+    if (type === 'abrams' || type === 't90' || type === 't62' || type === 'ifv' || type === 'bmp' || type === 'technical') return 'armor';
+    if (type === 'at' || type === 'rpg' || type === 'manpads') return 'anti';
+    if (type === 'recon' || type === 'medic' || type === 'engineer' || type === 'sapper') return 'util';
+    return 'inf';
+  }
+
+  function getUnitSvg(type, iconMode = 'silhouette', droneMode = 'recon', color = '#f8f5ec') {
+    const c = color;
+    if (iconMode === 'nato') {
+      let inner = '';
+      if (type === 'rifle') inner = `<line x1="3" y1="3" x2="33" y2="19" stroke="${c}" stroke-width="2"/><line x1="33" y1="3" x2="3" y2="19" stroke="${c}" stroke-width="2"/>`;
+      else if (type === 'guerrilla') inner = `<line x1="3" y1="19" x2="33" y2="3" stroke="${c}" stroke-width="2"/><circle cx="18" cy="11" r="2.6" fill="${c}"/>`;
+      else if (type === 'engineer') inner = `<path d="M8 15 V7 H28 V15 M18 7 V15" fill="none" stroke="${c}" stroke-width="2.1"/>`;
+      else if (type === 'sapper') inner = `<path d="M8 15 V7 H28 V15 M18 7 V15" fill="none" stroke="${c}" stroke-width="1.8"/><circle cx="18" cy="11" r="2.3" fill="${c}"/>`;
+      else if (type === 'medic') inner = `<line x1="18" y1="3" x2="18" y2="19" stroke="${c}" stroke-width="2.6"/><line x1="3" y1="11" x2="33" y2="11" stroke="${c}" stroke-width="2.6"/>`;
+      else if (type === 'mg') inner = `<line x1="18" y1="18" x2="18" y2="5" stroke="${c}" stroke-width="2.2"/><polyline points="12,10 18,4 24,10" fill="none" stroke="${c}" stroke-width="2.1"/><line x1="11" y1="16" x2="25" y2="16" stroke="${c}" stroke-width="1.8"/>`;
+      else if (type === 'at' || type === 'rpg') inner = `<polyline points="4,18 18,4 32,18" fill="none" stroke="${c}" stroke-width="2.3"/>`;
+      else if (type === 'manpads') inner = `<path d="M4 18 Q18 6 32 18" fill="none" stroke="${c}" stroke-width="2.2"/><line x1="18" y1="11" x2="18" y2="4" stroke="${c}" stroke-width="2"/>`;
+      else if (type === 'recon') inner = droneMode === 'fpv'
+        ? `<line x1="4" y1="18" x2="32" y2="4" stroke="${c}" stroke-width="2.1"/><polygon points="18,6 24,14 12,14" fill="${c}"/>`
+        : `<line x1="4" y1="18" x2="32" y2="4" stroke="${c}" stroke-width="2.1"/><circle cx="18" cy="11" r="3" fill="${c}"/>`;
+      else if (type === 'ifv') inner = `<rect x="7" y="6" width="22" height="10" rx="5" fill="none" stroke="${c}" stroke-width="2"/><line x1="3" y1="3" x2="33" y2="19" stroke="${c}" stroke-width="1.6"/>`;
+      else if (type === 'bmp') inner = `<rect x="7" y="6" width="22" height="10" rx="5" fill="none" stroke="${c}" stroke-width="2"/><line x1="3" y1="19" x2="33" y2="3" stroke="${c}" stroke-width="1.6"/>`;
+      else if (type === 'technical') inner = `<line x1="5" y1="17" x2="31" y2="17" stroke="${c}" stroke-width="1.8"/><circle cx="11" cy="17" r="2.2" fill="${c}"/><circle cx="25" cy="17" r="2.2" fill="${c}"/><polygon points="14,13 18,5 22,13" fill="${c}"/>`;
+      else inner = `<rect x="6" y="6" width="24" height="10" rx="5" fill="none" stroke="${c}" stroke-width="2.6"/>`;
+      return `<svg viewBox="0 0 36 22" xmlns="http://www.w3.org/2000/svg"><rect x="2" y="2" width="32" height="18" rx="1.5" fill="none" stroke="${c}" stroke-width="1.7"/>${inner}</svg>`;
+    }
+
+    // Bespoke crisp vector silhouettes (all 16 units)
+    switch (type) {
+      case 'abrams':
+      case 't90':
+      case 't62':
+        return `<svg viewBox="0 0 36 22" xmlns="http://www.w3.org/2000/svg">
+          <rect x="2" y="13" width="25" height="6" rx="3" fill="${c}"/>
+          <circle cx="6.5" cy="16" r="1.4" fill="#193856"/><circle cx="11.5" cy="16" r="1.4" fill="#193856"/><circle cx="16.5" cy="16" r="1.4" fill="#193856"/><circle cx="22" cy="16" r="1.4" fill="#193856"/>
+          <polygon points="4,13 6,9 23,9 26,13" fill="${c}"/>
+          <polygon points="9,9 11,5 19,5 21,9" fill="${c}"/>
+          <rect x="20" y="6" width="14" height="2.4" rx="0.8" fill="${c}"/>
+        </svg>`;
+      case 'ifv':
+        return `<svg viewBox="0 0 36 22" xmlns="http://www.w3.org/2000/svg">
+          <polygon points="3,14 6,8 27,8 30,14" fill="${c}"/>
+          <rect x="12" y="5" width="9" height="3.2" fill="${c}"/>
+          <rect x="21" y="5.7" width="8" height="1.6" fill="${c}"/>
+          <circle cx="7.5" cy="16.2" r="2.7" fill="${c}"/><circle cx="13.8" cy="16.2" r="2.7" fill="${c}"/>
+          <circle cx="20.2" cy="16.2" r="2.7" fill="${c}"/><circle cx="26.5" cy="16.2" r="2.7" fill="${c}"/>
+        </svg>`;
+      case 'bmp':
+        return `<svg viewBox="0 0 36 22" xmlns="http://www.w3.org/2000/svg">
+          <rect x="3" y="13.5" width="26" height="5" rx="2.5" fill="${c}"/>
+          <polygon points="3,13.5 6,9 22,8.5 30,13.5" fill="${c}"/>
+          <polygon points="10,9 12,5.5 18,5.5 20,8.8" fill="${c}"/>
+          <rect x="19" y="6.2" width="12" height="1.8" fill="${c}"/>
+        </svg>`;
+      case 'technical':
+        return `<svg viewBox="0 0 36 22" xmlns="http://www.w3.org/2000/svg">
+          <path d="M3,14 V10 H16 V6 H25 L29,10 H32 V14 Z" fill="${c}"/>
+          <rect x="9" y="6.5" width="2" height="3.5" fill="${c}"/>
+          <rect x="9" y="5.6" width="8" height="1.6" fill="${c}"/>
+          <circle cx="9" cy="16.2" r="2.8" fill="${c}"/><circle cx="26" cy="16.2" r="2.8" fill="${c}"/>
+        </svg>`;
+      case 'rifle':
+        return `<svg viewBox="0 0 36 22" xmlns="http://www.w3.org/2000/svg">
+          <path d="M5,17 L29,5 L30.5,6.8 L6.5,18.8 Z" fill="${c}"/>
+          <path d="M31,17 L7,5 L5.5,6.8 L29.5,18.8 Z" fill="${c}"/>
+          <circle cx="18" cy="11.5" r="2.1" fill="${c}"/>
+        </svg>`;
+      case 'guerrilla':
+        return `<svg viewBox="0 0 36 22" xmlns="http://www.w3.org/2000/svg">
+          <path d="M4,13 L30,7 L31,9.5 L5,15.5 Z" fill="${c}"/>
+          <path d="M16,13 Q18,19 22,19 L21,16.5 Q19,16.5 18.2,12.5 Z" fill="${c}"/>
+          <polygon points="10,4 11.4,7 14.5,7 12,8.8 13,11.6 10,9.8 7,11.6 8,8.8 5.5,7 8.6,7" fill="${c}"/>
+        </svg>`;
+      case 'mg':
+        return `<svg viewBox="0 0 36 22" xmlns="http://www.w3.org/2000/svg">
+          <rect x="7" y="7" width="16" height="4.2" rx="1" fill="${c}"/>
+          <rect x="23" y="8" width="10" height="2" fill="${c}"/>
+          <rect x="9" y="11" width="5" height="4" fill="${c}"/>
+          <line x1="17" y1="11" x2="10" y2="19.5" stroke="${c}" stroke-width="2.2" stroke-linecap="round"/>
+          <line x1="17" y1="11" x2="25" y2="19.5" stroke="${c}" stroke-width="2.2" stroke-linecap="round"/>
+        </svg>`;
+      case 'at':
+        return `<svg viewBox="0 0 36 22" xmlns="http://www.w3.org/2000/svg">
+          <rect x="3" y="12" width="22" height="4.5" rx="1.5" fill="${c}"/>
+          <path d="M14,11 Q21,2 30,8" fill="none" stroke="${c}" stroke-width="2.2" stroke-linecap="round"/>
+          <polygon points="33,10 26.5,5.2 28.2,11.5" fill="${c}"/>
+        </svg>`;
+      case 'rpg':
+        return `<svg viewBox="0 0 36 22" xmlns="http://www.w3.org/2000/svg">
+          <rect x="3" y="10" width="20" height="3.2" rx="1" fill="${c}"/>
+          <polygon points="22,8 33,11.6 22,15.2 24,11.6" fill="${c}"/>
+          <rect x="11" y="13" width="2.4" height="5" fill="${c}"/>
+        </svg>`;
+      case 'manpads':
+        return `<svg viewBox="0 0 36 22" xmlns="http://www.w3.org/2000/svg">
+          <path d="M6,17 L20,9 L21.5,11.6 L7.5,19.6 Z" fill="${c}"/>
+          <path d="M22,9 L28.5,5" stroke="${c}" stroke-width="2.2" stroke-linecap="round"/>
+          <polygon points="32,3 24.5,4.2 28.2,9.2" fill="${c}"/>
+          <path d="M4,10 Q11,3 20,6" fill="none" stroke="${c}" stroke-width="1.3" stroke-dasharray="2,2"/>
+        </svg>`;
+      case 'recon':
+        if (droneMode === 'fpv') {
+          return `<svg viewBox="0 0 36 22" xmlns="http://www.w3.org/2000/svg">
+            <polygon points="32,11 10,3 14,11 10,19" fill="${c}"/>
+            <circle cx="8" cy="11" r="2.2" fill="${c}"/>
+            <line x1="2" y1="6" x2="7" y2="9" stroke="${c}" stroke-width="1.6"/>
+            <line x1="2" y1="16" x2="7" y2="13" stroke="${c}" stroke-width="1.6"/>
+          </svg>`;
+        }
+        return `<svg viewBox="0 0 36 22" xmlns="http://www.w3.org/2000/svg">
+          <line x1="8" y1="5" x2="28" y2="17" stroke="${c}" stroke-width="2"/>
+          <line x1="28" y1="5" x2="8" y2="17" stroke="${c}" stroke-width="2"/>
+          <circle cx="8" cy="5" r="3.2" fill="none" stroke="${c}" stroke-width="1.8"/>
+          <circle cx="28" cy="5" r="3.2" fill="none" stroke="${c}" stroke-width="1.8"/>
+          <circle cx="8" cy="17" r="3.2" fill="none" stroke="${c}" stroke-width="1.8"/>
+          <circle cx="28" cy="17" r="3.2" fill="none" stroke="${c}" stroke-width="1.8"/>
+          <circle cx="18" cy="11" r="3.1" fill="${c}"/>
+        </svg>`;
+      case 'medic':
+        return `<svg viewBox="0 0 36 22" xmlns="http://www.w3.org/2000/svg">
+          <rect x="14.5" y="2.5" width="7" height="17" rx="1" fill="${c}"/>
+          <rect x="9.5" y="7.5" width="17" height="7" rx="1" fill="${c}"/>
+        </svg>`;
+      case 'engineer':
+        return `<svg viewBox="0 0 36 22" xmlns="http://www.w3.org/2000/svg">
+          <path d="M9,18 L22,5 A4.5,4.5 0 1,1 27,10 L14,20 Z" fill="none" stroke="${c}" stroke-width="2.1"/>
+          <circle cx="24" cy="7.5" r="1.4" fill="${c}"/>
+        </svg>`;
+      case 'sapper':
+      default:
+        return `<svg viewBox="0 0 36 22" xmlns="http://www.w3.org/2000/svg">
+          <polygon points="18,2 21,8 28,6 23,11.5 29,16 21.5,15.5 18,20.5 14.5,15.5 7,16 13,11.5 8,6 15,8" fill="${c}"/>
+        </svg>`;
+    }
+  }
+
+  function drawUnitVectorIcon(ctx, type, x, y, w, h, color, iconMode = 'silhouette', droneMode = 'recon') {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(w / 36, h / 22);
+    ctx.fillStyle = color;
+    ctx.strokeStyle = color;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    if (iconMode === 'nato') {
+      ctx.lineWidth = 1.9;
+      ctx.strokeRect(2, 2, 32, 18);
+      if (type === 'rifle') {
+        ctx.beginPath(); ctx.moveTo(3, 3); ctx.lineTo(33, 19); ctx.moveTo(33, 3); ctx.lineTo(3, 19); ctx.stroke();
+      } else if (type === 'guerrilla') {
+        ctx.beginPath(); ctx.moveTo(3, 19); ctx.lineTo(33, 3); ctx.stroke();
+        ctx.beginPath(); ctx.arc(18, 11, 2.8, 0, Math.PI * 2); ctx.fill();
+      } else if (type === 'engineer' || type === 'sapper') {
+        ctx.beginPath(); ctx.moveTo(8, 15); ctx.lineTo(8, 7); ctx.lineTo(28, 7); ctx.lineTo(28, 15); ctx.moveTo(18, 7); ctx.lineTo(18, 15); ctx.stroke();
+        if (type === 'sapper') { ctx.beginPath(); ctx.arc(18, 11, 2.3, 0, Math.PI * 2); ctx.fill(); }
+      } else if (type === 'medic') {
+        ctx.lineWidth = 2.8;
+        ctx.beginPath(); ctx.moveTo(18, 3); ctx.lineTo(18, 19); ctx.moveTo(4, 11); ctx.lineTo(32, 11); ctx.stroke();
+      } else if (type === 'mg') {
+        ctx.beginPath(); ctx.moveTo(18, 18); ctx.lineTo(18, 5); ctx.moveTo(12, 10); ctx.lineTo(18, 4); ctx.lineTo(24, 10); ctx.moveTo(11, 16); ctx.lineTo(25, 16); ctx.stroke();
+      } else if (type === 'at' || type === 'rpg') {
+        ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.moveTo(4, 18); ctx.lineTo(18, 4); ctx.lineTo(32, 18); ctx.stroke();
+      } else if (type === 'manpads') {
+        ctx.lineWidth = 2.3;
+        ctx.beginPath(); ctx.moveTo(4, 18); ctx.quadraticCurveTo(18, 5, 32, 18); ctx.moveTo(18, 11); ctx.lineTo(18, 4); ctx.stroke();
+      } else if (type === 'recon') {
+        ctx.beginPath(); ctx.moveTo(4, 18); ctx.lineTo(32, 4); ctx.stroke();
+        if (droneMode === 'fpv') { ctx.beginPath(); ctx.moveTo(18, 5); ctx.lineTo(24, 15); ctx.lineTo(12, 15); ctx.closePath(); ctx.fill(); }
+        else { ctx.beginPath(); ctx.arc(18, 11, 3.2, 0, Math.PI * 2); ctx.fill(); }
+      } else if (type === 'ifv' || type === 'bmp') {
+        ctx.lineWidth = 2.1;
+        ctx.beginPath(); ctx.roundRect(7, 6, 22, 10, 5); ctx.stroke();
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        if (type === 'ifv') { ctx.moveTo(3, 3); ctx.lineTo(33, 19); }
+        else { ctx.moveTo(3, 19); ctx.lineTo(33, 3); }
+        ctx.stroke();
+      } else if (type === 'technical') {
+        ctx.beginPath(); ctx.moveTo(5, 17); ctx.lineTo(31, 17); ctx.stroke();
+        ctx.beginPath(); ctx.arc(11, 17, 2.2, 0, Math.PI * 2); ctx.arc(25, 17, 2.2, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(14, 13); ctx.lineTo(18, 5); ctx.lineTo(22, 13); ctx.closePath(); ctx.fill();
+      } else {
+        ctx.lineWidth = 2.6;
+        ctx.beginPath(); ctx.roundRect(6, 6, 24, 10, 5); ctx.stroke();
+      }
+      ctx.restore();
+      return;
+    }
+
+    // Silhouette mode
+    switch (type) {
+      case 'abrams':
+      case 't90':
+      case 't62':
+        ctx.beginPath(); ctx.roundRect(2, 13, 25, 6, 3); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(4, 13); ctx.lineTo(6, 9); ctx.lineTo(23, 9); ctx.lineTo(26, 13); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(9, 9); ctx.lineTo(11, 5); ctx.lineTo(19, 5); ctx.lineTo(21, 9); ctx.closePath(); ctx.fill();
+        ctx.fillRect(20, 6, 14, 2.5);
+        break;
+      case 'ifv':
+        ctx.beginPath(); ctx.moveTo(3, 14); ctx.lineTo(6, 8); ctx.lineTo(27, 8); ctx.lineTo(30, 14); ctx.closePath(); ctx.fill();
+        ctx.fillRect(12, 4.8, 9, 3.2); ctx.fillRect(21, 5.6, 8, 1.8);
+        for (const cx of [7.5, 13.8, 20.2, 26.5]) { ctx.beginPath(); ctx.arc(cx, 16.2, 2.7, 0, Math.PI * 2); ctx.fill(); }
+        break;
+      case 'bmp':
+        ctx.beginPath(); ctx.roundRect(3, 13.5, 26, 5, 2.5); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(3, 13.5); ctx.lineTo(6, 9); ctx.lineTo(22, 8.5); ctx.lineTo(30, 13.5); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(10, 9); ctx.lineTo(12, 5.5); ctx.lineTo(18, 5.5); ctx.lineTo(20, 8.8); ctx.closePath(); ctx.fill();
+        ctx.fillRect(19, 6.1, 12, 1.9);
+        break;
+      case 'technical':
+        ctx.beginPath(); ctx.moveTo(3, 14); ctx.lineTo(3, 10); ctx.lineTo(16, 10); ctx.lineTo(16, 6); ctx.lineTo(25, 6); ctx.lineTo(29, 10); ctx.lineTo(32, 10); ctx.lineTo(32, 14); ctx.closePath(); ctx.fill();
+        ctx.fillRect(9, 6.5, 2, 3.5); ctx.fillRect(9, 5.5, 8, 1.7);
+        ctx.beginPath(); ctx.arc(9, 16.2, 2.8, 0, Math.PI * 2); ctx.arc(26, 16.2, 2.8, 0, Math.PI * 2); ctx.fill();
+        break;
+      case 'rifle':
+        ctx.lineWidth = 2.8;
+        ctx.beginPath(); ctx.moveTo(5, 17); ctx.lineTo(30, 5); ctx.moveTo(31, 17); ctx.lineTo(6, 5); ctx.stroke();
+        ctx.beginPath(); ctx.arc(18, 11.5, 2.2, 0, Math.PI * 2); ctx.fill();
+        break;
+      case 'guerrilla':
+        ctx.lineWidth = 2.6;
+        ctx.beginPath(); ctx.moveTo(4, 14); ctx.lineTo(31, 8); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(16, 12); ctx.quadraticCurveTo(18, 19, 22, 18.5); ctx.stroke();
+        ctx.beginPath(); ctx.arc(10, 7, 3.2, 0, Math.PI * 2); ctx.fill();
+        break;
+      case 'mg':
+        ctx.fillRect(6, 6.8, 17, 4.4); ctx.fillRect(23, 8, 10, 2); ctx.fillRect(9, 11, 5, 4);
+        ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.moveTo(17, 11); ctx.lineTo(10, 19.5); ctx.moveTo(17, 11); ctx.lineTo(25, 19.5); ctx.stroke();
+        break;
+      case 'at':
+        ctx.fillRect(3, 12, 21, 4.5);
+        ctx.lineWidth = 2.3;
+        ctx.beginPath(); ctx.moveTo(13, 11); ctx.quadraticCurveTo(21, 2, 29, 8); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(33, 10); ctx.lineTo(26, 5); ctx.lineTo(28, 12); ctx.closePath(); ctx.fill();
+        break;
+      case 'rpg':
+        ctx.fillRect(3, 10, 20, 3.2);
+        ctx.beginPath(); ctx.moveTo(22, 7.5); ctx.lineTo(33, 11.6); ctx.lineTo(22, 15.7); ctx.lineTo(24.5, 11.6); ctx.closePath(); ctx.fill();
+        ctx.fillRect(11, 13, 2.5, 5);
+        break;
+      case 'manpads':
+        ctx.lineWidth = 3.2;
+        ctx.beginPath(); ctx.moveTo(6, 18); ctx.lineTo(21, 10); ctx.stroke();
+        ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.moveTo(22, 9); ctx.lineTo(29, 4.5); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(33, 2.5); ctx.lineTo(25, 3.8); ctx.lineTo(28.5, 9.2); ctx.closePath(); ctx.fill();
+        break;
+      case 'recon':
+        if (droneMode === 'fpv') {
+          ctx.beginPath(); ctx.moveTo(32, 11); ctx.lineTo(10, 3); ctx.lineTo(14, 11); ctx.lineTo(10, 19); ctx.closePath(); ctx.fill();
+          ctx.beginPath(); ctx.arc(8, 11, 2.3, 0, Math.PI * 2); ctx.fill();
+        } else {
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(8, 5); ctx.lineTo(28, 17); ctx.moveTo(28, 5); ctx.lineTo(8, 17); ctx.stroke();
+          for (const [cx, cy] of [[8, 5], [28, 5], [8, 17], [28, 17]]) {
+            ctx.beginPath(); ctx.arc(cx, cy, 3.2, 0, Math.PI * 2); ctx.stroke();
+          }
+          ctx.beginPath(); ctx.arc(18, 11, 3.2, 0, Math.PI * 2); ctx.fill();
+        }
+        break;
+      case 'medic':
+        ctx.fillRect(14.5, 2.5, 7, 17);
+        ctx.fillRect(9.5, 7.5, 17, 7);
+        break;
+      case 'engineer':
+        ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.moveTo(8, 18); ctx.lineTo(22, 6); ctx.stroke();
+        ctx.beginPath(); ctx.arc(24, 7.5, 4.2, 0, Math.PI * 2); ctx.stroke();
+        break;
+      case 'sapper':
+      default:
+        ctx.beginPath();
+        ctx.moveTo(18, 2); ctx.lineTo(21, 8); ctx.lineTo(28, 6); ctx.lineTo(23, 11.5);
+        ctx.lineTo(29, 16); ctx.lineTo(21.5, 15.5); ctx.lineTo(18, 20.5); ctx.lineTo(14.5, 15.5);
+        ctx.lineTo(7, 16); ctx.lineTo(13, 11.5); ctx.lineTo(8, 6); ctx.lineTo(15, 8);
+        ctx.closePath(); ctx.fill();
+        break;
+    }
+    ctx.restore();
+  }
+
+  function drawArrowhead(ctx, fromX, fromY, toX, toY, size, color) {
+    const a = angleTo(fromX, fromY, toX, toY);
+    ctx.save();
+    ctx.translate(toX, toY);
+    ctx.rotate(a);
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(-size, -size * 0.55);
+    ctx.lineTo(-size * 0.72, 0);
+    ctx.lineTo(-size, size * 0.55);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
   // --- Utilities ---
   const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
   const dist = (x1, y1, x2, y2) => Math.hypot(x2 - x1, y2 - y1);
@@ -914,6 +1246,12 @@
       this.selectedSquadId = null;
       this.sheetOpen = false;
       this.sheetCategory = 'infantry';
+      this.iconMode = 'silhouette';
+      try {
+        if (typeof localStorage !== 'undefined' && localStorage.getItem('defilade_icon_mode') === 'nato') {
+          this.iconMode = 'nato';
+        }
+      } catch {}
       this.nextId = 1;
 
       this.pointers = new Map();
@@ -1275,7 +1613,7 @@
       this.cam.minZoom = Math.max(0.24, fitFull * 0.92);
       if (aspect < 0.85) {
         this.cam.zoom = clamp(Math.max(fitFull * 1.48, 0.56), this.cam.minZoom, 1.2);
-        this.cam.x = this.mode === 'defense' ? 760 : 720;
+        this.cam.x = this.mode === 'defense' ? 560 : 520;
         this.cam.y = 500;
       } else {
         this.cam.zoom = clamp(fitFull * 1.04, this.cam.minZoom, 1.25);
@@ -1397,7 +1735,11 @@
           defuseProg: 0,
           flashTimer: 0,
           garrisoned: false,
-          embarked: false
+          embarked: false,
+          thought: '',
+          thoughtTimer: 0,
+          repositionTarget: null,
+          repositionTimer: 0
         };
         squad.soldiers.push(s);
         this.soldiers.push(s);
@@ -1405,6 +1747,13 @@
 
       this.squads.push(squad);
       return squad;
+    }
+
+    setThought(s, text, dur = 1.9) {
+      if (!s || !text) return;
+      if (s.thought === text && s.thoughtTimer > 0.4) return;
+      s.thought = text;
+      s.thoughtTimer = dur;
     }
 
     getAliveSoldiers(sq) { return sq.soldiers.filter((s) => s.state === 'alive'); }
@@ -1743,6 +2092,26 @@
         this.postTicker(this.copilot ? '🤖 已开启 AI 托管：五阶段战略大脑接管指挥（随时可手动介入）' : '✋ 已切换回手动指挥');
       });
 
+      const iconModeBtn = document.getElementById('btn-icon-mode');
+      if (iconModeBtn) {
+        const syncIconModeBtn = () => {
+          iconModeBtn.textContent = this.iconMode === 'nato' ? '北约' : '剪影';
+          iconModeBtn.classList.toggle('active', this.iconMode === 'nato');
+        };
+        syncIconModeBtn();
+        iconModeBtn.addEventListener('click', () => {
+          this.iconMode = this.iconMode === 'nato' ? 'silhouette' : 'nato';
+          try {
+            if (typeof localStorage !== 'undefined') localStorage.setItem('defilade_icon_mode', this.iconMode);
+          } catch {}
+          syncIconModeBtn();
+          this.renderRoster();
+          if (this.sheetOpen) this.renderReinforceSheet();
+          this.render();
+          this.postTicker(this.iconMode === 'nato' ? '已切换至北约 APP-6 军标模式' : '已切换至全兵种矢量剪影模式');
+        });
+      }
+
       document.getElementById('btn-sound').addEventListener('click', (e) => {
         e.currentTarget.textContent = this.sfx.toggle() ? '🔊' : '🔇';
       });
@@ -1960,7 +2329,10 @@
             btn.disabled = this.supply.blue < item.cost || squadCount >= 10;
             btn.innerHTML = `
               <div class="unit-card-top">
-                <span class="unit-card-name">${item.name}</span>
+                <span class="unit-card-name-wrap">
+                  <span class="unit-card-icon">${getUnitSvg(item.type, this.iconMode, 'recon', '#1d2936')}</span>
+                  <span class="unit-card-name">${item.name}</span>
+                </span>
                 <span class="unit-card-cost">${item.cost}</span>
               </div>
               <span class="unit-card-desc">${item.desc}</span>`;
@@ -2195,13 +2567,14 @@
     // --- Local Browser Save / Load System ---
     serializeState() {
       return {
-        version: '1.3',
+        version: '1.4',
         savedAt: Date.now(),
         mode: this.mode,
         playerFactionId: this.playerFactionId,
         enemyFactionId: this.enemyFactionId,
         difficulty: this.difficulty,
         copilot: this.copilot,
+        iconMode: this.iconMode,
         speed: this.speed,
         elapsed: this.elapsed,
         nextId: this.nextId,
@@ -2316,6 +2689,14 @@
       this.enemyFactionId = data.enemyFactionId || (this.playerFactionId === 'west' ? 'east' : 'west');
       this.difficulty = data.difficulty || 'veteran';
       this.copilot = !!data.copilot;
+      if (data.iconMode === 'nato' || data.iconMode === 'silhouette') {
+        this.iconMode = data.iconMode;
+        const iconBtn = document.getElementById('btn-icon-mode');
+        if (iconBtn) {
+          iconBtn.textContent = this.iconMode === 'nato' ? '北约' : '剪影';
+          iconBtn.classList.toggle('active', this.iconMode === 'nato');
+        }
+      }
       this.speed = data.speed || 1;
       this.elapsed = data.elapsed || 0;
       this.nextId = data.nextId || 1000;
@@ -2358,7 +2739,7 @@
         }
       }
 
-      // Restore squads & soldiers with relinked UNIT_SPECS (safe defaults for v1.2 saves)
+      // Restore squads & soldiers with relinked UNIT_SPECS (safe defaults for v1.2/v1.3 saves)
       this.squads = (data.squads || []).map((sq) => ({
         droneMode: 'recon',
         passengerSquadId: null,
@@ -2375,6 +2756,10 @@
           aaTimer: 0,
           repairTimer: 0,
           armorMsgCd: 0,
+          thought: '',
+          thoughtTimer: 0,
+          repositionTarget: null,
+          repositionTimer: 0,
           ...s,
           spec: UNIT_SPECS[s.type] || UNIT_SPECS.rifle
         };
@@ -2717,16 +3102,30 @@
     handleCommandTap(wx, wy, forceOrder) {
       const selected = this.squads.find((s) => s.id === this.selectedSquadId && s.team === BLUE && !s.dead);
 
-      // Find spotted enemy squad under tap
-      const enemyHit = this.squads.find((sq) => sq.team === RED && !sq.dead && sq.spotted && dist(wx, wy, this.getSquadCenter(sq).x, this.getSquadCenter(sq).y) < 38);
+      const hitPlate = (sq, c, pad = 5) => {
+        const pr = this.getSquadPlateRect(sq, c);
+        return wx >= pr.x - pad && wx <= pr.x + pr.w + pad && wy >= pr.y - pad && wy <= pr.y + pr.h + pad;
+      };
 
-      // Find friendly squad under tap (for selecting, embarking, or engineer repairing)
+      // Find spotted enemy squad under tap (center or C2 plate)
+      const enemyHit = this.squads.find((sq) => {
+        if (sq.team !== RED || sq.dead || !sq.spotted) return false;
+        const c = this.getSquadCenter(sq);
+        return dist(wx, wy, c.x, c.y) < 38 || hitPlate(sq, c, 5);
+      });
+
+      // Find friendly squad under tap (center or C2 plate) for selecting, embarking, or engineer repairing
       let hitBlue = null;
       if (!forceOrder) {
         let minD = 34 / Math.max(0.55, this.cam.zoom * 0.85);
         for (const sq of this.squads) {
           if (sq.team !== BLUE || sq.dead || sq.embarkedVehicleId) continue;
-          const d = dist(wx, wy, this.getSquadCenter(sq).x, this.getSquadCenter(sq).y);
+          const c = this.getSquadCenter(sq);
+          if (hitPlate(sq, c, 5)) {
+            hitBlue = sq;
+            break;
+          }
+          const d = dist(wx, wy, c.x, c.y);
           if (d < minD) { minD = d; hitBlue = sq; }
         }
       }
@@ -3473,6 +3872,9 @@
       s.ropeTimer = Math.max(0, s.ropeTimer - dt);
       s.armorMsgCd = Math.max(0, (s.armorMsgCd || 0) - dt);
       s.suppression = Math.max(0, s.suppression - (s.coverProtected ? 18 : 10) * dt);
+      s.thoughtTimer = Math.max(0, (s.thoughtTimer || 0) - dt);
+      s.repositionTimer = Math.max(0, (s.repositionTimer || 0) - dt);
+      if (s.thoughtTimer <= 0) s.thought = '';
 
       // Wounded states: Light (30s -> critical) vs Critical (35s -> dead)
       if (s.state === 'wounded_light') {
@@ -3502,6 +3904,7 @@
         const ied = this.ieds.find((m) => m.team !== s.team && dist(s.x, s.y, m.x, m.y) <= 62);
         if (ied) {
           ied.detected = true;
+          this.setThought(s, '排雷', 1.5);
           if (dist(s.x, s.y, ied.x, ied.y) > 20) {
             const a = angleTo(s.x, s.y, ied.x, ied.y);
             s.x += Math.cos(a) * s.spec.speed * dt;
@@ -3527,6 +3930,7 @@
       if (s.spec.canRepair && s.suppression < 70) {
         const veh = this.soldiers.find((v) => v.team === s.team && v.state === 'alive' && v.spec.role === 'vehicle' && v.hp < v.maxHp && dist(s.x, s.y, v.x, v.y) <= 115);
         if (veh) {
+          this.setThought(s, '抢修', 1.6);
           const dV = dist(s.x, s.y, veh.x, veh.y);
           if (dV > 34) {
             const a = angleTo(s.x, s.y, veh.x, veh.y);
@@ -3556,16 +3960,18 @@
         const foe = this.findNearestEnemySoldier(s.x, s.y, s.team, 300);
         const a = foe ? angleTo(s.x, s.y, foe.x, foe.y) : s.facing;
         this.spawnSmoke(s.x + Math.cos(a) * 32, s.y + Math.sin(a) * 32, 62, 8.5);
+        this.setThought(s, '发烟', 2.0);
         if (s.team === BLUE) this.emitFactionRadio('soldier', sq.label, 'smoke', '', 8);
       }
 
-      // Dodge enemy grenades & artillery rings
+      // Dodge enemy grenades, artillery rings, and approaching CAS airstrike corridors
       if (!s.spec.armor && s.dodgeTimer <= 0) {
         for (const g of this.grenades) {
           if (g.team !== s.team && dist(s.x, s.y, g.tx, g.ty) < 68) {
             const ang = angleTo(g.tx, g.ty, s.x, s.y) + rand(-0.3, 0.3);
             s.dodgeTarget = { x: clamp(s.x + Math.cos(ang) * 72, 45, WORLD_W - 45), y: clamp(s.y + Math.sin(ang) * 72, 45, WORLD_H - 45) };
             s.dodgeTimer = 0.9;
+            this.setThought(s, '躲雷!', 1.8);
             break;
           }
         }
@@ -3575,6 +3981,19 @@
               const ang = angleTo(ar.x, ar.y, s.x, s.y);
               s.dodgeTarget = { x: clamp(ar.x + Math.cos(ang) * (ar.radius + 26), 45, WORLD_W - 45), y: clamp(ar.y + Math.sin(ang) * (ar.radius + 26), 45, WORLD_H - 45) };
               s.dodgeTimer = 1.1;
+              this.setThought(s, '躲炮!', 1.8);
+              break;
+            }
+          }
+        }
+        if (s.dodgeTimer <= 0) {
+          for (const st of this.airStrikes) {
+            if (st.team === s.team || st.phase !== 'approach' || st.aborted) continue;
+            if (st.kind === 'cas' && segPointClosest(s.x, s.y, st.sx, st.sy, st.ex, st.ey).d < 50) {
+              const perp = st.angle + Math.PI / 2;
+              s.dodgeTarget = { x: clamp(s.x + Math.cos(perp) * 75, 45, WORLD_W - 45), y: clamp(s.y + Math.sin(perp) * 75, 45, WORLD_H - 45) };
+              s.dodgeTimer = 1.1;
+              this.setThought(s, '防空袭!', 1.9);
               break;
             }
           }
@@ -3613,18 +4032,70 @@
       const foeThreat = this.findNearestEnemySoldier(s.x, s.y, s.team, 320);
       s.coverProtected = !!s.coverType && (!foeThreat || angleDiff(s.coverAngle, angleTo(s.x, s.y, foeThreat.x, foeThreat.y)) <= s.coverArc);
 
+      // Autonomous Micro-Decision 1 & 2: Self-Preservation Fallback (后撤) & Flank-Escape Reposition (换位)
+      if (!s.spec.armor && s.state === 'alive' && foeThreat && s.repositionTimer <= 0) {
+        if ((s.hp < s.maxHp * 0.38 || s.suppression >= 82) && !s.coverProtected && s.underFireTimer > 0.2) {
+          const awayAng = angleTo(foeThreat.x, foeThreat.y, s.x, s.y);
+          let rx = clamp(s.x + Math.cos(awayAng) * 58, 45, WORLD_W - 45);
+          let ry = clamp(s.y + Math.sin(awayAng) * 58, 45, WORLD_H - 45);
+          // Snap to nearby protective crater or foxhole if available
+          const safeFh = this.foxholes.find((f) => f.team === s.team && dist(f.x, f.y, rx, ry) < 60);
+          if (safeFh) { rx = safeFh.x; ry = safeFh.y; }
+          s.repositionTarget = { x: rx, y: ry };
+          s.repositionTimer = 1.4;
+          this.setThought(s, '后撤', 1.8);
+        } else if (s.flankedTimer > 0.3) {
+          const threatAng = angleTo(s.x, s.y, foeThreat.x, foeThreat.y);
+          const sideAng = threatAng + (s.slot % 2 === 0 ? 1 : -1) * (Math.PI * 0.65);
+          s.repositionTarget = {
+            x: clamp(s.x + Math.cos(sideAng) * 44, 45, WORLD_W - 45),
+            y: clamp(s.y + Math.sin(sideAng) * 44, 45, WORLD_H - 45)
+          };
+          s.repositionTimer = 1.1;
+          this.setThought(s, '换位', 1.8);
+        }
+      }
+
+      // Execute active autonomous reposition step
+      if (s.repositionTimer > 0 && s.repositionTarget) {
+        const dRep = dist(s.x, s.y, s.repositionTarget.x, s.repositionTarget.y);
+        if (dRep > 6) {
+          const a = angleTo(s.x, s.y, s.repositionTarget.x, s.repositionTarget.y);
+          const step = Math.min(dRep, s.spec.speed * 1.18 * dt);
+          s.x = clamp(s.x + Math.cos(a) * step, 40, WORLD_W - 40);
+          s.y = clamp(s.y + Math.sin(a) * step, 40, WORLD_H - 40);
+        } else {
+          s.repositionTimer = 0;
+          s.repositionTarget = null;
+        }
+      }
+
+      // Rescue Overwatch: healthy nearby teammate faces threat & guards active medic/rescuer
+      const rescuingBuddy = !s.spec.armor && this.soldiers.some((o) =>
+        o !== s && o.team === s.team && o.state === 'alive' && !!o.rescueTargetId && dist(s.x, s.y, o.x, o.y) <= 95
+      );
+      if (rescuingBuddy && foeThreat && !s.rescueTargetId) {
+        this.setThought(s, '掩护', 1.5);
+      }
+
       // Bounding Overwatch: split >=4 alive squad into Group A (overwatch) and B (bound) while moving under fire
       const aliveCount = this.getAliveSoldiers(sq).length;
       const isBoundingMove = !s.spec.armor && sq.order === 'move' && aliveCount >= 4 && foeThreat && dist(s.x, s.y, sq.anchorX, sq.anchorY) > 48;
       const holdForOverwatch = isBoundingMove && ((s.slot % 2) === sq.boundingPhase);
+      if (isBoundingMove && s.repositionTimer <= 0) {
+        this.setThought(s, holdForOverwatch ? '掩护' : '跃进', 1.2);
+      }
 
       let destX = sq.anchorX + Math.cos(s.slot * 1.9) * (s.spec.armor ? 0 : 22);
       let destY = sq.anchorY + Math.sin(s.slot * 1.9) * (s.spec.armor ? 0 : 22);
       if (s.coverX !== null && (sq.order !== 'move' || dist(s.x, s.y, sq.anchorX, sq.anchorY) < 140)) {
         destX = s.coverX; destY = s.coverY;
+        if (!s.coverProtected && dist(s.x, s.y, destX, destY) > 14 && s.repositionTimer <= 0 && !isBoundingMove) {
+          this.setThought(s, '找掩体', 1.4);
+        }
       }
 
-      if (!holdForOverwatch && sq.order !== 'dig_foxhole') {
+      if (!holdForOverwatch && s.repositionTimer <= 0 && sq.order !== 'dig_foxhole') {
         const dDest = dist(s.x, s.y, destX, destY);
         const speedMult = s.suppression >= 65 ? 0.42 : 1.0;
         if (dDest > 6) {
@@ -3635,6 +4106,30 @@
           if (!foeThreat) s.facing = a;
         } else if (sq.order === 'garrison' && sq.garrisonBuildingId) {
           s.garrisoned = true;
+        }
+      }
+
+      // Autonomous Micro-Decision 6: Armored vehicles auto-align ±60° frontal armor toward highest AT threat!
+      if (s.spec.armor) {
+        let bestArmorThreat = null, bestPrio = -1;
+        for (const e of this.soldiers) {
+          if (e.team === s.team || e.state !== 'alive' || e.embarked) continue;
+          const de = dist(s.x, s.y, e.x, e.y);
+          if (de > (s.spec.range || 260) + 40) continue;
+          const prio = e.spec.isTank ? 120 : ((e.spec.role === 'at' || e.type === 'rpg') ? 95 : (e.spec.armor ? 70 : 20));
+          const sc = prio - de * 0.1;
+          if (sc > bestPrio) { bestPrio = sc; bestArmorThreat = e; }
+        }
+        if (bestArmorThreat && this.hasLineOfSight(s.x, s.y, bestArmorThreat.x, bestArmorThreat.y)) {
+          const desired = angleTo(s.x, s.y, bestArmorThreat.x, bestArmorThreat.y);
+          let diff = desired - s.facing;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          const maxTurn = 1.65 * dt;
+          s.facing += clamp(diff, -maxTurn, maxTurn);
+          if (bestArmorThreat.spec.isTank || bestArmorThreat.spec.role === 'at') {
+            this.setThought(s, '正面对敌', 1.6);
+          }
         }
       }
 
@@ -3655,6 +4150,7 @@
       // Combat Engagement (respects Ammo & Elevation Range Bonus!)
       s.fireTimer -= dt; s.atTimer -= dt;
       if (sq.ammo <= 0) {
+        this.setThought(s, '无弹', 1.5);
         if (s.team === BLUE) this.emitFactionRadio('soldier', sq.label, 'empty_ammo', '', 14);
         return; // Out of ammo — jammed!
       }
@@ -3665,7 +4161,7 @@
       const elevRangeBonus = this.getElevation(s.x, s.y) >= 124 ? 1.1 : 1.0;
       const foe = this.findNearestEnemySoldier(s.x, s.y, s.team, s.spec.range * elevRangeBonus);
       if (foe && this.hasLineOfSight(s.x, s.y, foe.x, foe.y)) {
-        s.facing = angleTo(s.x, s.y, foe.x, foe.y);
+        if (!s.spec.armor) s.facing = angleTo(s.x, s.y, foe.x, foe.y);
         const dFoe = dist(s.x, s.y, foe.x, foe.y);
         if (foe.spec.isTank && s.team === BLUE) {
           this.emitFactionRadio('soldier', sq.label, 'tank_contact', '', 24);
@@ -3674,6 +4170,7 @@
         // Auto-grenade vs covered enemies
         if (!s.spec.armor && sq.grenadesLeft > 0 && s.grenadeTimer <= 0 && dFoe >= 46 && dFoe <= 135 && foe.coverProtected) {
           sq.grenadesLeft--; s.grenadeTimer = 7.5;
+          this.setThought(s, '投雷!', 1.5);
           this.grenades.push({ team: s.team, sx: s.x, sy: s.y, tx: foe.x + rand(-10, 10), ty: foe.y + rand(-10, 10), t: 0, dur: 0.95 });
         }
         s.grenadeTimer = Math.max(0, s.grenadeTimer - dt);
@@ -3683,6 +4180,7 @@
           s.atTimer = s.spec.atCooldown || 4.0;
           sq.ammo = Math.max(0, sq.ammo - (s.spec.isTank ? 12 : 6));
           this.applyDamage(foe, s.spec.atDmg, 28, true, s.x, s.y, !!s.spec.topAttack);
+          this.setThought(s, '反甲!', 1.4);
           if (s.spec.isTank && s.spec.heBlast) this.explode(foe.x, foe.y, s.spec.heBlast * 0.75, 22, s.team);
           this.tracers.push({ x1: s.x, y1: s.y, x2: foe.x, y2: foe.y, color: s.spec.topAttack ? COLORS.blue : COLORS.rust, width: s.spec.isTank ? 2.8 : 2.3, t: 0.22, maxT: 0.22 });
           this.particles.push({ x: foe.x, y: foe.y, r: 4, maxR: 28, color: COLORS.rust, t: 0.35, maxT: 0.35, ring: false });
@@ -3697,13 +4195,20 @@
           s.fireTimer = (s.spec.fireRate || 0.85) * pronePen * lowAmmoMult * rand(0.85, 1.15);
           sq.ammo = Math.max(0, sq.ammo - (s.spec.ammoPerShot || 3.5) / Math.max(1, aliveCount));
 
+          // Suppressive fire bonus (+30% suppression vs covered enemy)
+          const isSuppressing = !!foe.coverProtected && (s.type === 'mg' || s.type === 'rifle' || s.spec.armor);
+          const supOut = (s.spec.supDmg || 8) * (isSuppressing ? 1.3 : 1.0);
+          if (isSuppressing && !s.thought && (s.type === 'mg' || s.type === 'rifle')) {
+            this.setThought(s, '压制', 1.4);
+          }
+
           this.tracers.push({
             x1: s.x + Math.cos(s.facing) * 7, y1: s.y + Math.sin(s.facing) * 7,
             x2: foe.x + rand(-5, 5), y2: foe.y + rand(-5, 5),
             color: s.team === BLUE ? '#2b5f94' : '#b53328',
             width: s.spec.isTank ? 2.5 : (s.spec.armor ? 1.8 : 1.0), t: 0.14, maxT: 0.14
           });
-          this.applyDamage(foe, s.spec.dmg, s.spec.supDmg || 8, !!s.spec.armor, s.x, s.y, false);
+          this.applyDamage(foe, s.spec.dmg, supOut, !!s.spec.armor, s.x, s.y, false);
           if (s.spec.heBlast && Math.random() < (s.spec.isTank ? 0.78 : 0.35)) {
             this.explode(foe.x, foe.y, s.spec.heBlast, s.spec.isTank ? 36 : 26, s.team);
           }
@@ -3725,6 +4230,7 @@
       // Rope rescue: any teammate in cover within 110px pulls wounded buddy out of active fire!
       if (wounded.underFireTimer > 0 && s.coverProtected && bestD <= 110 && bestD > 20) {
         s.rescueTargetId = wounded.id; s.rescuerMode = 'rope';
+        this.setThought(s, '抛绳救', 1.6);
         s.ropeTimer = 0.25; s.ropeTargetX = wounded.x; s.ropeTargetY = wounded.y;
         const a = angleTo(wounded.x, wounded.y, s.x, s.y);
         wounded.x += Math.cos(a) * 56 * dt;
@@ -3746,6 +4252,7 @@
       // Light wound on-site bandage (4s) by nearby teammate/medic
       if (wounded.state === 'wounded_light' && bestD <= 26) {
         s.rescueTargetId = wounded.id; s.rescuerMode = 'bandage';
+        this.setThought(s, '包扎', 1.5);
         wounded.healProg += dt * (s.spec.role === 'medic' ? 0.35 : 0.25);
         if (wounded.healProg >= 1) {
           wounded.state = 'alive'; wounded.hp = wounded.maxHp * 0.65; wounded.healProg = 0;
@@ -3760,6 +4267,7 @@
         s.rescueTargetId = wounded.id;
         const otherMedic = this.getAliveSoldiers(sq).find((m) => m !== s && m.spec.role === 'medic');
         s.rescuerMode = otherMedic ? 'stretcher' : 'drag';
+        this.setThought(s, otherMedic ? '担架救' : '拖拽救', 1.6);
         if (bestD > 18) {
           const a = angleTo(s.x, s.y, wounded.x, wounded.y);
           s.x += Math.cos(a) * s.spec.speed * 1.08 * dt;
@@ -3767,6 +4275,7 @@
           return true;
         }
         if (wounded.state === 'wounded_light') {
+          this.setThought(s, '包扎', 1.5);
           wounded.healProg += dt * 0.38;
           if (wounded.healProg >= 1) {
             wounded.state = 'alive'; wounded.hp = wounded.maxHp * 0.7; wounded.healProg = 0;
@@ -4065,6 +4574,7 @@
       this.drawSupplyTrucks(ctx);
       this.drawFogOfWar(ctx);
       this.drawGhostsAndRipples(ctx);
+      this.drawSelectedRings(ctx);
       this.drawSoldiers(ctx);
       this.drawSquadNatoOverlays(ctx);
       this.drawReconDrones(ctx);
@@ -4360,8 +4870,72 @@
       }
     }
 
+    drawSelectedRings(ctx) {
+      if (!this.selectedSquadId) return;
+      const sq = this.squads.find((o) => o.id === this.selectedSquadId && o.team === BLUE && !o.dead && !o.embarkedVehicleId);
+      if (!sq) return;
+      const c = this.getSquadCenter(sq);
+      const spec = sq.spec;
+      ctx.save();
+
+      // Main weapon range ring
+      if (spec.range > 0) {
+        ctx.strokeStyle = 'rgba(25, 56, 86, 0.38)';
+        ctx.fillStyle = 'rgba(25, 56, 86, 0.045)';
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([7, 5]);
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, spec.range, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = 'rgba(25, 56, 86, 0.78)';
+        ctx.font = 'bold 10px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('射程', c.x, c.y - spec.range + 12);
+      }
+
+      // AA intercept ring
+      if (spec.aaRange) {
+        ctx.strokeStyle = 'rgba(58, 107, 72, 0.45)';
+        ctx.fillStyle = 'rgba(58, 107, 72, 0.035)';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, spec.aaRange, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = 'rgba(58, 107, 72, 0.85)';
+        ctx.font = 'bold 10px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('防空圈', c.x, c.y + spec.aaRange - 6);
+      }
+
+      // Vision ring for recon drone squad
+      if (spec.role === 'recon' && spec.vision) {
+        ctx.strokeStyle = 'rgba(62, 194, 168, 0.55)';
+        ctx.lineWidth = 1.3;
+        ctx.setLineDash([3, 6]);
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, spec.vision, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = 'rgba(42, 148, 128, 0.9)';
+        ctx.font = 'bold 10px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('侦察视野', c.x, c.y - spec.vision + 12);
+      }
+
+      ctx.restore();
+    }
+
     drawSoldiers(ctx) {
       const selSq = this.selectedSquadId;
+      const showThoughts = this.cam.zoom >= 0.90;
+      const thoughtCounts = showThoughts ? new Map() : null;
+      const pendingThoughts = showThoughts ? [] : null;
+
       for (const s of this.soldiers) {
         if (s.state === 'dead' || s.embarked) continue;
         if (s.team === RED && !this.isSoldierSpottedByTeam(s, BLUE)) continue;
@@ -4382,15 +4956,16 @@
 
         ctx.save(); ctx.translate(s.x, s.y);
         if (isSel) {
-          ctx.strokeStyle = 'rgba(30,90,150,0.52)'; ctx.lineWidth = 1.2;
-          ctx.beginPath(); ctx.arc(0, 0, s.spec.isTank ? 28 : (s.spec.armor ? 22 : 9), 0, Math.PI * 2); ctx.stroke();
+          ctx.strokeStyle = 'rgba(242, 182, 50, 0.78)';
+          ctx.lineWidth = s.spec.isTank ? 2.2 : 1.5;
+          ctx.beginPath(); ctx.arc(0, 0, s.spec.isTank ? 29 : (s.spec.armor ? 22 : 9.5), 0, Math.PI * 2); ctx.stroke();
         }
         if (s.coverProtected && s.state === 'alive' && !s.spec.armor) {
-          ctx.strokeStyle = COLORS.olive; ctx.lineWidth = 2.1;
-          ctx.beginPath(); ctx.arc(0, 0, 8.2, s.coverAngle - 0.85, s.coverAngle + 0.85); ctx.stroke();
+          ctx.strokeStyle = COLORS.olive; ctx.lineWidth = 2.2;
+          ctx.beginPath(); ctx.arc(0, 0, 8.6, s.coverAngle - 0.88, s.coverAngle + 0.88); ctx.stroke();
         } else if (s.flankedTimer > 0 && s.state === 'alive') {
           ctx.fillStyle = COLORS.red; ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'center';
-          ctx.fillText(s.spec.armor ? '!侧甲' : '!侧袭', 0, s.spec.isTank ? -20 : -11);
+          ctx.fillText(s.spec.armor ? '!侧甲' : '!侧袭', 0, s.spec.isTank ? -22 : -11);
         }
 
         if (s.state === 'wounded_light' || s.state === 'wounded_critical') {
@@ -4404,39 +4979,53 @@
 
         ctx.rotate(s.facing);
         if (s.spec.isTank) {
-          // Main Battle Tank: dark treads + heavy hull + frontal armor chevron + angled turret + long barrel
+          // Main Battle Tank: dark treads + heavy hull + bold frontal armor chevron + angled turret + long barrel
           const w = 36, h = 22;
           ctx.fillStyle = '#3a342a';
           ctx.fillRect(-w / 2, -h / 2 - 2, w, 4);
           ctx.fillRect(-w / 2, h / 2 - 2, w, 4);
           ctx.fillStyle = s.flashTimer > 0 ? '#fff' : COLORS.paper;
-          ctx.strokeStyle = col; ctx.lineWidth = 2.4;
+          ctx.strokeStyle = col; ctx.lineWidth = 2.6;
           ctx.fillRect(-w / 2 + 1, -h / 2 + 1, w - 2, h - 2);
           ctx.strokeRect(-w / 2 + 1, -h / 2 + 1, w - 2, h - 2);
-          // Frontal heavy armor chevron arc (~±60°)
-          ctx.strokeStyle = col; ctx.lineWidth = 3.0;
-          ctx.beginPath(); ctx.arc(0, 0, 24, -0.95, 0.95); ctx.stroke();
+          // Frontal heavy armor chevron arc (~±60°), glowing & bolder when selected
+          if (isSel) {
+            ctx.strokeStyle = 'rgba(242, 182, 50, 0.55)'; ctx.lineWidth = 6.2;
+            ctx.beginPath(); ctx.arc(0, 0, 24.5, -1.04, 1.04); ctx.stroke();
+          }
+          ctx.strokeStyle = isSel ? '#f2b632' : col; ctx.lineWidth = isSel ? 3.8 : 3.2;
+          ctx.beginPath(); ctx.arc(0, 0, 24.5, -1.04, 1.04); ctx.stroke();
           // Angled turret polygon
           ctx.fillStyle = col;
           ctx.beginPath();
           ctx.moveTo(-9, -6); ctx.lineTo(6, -5); ctx.lineTo(10, 0); ctx.lineTo(6, 5); ctx.lineTo(-9, 6);
           ctx.closePath(); ctx.fill();
           // Thick main cannon barrel
-          ctx.strokeStyle = COLORS.ink; ctx.lineWidth = 3.0;
-          ctx.beginPath(); ctx.moveTo(6, 0); ctx.lineTo(w / 2 + 11, 0); ctx.stroke();
+          ctx.strokeStyle = COLORS.ink; ctx.lineWidth = 3.2;
+          ctx.beginPath(); ctx.moveTo(6, 0); ctx.lineTo(w / 2 + 12, 0); ctx.stroke();
         } else if (s.spec.armor || s.type === 'technical') {
           const w = s.type === 'technical' ? 22 : 30, h = s.type === 'technical' ? 12 : 17;
           ctx.fillStyle = s.flashTimer > 0 ? '#fff' : COLORS.paper;
-          ctx.strokeStyle = col; ctx.lineWidth = 2.2;
+          ctx.strokeStyle = col; ctx.lineWidth = 2.3;
           ctx.fillRect(-w / 2, -h / 2, w, h); ctx.strokeRect(-w / 2, -h / 2, w, h);
+          if (s.spec.armor && isSel) {
+            ctx.strokeStyle = 'rgba(242, 182, 50, 0.7)'; ctx.lineWidth = 2.8;
+            ctx.beginPath(); ctx.arc(0, 0, 19.5, -0.95, 0.95); ctx.stroke();
+          }
           ctx.fillStyle = col; ctx.beginPath(); ctx.arc(-2, 0, s.type === 'technical' ? 3.5 : 5, 0, Math.PI * 2); ctx.fill();
           ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(2, 0); ctx.lineTo(w / 2 + 8, 0); ctx.stroke();
         } else {
+          // Infantry dot with crisp high-contrast white halo ring
           const prone = s.suppression >= 65;
           ctx.fillStyle = s.flashTimer > 0 ? '#fff' : col;
-          if (prone) { ctx.beginPath(); ctx.ellipse(0, 0, 6.2, 3.3, 0, 0, Math.PI * 2); ctx.fill(); }
-          else { ctx.beginPath(); ctx.arc(0, 0, 4.3, 0, Math.PI * 2); ctx.fill(); }
-          ctx.strokeStyle = COLORS.ink; ctx.lineWidth = 1.4;
+          ctx.strokeStyle = '#f8f5ec';
+          ctx.lineWidth = 1.45;
+          if (prone) {
+            ctx.beginPath(); ctx.ellipse(0, 0, 6.2, 3.4, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          } else {
+            ctx.beginPath(); ctx.arc(0, 0, 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          }
+          ctx.strokeStyle = COLORS.ink; ctx.lineWidth = 1.5;
           ctx.beginPath(); ctx.moveTo(2, 0); ctx.lineTo(prone ? 10 : 8.5, 0); ctx.stroke();
         }
         ctx.restore();
@@ -4446,51 +5035,243 @@
           if (s.hp < s.maxHp) {
             const bw = s.spec.isTank ? 36 : 28, pct = clamp(s.hp / s.maxHp, 0, 1);
             ctx.save();
-            ctx.fillStyle = 'rgba(35,32,27,0.75)';
+            ctx.fillStyle = 'rgba(26,36,48,0.84)';
             ctx.fillRect(s.x - bw / 2, s.y + (s.spec.isTank ? 16 : 12), bw, 4);
-            ctx.fillStyle = pct > 0.5 ? COLORS.olive : (pct > 0.25 ? COLORS.amber : COLORS.red);
+            ctx.fillStyle = pct > 0.5 ? '#5fd475' : (pct > 0.25 ? '#f2c14e' : '#e85445');
             ctx.fillRect(s.x - bw / 2 + 0.5, s.y + (s.spec.isTank ? 16.5 : 12.5), (bw - 1) * pct, 3);
             ctx.restore();
           }
           const vsq = this.squads.find((o) => o.id === s.squadId);
           if (vsq && vsq.passengerSquadId) {
             ctx.save();
-            ctx.fillStyle = COLORS.olive;
+            ctx.fillStyle = '#3a6b48';
+            ctx.strokeStyle = '#f8f5ec'; ctx.lineWidth = 1;
             ctx.fillRect(s.x + 12, s.y - 16, 13, 13);
-            ctx.fillStyle = '#f8f3e6';
+            ctx.strokeRect(s.x + 12, s.y - 16, 13, 13);
+            ctx.fillStyle = '#f8f5ec';
             ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'center';
             ctx.fillText('载', s.x + 18.5, s.y - 6.5);
             ctx.restore();
           }
         }
+
+        // Collect autonomous soldier thought pills (zoomed in >= 0.90, max 3 per squad)
+        if (showThoughts && s.state === 'alive' && s.thought && s.thoughtTimer > 0) {
+          const cnt = thoughtCounts.get(s.squadId) || 0;
+          if (cnt < 3) {
+            thoughtCounts.set(s.squadId, cnt + 1);
+            pendingThoughts.push({
+              x: s.x,
+              y: s.y - (s.spec.isTank ? 22 : (s.spec.armor ? 18 : 12)),
+              text: s.thought,
+              team: s.team
+            });
+          }
+        }
+      }
+
+      if (pendingThoughts && pendingThoughts.length > 0) {
+        ctx.save();
+        ctx.font = 'bold 8.5px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        for (const th of pendingThoughts) {
+          const tw = Math.max(22, ctx.measureText(th.text).width + 8);
+          const ph = 13;
+          const px = th.x - tw / 2;
+          const py = th.y - ph / 2;
+          ctx.fillStyle = th.team === BLUE ? 'rgba(26, 36, 48, 0.86)' : 'rgba(92, 24, 20, 0.86)';
+          ctx.beginPath();
+          ctx.roundRect(px, py, tw, ph, 3);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(248, 245, 236, 0.45)';
+          ctx.lineWidth = 0.8;
+          ctx.stroke();
+          ctx.fillStyle = '#f8f5ec';
+          ctx.fillText(th.text, th.x, th.y + 0.3);
+        }
+        ctx.restore();
       }
     }
 
+    getSquadPlateRect(sq, c = null) {
+      const center = c || this.getSquadCenter(sq);
+      const scale = clamp(1 / Math.sqrt(this.cam.zoom), 0.72, 1.35);
+      const zoomedIn = this.cam.zoom >= 0.85;
+      const pw = 74;
+      const ph = 24;
+      const baseLift = sq.spec.isTank ? 38 : (sq.spec.armor ? 32 : (zoomedIn ? 34 : 24));
+      const cy = center.y - baseLift * (zoomedIn ? Math.max(0.95, scale * 0.9) : scale * 0.85);
+      const w = pw * scale;
+      const h = ph * scale;
+      return { x: center.x - w / 2, y: cy - h / 2, w, h, cx: center.x, cy, scale, zoomedIn };
+    }
+
     drawSquadNatoOverlays(ctx) {
-      const alpha = clamp(1.3 - this.cam.zoom * 0.9, 0.28, 0.94);
+      const baseAlpha = clamp(1.18 - this.cam.zoom * 0.25, 0.82, 0.98);
+
+      // Draw bold tactical order arrows underneath plates
+      for (const sq of this.squads) {
+        if (sq.dead || sq.embarkedVehicleId || sq.team !== BLUE) continue;
+        const isSel = sq.id === this.selectedSquadId;
+        if (!isSel) continue;
+        const c = this.getSquadCenter(sq);
+        const hasPath = sq.waypoints.length > 0 || dist(c.x, c.y, sq.anchorX, sq.anchorY) > 26;
+        if (!hasPath) continue;
+
+        const arrowCol = sq.order === 'attack' ? '#d93829' : '#1d5b96';
+        const pts = sq.waypoints.length > 0
+          ? [{ x: c.x, y: c.y }, ...sq.waypoints]
+          : [{ x: c.x, y: c.y }, { x: sq.anchorX, y: sq.anchorY }];
+
+        ctx.save();
+        ctx.strokeStyle = 'rgba(248, 245, 236, 0.72)';
+        ctx.lineWidth = 4.6;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.setLineDash([8, 6]);
+        ctx.beginPath();
+        pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+        ctx.stroke();
+
+        ctx.strokeStyle = arrowCol;
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Waypoint nodes
+        for (let i = 1; i < pts.length - 1; i++) {
+          ctx.fillStyle = '#f8f5ec';
+          ctx.strokeStyle = arrowCol;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.arc(pts[i].x, pts[i].y, 3.6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        const prev = pts[pts.length - 2];
+        const end = pts[pts.length - 1];
+        drawArrowhead(ctx, prev.x, prev.y, end.x, end.y, 12, arrowCol);
+        ctx.restore();
+      }
+
+      // Draw WARNO C2 high-contrast solid unit plates
       for (const sq of this.squads) {
         if (sq.dead || sq.embarkedVehicleId || (sq.team === RED && !sq.spotted)) continue;
         const c = this.getSquadCenter(sq);
-        const col = sq.team === BLUE ? COLORS.blue : COLORS.red;
-        const isSel = sq.id === this.selectedSquadId && sq.team === BLUE;
+        const pr = this.getSquadPlateRect(sq, c);
+        const plateScale = pr.scale;
+        const zoomedIn = pr.zoomedIn;
+        const isBlue = sq.team === BLUE;
+        const isSel = sq.id === this.selectedSquadId && isBlue;
+        const roleCat = getUnitRoleCat(sq.type, sq.droneMode);
+        const roleCol = ROLE_COLORS[roleCat] || ROLE_COLORS.inf;
 
-        if (isSel && (sq.waypoints.length > 0 || dist(c.x, c.y, sq.anchorX, sq.anchorY) > 26)) {
-          ctx.save();
-          ctx.strokeStyle = sq.order === 'attack' ? COLORS.red : COLORS.blue;
-          ctx.lineWidth = 1.9; ctx.setLineDash([6, 4]);
-          ctx.beginPath(); ctx.moveTo(c.x, c.y);
-          if (sq.waypoints.length > 0) sq.waypoints.forEach((p) => ctx.lineTo(p.x, p.y));
-          else ctx.lineTo(sq.anchorX, sq.anchorY);
-          ctx.stroke(); ctx.restore();
+        const maxTotalHp = Math.max(1, sq.spec.count * sq.spec.hp);
+        let curTotalHp = 0;
+        for (const sol of sq.soldiers) {
+          if (sol.state === 'alive') curTotalHp += sol.hp;
+          else if (sol.state === 'wounded_light') curTotalHp += sol.maxHp * 0.25;
+          else if (sol.state === 'wounded_critical') curTotalHp += sol.maxHp * 0.1;
+        }
+        const hpPct = clamp(curTotalHp / maxTotalHp, 0, 1);
+        const ammoPct = clamp((sq.ammo || 0) / 100, 0, 1);
+
+        const pw = 74;
+        const ph = 24;
+        const plateCenterY = pr.cy;
+
+        ctx.save();
+        ctx.globalAlpha = isSel ? 1.0 : baseAlpha;
+
+        // Subtle vertical leader tick down to squad center when zoomed in so soldiers stay unobstructed
+        if (zoomedIn) {
+          ctx.strokeStyle = isSel ? '#f2b632' : (isBlue ? 'rgba(25,56,86,0.68)' : 'rgba(158,35,28,0.68)');
+          ctx.lineWidth = isSel ? 1.6 : 1.1;
+          ctx.beginPath();
+          ctx.moveTo(pr.cx, pr.y + pr.h);
+          ctx.lineTo(c.x, c.y - (sq.spec.isTank ? 18 : 10));
+          ctx.stroke();
         }
 
-        ctx.save(); ctx.globalAlpha = isSel ? 0.98 : alpha;
-        const bx = c.x - 12, by = c.y - (sq.spec.isTank ? 38 : (sq.spec.armor ? 32 : 24));
-        ctx.fillStyle = sq.team === BLUE ? 'rgba(248,243,230,0.92)' : 'rgba(250,238,235,0.92)';
-        ctx.strokeStyle = col; ctx.lineWidth = isSel ? 2.4 : 1.5;
-        ctx.fillRect(bx, by, 24, 16); ctx.strokeRect(bx, by, 24, 16);
-        ctx.fillStyle = col; ctx.font = 'bold 10px ui-monospace, monospace'; ctx.textAlign = 'center';
-        ctx.fillText(sq.spec.nato, c.x, by + 11.5);
+        ctx.translate(pr.cx, plateCenterY);
+        ctx.scale(plateScale, plateScale);
+
+        const x0 = -pw / 2;
+        const y0 = -ph / 2;
+
+        // Offset crisp drop shadow (no shadowBlur for mobile FPS)
+        ctx.fillStyle = 'rgba(15, 23, 35, 0.28)';
+        ctx.beginPath();
+        ctx.roundRect(x0 + 2, y0 + 2, pw, ph, 3);
+        ctx.fill();
+
+        // Subtle gold outer glow when selected
+        if (isSel) {
+          ctx.strokeStyle = 'rgba(242, 182, 50, 0.48)';
+          ctx.lineWidth = 4.6;
+          ctx.beginPath();
+          ctx.roundRect(x0 - 0.5, y0 - 0.5, pw + 1, ph + 1, 4);
+          ctx.stroke();
+        }
+
+        // Solid navy / crimson plate body
+        ctx.fillStyle = isBlue ? '#193856' : '#9e231c';
+        ctx.beginPath();
+        ctx.roundRect(x0, y0, pw, ph, 3);
+        ctx.fill();
+
+        // Left 4px Role Color Stripe
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(x0, y0, pw, ph, 3);
+        ctx.clip();
+        ctx.fillStyle = roleCol;
+        ctx.fillRect(x0, y0, 4.2, ph);
+        ctx.restore();
+
+        // Plate border
+        ctx.strokeStyle = isSel ? '#f2b632' : '#f8f5ec';
+        ctx.lineWidth = isSel ? 2.4 : 1.5;
+        ctx.beginPath();
+        ctx.roundRect(x0, y0, pw, ph, 3);
+        ctx.stroke();
+
+        // Left vector icon (22×14px)
+        drawUnitVectorIcon(ctx, sq.type, x0 + 6, y0 + 5, 22, 14, '#f8f5ec', this.iconMode, sq.droneMode);
+
+        // Right top: short unit label + tiny FPV / 载 badge
+        const shortName = UNIT_SHORT_LABELS[sq.type] || sq.spec.name;
+        const badge = sq.type === 'recon' && sq.droneMode === 'fpv' ? 'FPV' : (sq.passengerSquadId ? '载' : '');
+        ctx.fillStyle = '#f8f5ec';
+        ctx.font = 'bold 9px sans-serif';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(shortName, x0 + 30.5, y0 + 7.5);
+        if (badge) {
+          ctx.fillStyle = badge === 'FPV' ? '#ff9f43' : '#8be28b';
+          ctx.font = 'bold 7.2px ui-monospace, monospace';
+          ctx.textAlign = 'right';
+          ctx.fillText(badge, x0 + pw - 3, y0 + 7.2);
+        }
+
+        // Right bottom: stacked HP & Ammo bars inside plate
+        const bx = x0 + 30.5;
+        const bw = pw - 34;
+        // HP track
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
+        ctx.fillRect(bx, y0 + 13.5, bw, 3.2);
+        ctx.fillStyle = hpPct > 0.5 ? '#5fd475' : (hpPct > 0.25 ? '#f2c14e' : '#ff5e4d');
+        ctx.fillRect(bx, y0 + 13.5, bw * hpPct, 3.2);
+        // Ammo track
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
+        ctx.fillRect(bx, y0 + 18, bw, 2.6);
+        ctx.fillStyle = ammoPct <= 0 ? '#e85445' : (ammoPct < 0.2 ? '#f97316' : '#f0a830');
+        ctx.fillRect(bx, y0 + 18, bw * ammoPct, 2.6);
+
         ctx.restore();
       }
     }
@@ -4550,17 +5331,39 @@
         const col = st.team === BLUE ? COLORS.blue : COLORS.red;
         if (st.kind === 'cas') {
           ctx.save();
-          ctx.strokeStyle = col;
-          ctx.fillStyle = st.team === BLUE ? 'rgba(30,90,150,0.10)' : 'rgba(181,51,40,0.12)';
           const len = dist(st.sx, st.sy, st.ex, st.ey);
+          const isBlue = st.team === BLUE;
           ctx.translate(st.sx, st.sy); ctx.rotate(st.angle);
-          ctx.lineWidth = 2; ctx.setLineDash([8, 5]);
+          // Warm amber/gold corridor fill (crimson tint for enemy CAS)
+          ctx.fillStyle = isBlue ? 'rgba(242, 182, 50, 0.16)' : 'rgba(217, 56, 41, 0.18)';
           ctx.fillRect(0, -34, len, 68);
+          // Subtle diagonal hatching clipped inside corridor
+          ctx.save();
+          ctx.beginPath(); ctx.rect(0, -34, len, 68); ctx.clip();
+          ctx.strokeStyle = isBlue ? 'rgba(217, 138, 18, 0.28)' : 'rgba(181, 51, 40, 0.30)';
+          ctx.lineWidth = 2;
+          for (let hx = -70; hx < len + 70; hx += 22) {
+            ctx.beginPath(); ctx.moveTo(hx, 34); ctx.lineTo(hx + 34, -34); ctx.stroke();
+          }
+          // Directional chevron arrows (› › ›)
+          ctx.strokeStyle = isBlue ? 'rgba(196, 118, 12, 0.55)' : 'rgba(181, 51, 40, 0.62)';
+          ctx.lineWidth = 2.6;
+          for (let cx = 28; cx < len - 18; cx += 52) {
+            ctx.beginPath(); ctx.moveTo(cx - 8, -14); ctx.lineTo(cx + 6, 0); ctx.lineTo(cx - 8, 14); ctx.stroke();
+          }
+          ctx.restore();
+          ctx.strokeStyle = isBlue ? '#d48a14' : COLORS.red;
+          ctx.lineWidth = 2.2; ctx.setLineDash([8, 5]);
           ctx.strokeRect(0, -34, len, 68);
           ctx.setLineDash([]);
           if (st.phase === 'approach') {
-            ctx.fillStyle = col; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
-            ctx.fillText(st.aborted ? '被击退!' : `空袭 ${st.timer.toFixed(1)}s`, len / 2, 4);
+            const label = st.aborted ? '被击退!' : `空袭 ${st.timer.toFixed(1)}s`;
+            ctx.font = 'bold 11.5px sans-serif'; ctx.textAlign = 'center';
+            const tw = ctx.measureText(label).width + 12;
+            ctx.fillStyle = isBlue ? 'rgba(25, 40, 56, 0.86)' : 'rgba(128, 28, 22, 0.88)';
+            ctx.beginPath(); ctx.roundRect(len / 2 - tw / 2, -10, tw, 20, 4); ctx.fill();
+            ctx.fillStyle = '#f8f5ec';
+            ctx.fillText(label, len / 2, 4);
           } else {
             // Swept-wing ink aircraft silhouette flying across corridor
             const jx = clamp(st.passProg, 0, 1) * len;
@@ -4570,7 +5373,7 @@
             ctx.moveTo(22, 0); ctx.lineTo(-10, -24); ctx.lineTo(-6, -4); ctx.lineTo(-20, -10);
             ctx.lineTo(-18, 0); ctx.lineTo(-20, 10); ctx.lineTo(-6, 4); ctx.lineTo(-10, 24);
             ctx.closePath(); ctx.fill();
-            ctx.strokeStyle = 'rgba(248,243,230,0.6)'; ctx.lineWidth = 1.6;
+            ctx.strokeStyle = 'rgba(248,243,230,0.65)'; ctx.lineWidth = 1.6;
             ctx.beginPath(); ctx.moveTo(-18, -12); ctx.lineTo(-68, -12); ctx.moveTo(-18, 12); ctx.lineTo(-68, 12); ctx.stroke();
           }
           ctx.restore();
@@ -4679,12 +5482,27 @@
       const ang = dist(sx, sy, ex, ey) > 12 ? angleTo(sx, sy, ex, ey) : 0;
       ctx.save();
       ctx.translate(sx, sy); ctx.rotate(ang);
-      ctx.fillStyle = 'rgba(30,90,150,0.16)';
-      ctx.strokeStyle = COLORS.blue; ctx.lineWidth = 2.4; ctx.setLineDash([8, 5]);
+      ctx.fillStyle = 'rgba(242, 182, 50, 0.22)';
       ctx.fillRect(0, -34, len, 68);
+      ctx.save();
+      ctx.beginPath(); ctx.rect(0, -34, len, 68); ctx.clip();
+      ctx.strokeStyle = 'rgba(217, 138, 18, 0.34)';
+      ctx.lineWidth = 2;
+      for (let hx = -70; hx < len + 70; hx += 22) {
+        ctx.beginPath(); ctx.moveTo(hx, 34); ctx.lineTo(hx + 34, -34); ctx.stroke();
+      }
+      ctx.strokeStyle = 'rgba(196, 118, 12, 0.65)';
+      ctx.lineWidth = 2.6;
+      for (let cx = 28; cx < len - 18; cx += 52) {
+        ctx.beginPath(); ctx.moveTo(cx - 8, -14); ctx.lineTo(cx + 6, 0); ctx.lineTo(cx - 8, 14); ctx.stroke();
+      }
+      ctx.restore();
+      ctx.strokeStyle = '#d48a14'; ctx.lineWidth = 2.4; ctx.setLineDash([8, 5]);
       ctx.strokeRect(0, -34, len, 68);
       ctx.setLineDash([]);
-      ctx.fillStyle = COLORS.blue; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(25, 40, 56, 0.88)';
+      ctx.beginPath(); ctx.roundRect(len / 2 - 44, -10, 88, 20, 4); ctx.fill();
+      ctx.fillStyle = '#f8f5ec'; ctx.font = 'bold 11.5px sans-serif'; ctx.textAlign = 'center';
       ctx.fillText('空袭航线 ▸', len / 2, 4);
       ctx.restore();
     }
@@ -4781,14 +5599,20 @@
       for (const child of [...roster.children]) { if (!liveIds.has(child.dataset.squadId)) child.remove(); }
 
       for (const sq of list) {
-        const alive = this.getAliveSoldiers(sq).length;
         const wounded = sq.soldiers.filter((s) => s.state === 'wounded_light' || s.state === 'wounded_critical').length;
+        const flanked = sq.soldiers.some((s) => s.state === 'alive' && s.flankedTimer > 0);
+        const roleCat = getUnitRoleCat(sq.type, sq.droneMode);
         const sid = String(sq.id);
         let btn = roster.querySelector(`[data-squad-id="${sid}"]`);
         if (!btn) {
           btn = document.createElement('button');
-          btn.type = 'button'; btn.className = 'squad-pill'; btn.dataset.squadId = sid;
-          btn.innerHTML = `<span class="sq-nato"></span><span class="sq-meta"><span class="sq-name"></span><span class="sq-status"></span><span class="sq-ammo-track"><span class="sq-ammo-fill"></span></span></span>`;
+          btn.type = 'button';
+          btn.className = 'squad-pill';
+          btn.dataset.squadId = sid;
+          btn.innerHTML = `<span class="sq-role-bar"></span>` +
+            `<span class="sq-top"><span class="sq-name"></span><span class="sq-status"></span></span>` +
+            `<span class="sq-mid"><span class="sq-icon"></span><span class="sq-slot"></span></span>` +
+            `<span class="sq-bars"><span class="sq-hp-track"><span class="sq-hp-fill"></span></span><span class="sq-ammo-track"><span class="sq-ammo-fill"></span></span></span>`;
           btn.addEventListener('click', () => {
             const cur = this.squads.find((o) => o.id === sq.id && !o.dead);
             if (!cur) return;
@@ -4799,22 +5623,82 @@
           });
           roster.appendChild(btn);
         }
+
         btn.classList.toggle('selected', sq.id === this.selectedSquadId);
         btn.classList.toggle('wounded', wounded > 0);
+        btn.classList.toggle('flanked', flanked);
         btn.classList.toggle('dry', sq.ammo < 20);
-        btn.querySelector('.sq-nato').textContent = sq.spec.nato;
+
+        const roleBar = btn.querySelector('.sq-role-bar');
+        roleBar.className = `sq-role-bar role-${roleCat}`;
+
         btn.querySelector('.sq-name').textContent = sq.label;
+
         const stEl = btn.querySelector('.sq-status');
-        stEl.textContent = `${alive}/${sq.spec.count} · ${sq.aiStateText}`;
+        stEl.textContent = sq.aiStateText;
         stEl.className = `sq-status ${
           (sq.aiStateText === '掩体' || sq.aiStateText === '驻守' || sq.aiStateText === '乘车') ? 'cover'
           : (sq.aiStateText === '掘坑' || sq.aiStateText === '登车' ? 'dig'
-          : (wounded > 0 || sq.aiStateText === '侧袭!' || sq.aiStateText === '无弹' ? 'alert'
+          : (wounded > 0 || flanked || sq.aiStateText === '侧袭!' || sq.aiStateText === '无弹' ? 'alert'
           : (sq.aiStateText === '低弹' ? 'warn' : '')))
         }`;
+
+        // Cache SVG icon by mode:droneMode:type to avoid unnecessary DOM thrashing
+        const iconEl = btn.querySelector('.sq-icon');
+        const sig = `${this.iconMode}:${sq.droneMode}:${sq.type}`;
+        if (iconEl.dataset.iconSig !== sig) {
+          iconEl.dataset.iconSig = sig;
+          iconEl.innerHTML = getUnitSvg(sq.type, this.iconMode, sq.droneMode, '#f8f5ec');
+        }
+
+        // HP ratio across squad
+        const maxTotalHp = Math.max(1, sq.spec.count * sq.spec.hp);
+        let curTotalHp = 0;
+        for (const sol of sq.soldiers) {
+          if (sol.state === 'alive') curTotalHp += sol.hp;
+          else if (sol.state === 'wounded_light') curTotalHp += sol.maxHp * 0.25;
+          else if (sol.state === 'wounded_critical') curTotalHp += sol.maxHp * 0.1;
+        }
+        const hpPct = clamp(Math.round((curTotalHp / maxTotalHp) * 100), 0, 100);
+
+        // Middle right slot: soldier pips for infantry, HP%/cargo tag for vehicles
+        const slotEl = btn.querySelector('.sq-slot');
+        if (slotEl) {
+          if (sq.spec.role === 'vehicle') {
+            const hasCargo = Boolean(sq.passengerSquadId);
+            const tagCls = `sq-slot sq-veh-tag${hasCargo ? ' cargo' : ''}`;
+            const tagTxt = hasCargo ? `载 ${hpPct}%` : `${hpPct}%`;
+            if (slotEl.className !== tagCls || slotEl.textContent !== tagTxt) {
+              slotEl.className = tagCls;
+              slotEl.textContent = tagTxt;
+            }
+          } else {
+            const pipsKey = sq.soldiers.map((sol) => (
+              sol.state === 'alive' ? '1' : (sol.state === 'wounded_light' ? 'l' : (sol.state === 'wounded_critical' ? 'c' : '0'))
+            )).join('');
+            const pipsCls = 'sq-slot sq-pips';
+            if (slotEl.className !== pipsCls || slotEl.dataset.pipsKey !== pipsKey) {
+              slotEl.className = pipsCls;
+              slotEl.dataset.pipsKey = pipsKey;
+              slotEl.innerHTML = sq.soldiers.map((sol) => {
+                const cls = sol.state === 'alive' ? 'pip-ok'
+                  : (sol.state === 'wounded_light' ? 'pip-light'
+                  : (sol.state === 'wounded_critical' ? 'pip-crit' : ''));
+                return `<span class="sq-pip${cls ? ` ${cls}` : ''}"></span>`;
+              }).join('');
+            }
+          }
+        }
+
+        // Stacked HP & Ammo bars
+        const hf = btn.querySelector('.sq-hp-fill');
+        hf.style.width = `${hpPct}%`;
+        hf.className = `sq-hp-fill ${hpPct <= 25 ? 'low' : (hpPct <= 55 ? 'mid' : '')}`;
+
         const af = btn.querySelector('.sq-ammo-fill');
-        af.style.width = `${clamp(Math.round(sq.ammo), 0, 100)}%`;
-        af.className = `sq-ammo-fill ${sq.ammo <= 0 ? 'empty' : (sq.ammo < 20 ? 'low' : '')}`;
+        const ammoPct = clamp(Math.round(sq.ammo), 0, 100);
+        af.style.width = `${ammoPct}%`;
+        af.className = `sq-ammo-fill ${ammoPct <= 0 ? 'empty' : (ammoPct < 20 ? 'low' : '')}`;
       }
     }
   }

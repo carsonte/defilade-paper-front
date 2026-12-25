@@ -636,6 +636,26 @@ html, body {
   align-items: center;
   gap: 4px;
 }
+.unit-card-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 15px;
+  flex-shrink: 0;
+  opacity: 0.92;
+}
+.unit-card-icon svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.unit-card-name-wrap {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
 .unit-card-name {
   font-size: 12px;
   font-weight: 700;
@@ -667,88 +687,165 @@ html, body {
   gap: 5px;
   overflow-x: auto;
   scrollbar-width: none;
-  padding-bottom: 1px;
+  padding: 2px 1px;
 }
 .squad-roster::-webkit-scrollbar { display: none; }
 
+/* WARNO C2 Dark Tactical Squad Cards */
 .squad-pill {
   flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 8px;
-  min-height: 40px;
-  background: var(--paper-card);
-  border: 1.2px solid rgba(35, 32, 27, 0.35);
-  border-radius: 5px;
-  color: var(--ink);
-  cursor: pointer;
-  font-family: var(--font-sans);
-  transition: background 0.12s ease, border-color 0.12s ease;
-}
-.squad-pill.selected {
-  border-color: var(--blue);
-  border-width: 2px;
-  background: #fffdf8;
-  box-shadow: 0 2px 6px rgba(30, 90, 150, 0.18);
-}
-.squad-pill.wounded {
-  border-color: var(--red);
-}
-.squad-pill.dry {
-  border-color: var(--amber);
-}
-.sq-nato {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 16px;
-  border: 1.4px solid var(--blue);
-  color: var(--blue);
-  font-size: 10px;
-  font-weight: 700;
-  font-family: var(--font-mono);
-  border-radius: 1px;
-  background: var(--blue-soft);
-  flex-shrink: 0;
-}
-.sq-meta {
+  position: relative;
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  line-height: 1.15;
-  gap: 1px;
+  justify-content: space-between;
+  gap: 3px;
+  padding: 4px 7px 4px 10px;
+  min-width: 88px;
+  min-height: 50px;
+  background: #1d2936;
+  border: 1.4px solid rgba(248, 243, 230, 0.24);
+  border-radius: 5px;
+  color: #f8f5ec;
+  cursor: pointer;
+  font-family: var(--font-sans);
+  overflow: hidden;
+  box-shadow: 0 2px 6px rgba(12, 18, 26, 0.22);
+  transition: background 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+}
+.squad-pill:active { transform: translateY(1px); }
+.squad-pill.selected {
+  background: #243b53;
+  border-color: #f2b632;
+  border-width: 2px;
+  box-shadow: 0 0 0 2px rgba(242, 182, 50, 0.34), 0 4px 10px rgba(12, 18, 26, 0.3);
+}
+.squad-pill.wounded:not(.selected) {
+  border-color: #e85445;
+  box-shadow: 0 0 0 1px rgba(232, 84, 69, 0.42);
+}
+.squad-pill.flanked:not(.selected) {
+  border-color: #ff6b57;
+  box-shadow: 0 0 0 1px rgba(255, 107, 87, 0.48);
+}
+.squad-pill.dry:not(.selected):not(.wounded) {
+  border-color: #f0a830;
+}
+
+.sq-role-bar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: #4ea1e8;
+}
+.sq-role-bar.role-inf   { background: #4ea1e8; }
+.sq-role-bar.role-armor { background: #6db85a; }
+.sq-role-bar.role-anti  { background: #f0a830; }
+.sq-role-bar.role-util  { background: #3ec2a8; }
+.sq-role-bar.role-fpv   { background: #e85445; }
+
+.sq-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  line-height: 1.1;
 }
 .sq-name {
   font-size: 11px;
   font-weight: 700;
+  color: #f8f5ec;
   white-space: nowrap;
 }
 .sq-status {
-  font-size: 10px;
-  color: var(--ink-soft);
+  font-size: 9px;
+  font-weight: 700;
+  color: #cbd5e1;
+  background: rgba(255, 255, 255, 0.1);
+  padding: 1px 4px;
+  border-radius: 2px;
   white-space: nowrap;
 }
-.sq-status.cover { color: var(--olive); }
-.sq-status.alert { color: var(--red); font-weight: 700; }
-.sq-status.warn { color: var(--rust); font-weight: 700; }
-.sq-status.dig { color: var(--rust); font-weight: 700; }
+.sq-status.cover { color: #8be28b; background: rgba(109, 184, 90, 0.22); }
+.sq-status.alert { color: #ffb4ab; background: rgba(232, 84, 69, 0.32); }
+.sq-status.warn  { color: #ffd07a; background: rgba(240, 168, 48, 0.28); }
+.sq-status.dig   { color: #7ce6d2; background: rgba(62, 194, 168, 0.26); }
 
+.sq-mid {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.sq-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 15px;
+  flex-shrink: 0;
+}
+.sq-icon svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.sq-pips {
+  display: flex;
+  align-items: center;
+  gap: 2.5px;
+  min-width: 0;
+}
+.sq-pip {
+  width: 5.5px;
+  height: 5.5px;
+  border-radius: 1.5px;
+  background: rgba(255, 255, 255, 0.18);
+  flex-shrink: 0;
+}
+.sq-pip.pip-ok    { background: #5fd475; }
+.sq-pip.pip-light { background: #f2c14e; }
+.sq-pip.pip-crit  { background: #e85445; }
+.sq-veh-tag {
+  font-size: 9px;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: #d9e6f2;
+  white-space: nowrap;
+}
+.sq-veh-tag.cargo {
+  color: #8be28b;
+}
+
+.sq-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+}
+.sq-hp-track,
 .sq-ammo-track {
-  width: 56px;
+  width: 100%;
   height: 3px;
-  background: rgba(35, 32, 27, 0.14);
-  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.16);
+  border-radius: 1.5px;
   overflow: hidden;
 }
+.sq-hp-fill {
+  height: 100%;
+  background: #5fd475;
+  transition: width 0.18s ease;
+}
+.sq-hp-fill.mid { background: #f2c14e; }
+.sq-hp-fill.low { background: #e85445; }
 .sq-ammo-fill {
   height: 100%;
-  background: var(--blue);
-  transition: width 0.2s ease;
+  background: #f0a830;
+  transition: width 0.18s ease;
 }
-.sq-ammo-fill.low { background: var(--amber); }
-.sq-ammo-fill.empty { background: var(--red); }
+.sq-ammo-fill.low { background: #f97316; }
+.sq-ammo-fill.empty { background: #e85445; }
 
 .action-bar {
   display: grid;
@@ -1193,13 +1290,14 @@ html, body {
 }
 
 @media (max-width: 420px) {
-  #top-hud { padding: max(4px, env(safe-area-inset-top)) 5px 4px; gap: 3px; }
-  .hud-left, .hud-right { gap: 3px; }
-  .front-bar { width: 26px; }
-  .score-widget { padding: 2px 4px; gap: 3px; }
-  .supply-pill { padding: 0 4px; }
+  #top-hud { padding: max(4px, env(safe-area-inset-top)) 4px 4px; gap: 2px; }
+  .hud-left, .hud-right { gap: 2px; }
+  .front-bar { width: 20px; }
+  .score-widget { padding: 2px 3px; gap: 2px; font-size: 11px; }
+  .score-widget .side-tag { display: none; }
+  .supply-pill { padding: 0 4px; font-size: 11px; }
   .supply-pill .rate { display: none; }
-  .hud-btn { padding: 0 5px; font-size: 11px; height: 28px; min-width: 26px; }
-  .hud-btn.icon-only { width: 26px; }
+  .hud-btn { padding: 0 4px; font-size: 10.5px; height: 27px; min-width: 24px; }
+  .hud-btn.icon-only { width: 24px; }
   #minimap-canvas { width: 88px; height: 55px; }
 }
