@@ -1,14 +1,80 @@
 (() => {
   'use strict';
 
-  const WORLD_W = 1600;
-  const WORLD_H = 1000;
-  const GRID_COLS = 16;
-  const GRID_ROWS = 10;
-  const VIS_COLS = 32;
-  const VIS_ROWS = 20;
+  let WORLD_W = 1600;
+  let WORLD_H = 1000;
+  let GRID_COLS = 16;
+  let GRID_ROWS = 10;
+  let VIS_COLS = 32;
+  let VIS_ROWS = 20;
   const BLUE = 'blue';
   const RED = 'red';
+
+  const MAP_SIZES = {
+    small:    { id: 'small',    name: '小型', w: 1280, h: 820,  gridCols: 16, gridRows: 10, visCols: 32, visRows: 20, sectorCount: 3, tickets: 100, airdropInterval: 32, hillCount: 4, extraBldgs: 2, treeClusters: 6 },
+    standard: { id: 'standard', name: '标准', w: 1600, h: 1000, gridCols: 16, gridRows: 10, visCols: 32, visRows: 20, sectorCount: 3, tickets: 120, airdropInterval: 38, hillCount: 5, extraBldgs: 4, treeClusters: 9 },
+    large:    { id: 'large',    name: '大型', w: 2160, h: 1320, gridCols: 22, gridRows: 14, visCols: 44, visRows: 28, sectorCount: 5, tickets: 150, airdropInterval: 44, hillCount: 7, extraBldgs: 6, treeClusters: 13 }
+  };
+
+  function applyMapDimensions(sizeId = 'standard') {
+    const preset = MAP_SIZES[sizeId] || MAP_SIZES.standard;
+    WORLD_W = preset.w;
+    WORLD_H = preset.h;
+    GRID_COLS = preset.gridCols;
+    GRID_ROWS = preset.gridRows;
+    VIS_COLS = preset.visCols;
+    VIS_ROWS = preset.visRows;
+    return preset;
+  }
+
+  function hashSeed(str) {
+    let h = 1779033703 ^ str.length;
+    for (let i = 0; i < str.length; i++) {
+      h = Math.imul(h ^ str.charCodeAt(i), 3432918353);
+      h = (h << 13) | (h >>> 19);
+    }
+    return () => {
+      h = Math.imul(h ^ (h >>> 16), 2246822507);
+      h = Math.imul(h ^ (h >>> 13), 3266489909);
+      return (h ^= h >>> 16) >>> 0;
+    };
+  }
+
+  function createRng(seedStr) {
+    let a = hashSeed(String(seedStr || 'CLASSIC'))();
+    const next = () => {
+      a |= 0;
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    return {
+      next,
+      range: (min, max) => min + next() * (max - min),
+      int: (min, max) => Math.floor(min + next() * (max - min + 1)),
+      pick: (arr) => arr[Math.floor(next() * arr.length)],
+      chance: (p) => next() < p
+    };
+  }
+
+  function generateRandomSeed() {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let s = 'DF-';
+    for (let i = 0; i < 5; i++) s += chars[Math.floor(Math.random() * chars.length)];
+    return s;
+  }
+
+  function normalizeSeed(raw) {
+    const cleaned = String(raw || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 16);
+    return cleaned || generateRandomSeed();
+  }
+
+  function worldToGridCode(x, y) {
+    const col = clamp(Math.floor(x / 160), 0, 25);
+    const row = clamp(Math.floor(y / 166), 0, 19);
+    return `${String.fromCharCode(65 + col)}${row + 1}`;
+  }
 
   const COLORS = {
     paper: '#f2ead7',
@@ -557,90 +623,285 @@
     return c;
   }
 
-  // --- Map Generation with Road Graph & Hills ---
-  function generateMap() {
-    const hills = [
-      { x: 460, y: 245, rx: 195, ry: 120, rings: 3, elev: 138, rot: -0.25 },
-      { x: 1120, y: 230, rx: 170, ry: 110, rings: 3, elev: 128, rot: 0.3 },
-      { x: 350, y: 740, rx: 185, ry: 115, rings: 2, elev: 120, rot: 0.18 },
-      { x: 1090, y: 750, rx: 210, ry: 125, rings: 3, elev: 134, rot: -0.15 },
-      { x: 800, y: 500, rx: 150, ry: 95, rings: 2, elev: 114, rot: 0.05 }
-    ];
+  // --- Map Generation with Seeded PRNG, 3 Map Sizes & Road Graph ---
+  function generateMap(seed = 'CLASSIC', sizeId = 'standard') {
+    const preset = applyMapDimensions(sizeId);
+    const normSeed = String(seed || 'CLASSIC').trim().toUpperCase() || 'CLASSIC';
 
+    // Preserve exact original classic map for legacy v1.2/v1.3/v1.4 saves
+    if (normSeed === 'CLASSIC' && preset.id === 'standard') {
+      const hills = [
+        { x: 460, y: 245, rx: 195, ry: 120, rings: 3, elev: 138, rot: -0.25 },
+        { x: 1120, y: 230, rx: 170, ry: 110, rings: 3, elev: 128, rot: 0.3 },
+        { x: 350, y: 740, rx: 185, ry: 115, rings: 2, elev: 120, rot: 0.18 },
+        { x: 1090, y: 750, rx: 210, ry: 125, rings: 3, elev: 134, rot: -0.15 },
+        { x: 800, y: 500, rx: 150, ry: 95, rings: 2, elev: 114, rot: 0.05 }
+      ];
+      const hqs = {
+        blue: { id: 'HQ_B', x: 115, y: 500 },
+        red: { id: 'HQ_R', x: 1485, y: 500 }
+      };
+      const sectors = [
+        { id: 'A', name: 'α 农庄高地', x: 540, y: 290, radius: 92, owner: null, capture: 0, connected: { blue: false, red: false } },
+        { id: 'B', name: 'β 十字街区', x: 800, y: 500, radius: 98, owner: null, capture: 0, connected: { blue: false, red: false } },
+        { id: 'C', name: 'γ 铁路货场', x: 1060, y: 710, radius: 92, owner: null, capture: 0, connected: { blue: false, red: false } }
+      ];
+      const roadEdges = [
+        { id: 'hb_b', from: 'HQ_B', to: 'B', width: 30, pts: [{ x: 115, y: 500 }, { x: 420, y: 495 }, { x: 800, y: 500 }] },
+        { id: 'hb_a', from: 'HQ_B', to: 'A', width: 20, pts: [{ x: 115, y: 500 }, { x: 310, y: 390 }, { x: 540, y: 290 }] },
+        { id: 'a_b',  from: 'A', to: 'B', width: 18, pts: [{ x: 540, y: 290 }, { x: 745, y: 375 }, { x: 800, y: 500 }] },
+        { id: 'b_c',  from: 'B', to: 'C', width: 18, pts: [{ x: 800, y: 500 }, { x: 895, y: 635 }, { x: 1060, y: 710 }] },
+        { id: 'b_hr', from: 'B', to: 'HQ_R', width: 30, pts: [{ x: 800, y: 500 }, { x: 1180, y: 506 }, { x: 1485, y: 500 }] },
+        { id: 'c_hr', from: 'C', to: 'HQ_R', width: 20, pts: [{ x: 1060, y: 710 }, { x: 1280, y: 625 }, { x: 1485, y: 500 }] },
+        { id: 'a_hr', from: 'A', to: 'HQ_R', width: 16, pts: [{ x: 540, y: 290 }, { x: 980, y: 270 }, { x: 1310, y: 380 }, { x: 1485, y: 500 }] }
+      ];
+      const buildings = [
+        { id: 1, x: 470, y: 235, w: 62, h: 38, hp: 160, maxHp: 160, label: '粮仓' },
+        { id: 2, x: 585, y: 245, w: 54, h: 34, hp: 140, maxHp: 140, label: '农舍' },
+        { id: 3, x: 718, y: 416, w: 58, h: 42, hp: 180, maxHp: 180, label: '北楼' },
+        { id: 4, x: 828, y: 418, w: 64, h: 40, hp: 190, maxHp: 190, label: '邮政' },
+        { id: 5, x: 716, y: 544, w: 62, h: 44, hp: 185, maxHp: 185, label: '诊所' },
+        { id: 6, x: 830, y: 546, w: 60, h: 42, hp: 180, maxHp: 180, label: '百货' },
+        { id: 7, x: 990, y: 640, w: 72, h: 36, hp: 180, maxHp: 180, label: '仓库' },
+        { id: 8, x: 1096, y: 730, w: 66, h: 38, hp: 170, maxHp: 170, label: '调度' },
+        { id: 9, x: 360, y: 535, w: 52, h: 36, hp: 140, maxHp: 140, label: '门房' },
+        { id: 10, x: 1190, y: 425, w: 56, h: 38, hp: 150, maxHp: 150, label: '水泵' },
+        { id: 11, x: 615, y: 690, w: 54, h: 36, hp: 140, maxHp: 140, label: '工棚' },
+        { id: 12, x: 955, y: 270, w: 52, h: 34, hp: 140, maxHp: 140, label: '哨屋' }
+      ].map((b) => ({ ...b, state: 'intact', occupants: [] }));
+      const walls = [
+        { x1: 635, y1: 455, x2: 635, y2: 550 },
+        { x1: 965, y1: 450, x2: 965, y2: 548 },
+        { x1: 495, y1: 370, x2: 575, y2: 370 },
+        { x1: 1020, y1: 572, x2: 1110, y2: 572 },
+        { x1: 450, y1: 605, x2: 450, y2: 680 },
+        { x1: 1150, y1: 295, x2: 1150, y2: 365 },
+        { x1: 690, y1: 330, x2: 765, y2: 330 },
+        { x1: 830, y1: 665, x2: 910, y2: 665 }
+      ].map((w, i) => ({ ...w, id: i + 1 }));
+      const trees = [];
+      const anchors = [
+        { x: 250, y: 220, n: 6, r: 95 }, { x: 320, y: 760, n: 6, r: 105 },
+        { x: 650, y: 185, n: 5, r: 85 }, { x: 890, y: 205, n: 5, r: 85 },
+        { x: 1320, y: 245, n: 6, r: 95 }, { x: 1290, y: 785, n: 6, r: 105 },
+        { x: 755, y: 780, n: 5, r: 95 }, { x: 460, y: 425, n: 4, r: 58 },
+        { x: 1125, y: 555, n: 4, r: 58 }
+      ];
+      let tid = 1;
+      for (const a of anchors) {
+        for (let i = 0; i < a.n; i++) {
+          const ang = (i / a.n) * Math.PI * 2 + (tid * 0.7);
+          const rad = 18 + ((tid * 37) % Math.max(20, a.r - 18));
+          const x = clamp(a.x + Math.cos(ang) * rad, 70, WORLD_W - 70);
+          const y = clamp(a.y + Math.sin(ang) * rad, 70, WORLD_H - 70);
+          if (Math.abs(y - 500) < 42) continue;
+          if (buildings.some((b) => x > b.x - 20 && x < b.x + b.w + 20 && y > b.y - 20 && y < b.y + b.h + 20)) continue;
+          trees.push({ id: tid++, x, y, r: 12 + (tid % 7), fallen: false, fallAngle: (tid * 1.1) % Math.PI });
+        }
+      }
+      return { seed: 'CLASSIC', sizeId: 'standard', themeName: '经典十字街区', width: WORLD_W, height: WORLD_H, hills, roadEdges, sectors, buildings, walls, trees, hqs };
+    }
+
+    // Seeded Procedural Generation (supports small / standard / large)
+    const rng = createRng(`${normSeed}:${preset.id}`);
+    const themes = [
+      { id: 'valley',   name: '谷地公路', elevBias: 0,  treeMult: 1.0,  bldgBonus: 0, sectorNames: ['农庄高地', '十字街区', '河谷村落', '桥头隘口', '林间道口'] },
+      { id: 'ridge',    name: '高地脊线', elevBias: 14, treeMult: 0.85, bldgBonus: 0, sectorNames: ['北岭哨所', '中央鞍部', '南坡阵地', '雷达高地', '烽火台'] },
+      { id: 'woodland', name: '林间村落', elevBias: -4, treeMult: 1.35, bldgBonus: 1, sectorNames: ['林场木屋', '溪边小镇', '猎人营地', '锯木厂', '护林站'] },
+      { id: 'railyard', name: '铁路枢纽', elevBias: 2,  treeMult: 0.72, bldgBonus: 2, sectorNames: ['北货运场', '枢纽站台', '编组仓库', '信号塔', '南维修库'] }
+    ];
+    const theme = rng.pick(themes);
+    const scaleX = WORLD_W / 1600;
+    const scaleY = WORLD_H / 1000;
+
+    // 1. HQs
+    const hqShift = rng.range(-0.07, 0.07);
     const hqs = {
-      blue: { id: 'HQ_B', x: 115, y: 500 },
-      red: { id: 'HQ_R', x: 1485, y: 500 }
+      blue: { id: 'HQ_B', x: Math.round(WORLD_W * 0.072), y: Math.round(WORLD_H * (0.50 + hqShift)) },
+      red:  { id: 'HQ_R', x: Math.round(WORLD_W * 0.928), y: Math.round(WORLD_H * (0.50 - hqShift)) }
     };
 
-    const sectors = [
-      { id: 'A', name: 'α 农庄高地', x: 540, y: 290, radius: 92, owner: null, capture: 0, connected: { blue: false, red: false } },
-      { id: 'B', name: 'β 十字街区', x: 800, y: 500, radius: 98, owner: null, capture: 0, connected: { blue: false, red: false } },
-      { id: 'C', name: 'γ 铁路货场', x: 1060, y: 710, radius: 92, owner: null, capture: 0, connected: { blue: false, red: false } }
-    ];
+    // 2. Sectors (3 for small/standard, 5 for large)
+    const namePool = theme.sectorNames.slice();
+    const pickSecName = (greek) => {
+      const idx = Math.floor(rng.next() * namePool.length);
+      return `${greek} ${namePool.splice(idx, 1)[0] || '要点'}`;
+    };
+    const sectors = [];
+    const capR = preset.id === 'small' ? 84 : (preset.id === 'large' ? 98 : 92);
+    if (preset.sectorCount === 5) {
+      const j = (v, r) => Math.round(clamp(v + rng.range(-r, r), 160, WORLD_H - 160));
+      const jx = (v, r) => Math.round(clamp(v + rng.range(-r, r), 340, WORLD_W - 340));
+      sectors.push(
+        { id: 'A', name: pickSecName('α'), x: jx(WORLD_W * 0.30, 55), y: j(WORLD_H * 0.25, 45), radius: capR - 6, owner: null, capture: 0, connected: { blue: false, red: false } },
+        { id: 'C', name: pickSecName('γ'), x: jx(WORLD_W * 0.31, 55), y: j(WORLD_H * 0.75, 45), radius: capR - 6, owner: null, capture: 0, connected: { blue: false, red: false } },
+        { id: 'B', name: pickSecName('β'), x: jx(WORLD_W * 0.50, 60), y: j(WORLD_H * 0.50, 55), radius: capR + 4, owner: null, capture: 0, connected: { blue: false, red: false } },
+        { id: 'D', name: pickSecName('δ'), x: jx(WORLD_W * 0.69, 55), y: j(WORLD_H * 0.26, 45), radius: capR - 6, owner: null, capture: 0, connected: { blue: false, red: false } },
+        { id: 'E', name: pickSecName('ε'), x: jx(WORLD_W * 0.70, 55), y: j(WORLD_H * 0.74, 45), radius: capR - 6, owner: null, capture: 0, connected: { blue: false, red: false } }
+      );
+    } else {
+      const flip = rng.chance(0.5);
+      const ay = flip ? rng.range(0.66, 0.77) : rng.range(0.23, 0.34);
+      const cy = flip ? rng.range(0.23, 0.34) : rng.range(0.66, 0.77);
+      sectors.push(
+        { id: 'A', name: pickSecName('α'), x: Math.round(WORLD_W * rng.range(0.30, 0.38)), y: Math.round(WORLD_H * ay), radius: capR, owner: null, capture: 0, connected: { blue: false, red: false } },
+        { id: 'B', name: pickSecName('β'), x: Math.round(WORLD_W * rng.range(0.46, 0.54)), y: Math.round(WORLD_H * rng.range(0.42, 0.58)), radius: capR + 6, owner: null, capture: 0, connected: { blue: false, red: false } },
+        { id: 'C', name: pickSecName('γ'), x: Math.round(WORLD_W * rng.range(0.62, 0.70)), y: Math.round(WORLD_H * cy), radius: capR, owner: null, capture: 0, connected: { blue: false, red: false } }
+      );
+    }
 
-    // Explicit supply road edges linking HQs <-> Sectors
-    const roadEdges = [
-      { id: 'hb_b', from: 'HQ_B', to: 'B', width: 30, pts: [{ x: 115, y: 500 }, { x: 420, y: 495 }, { x: 800, y: 500 }] },
-      { id: 'hb_a', from: 'HQ_B', to: 'A', width: 20, pts: [{ x: 115, y: 500 }, { x: 310, y: 390 }, { x: 540, y: 290 }] },
-      { id: 'a_b',  from: 'A', to: 'B', width: 18, pts: [{ x: 540, y: 290 }, { x: 745, y: 375 }, { x: 800, y: 500 }] },
-      { id: 'b_c',  from: 'B', to: 'C', width: 18, pts: [{ x: 800, y: 500 }, { x: 895, y: 635 }, { x: 1060, y: 710 }] },
-      { id: 'b_hr', from: 'B', to: 'HQ_R', width: 30, pts: [{ x: 800, y: 500 }, { x: 1180, y: 506 }, { x: 1485, y: 500 }] },
-      { id: 'c_hr', from: 'C', to: 'HQ_R', width: 20, pts: [{ x: 1060, y: 710 }, { x: 1280, y: 625 }, { x: 1485, y: 500 }] },
-      { id: 'a_hr', from: 'A', to: 'HQ_R', width: 16, pts: [{ x: 540, y: 290 }, { x: 980, y: 270 }, { x: 1310, y: 380 }, { x: 1485, y: 500 }] }
-    ];
+    // 3. Connected Supply Road Graph
+    const nodePos = { HQ_B: hqs.blue, HQ_R: hqs.red };
+    sectors.forEach((s) => { nodePos[s.id] = { x: s.x, y: s.y }; });
+    const makeRoad = (id, from, to, width) => {
+      const p1 = nodePos[from], p2 = nodePos[to];
+      const ang = angleTo(p1.x, p1.y, p2.x, p2.y);
+      const perp = ang + Math.PI / 2;
+      const curve = rng.range(-52, 52) * Math.min(scaleX, scaleY);
+      const mx = clamp(lerp(p1.x, p2.x, rng.range(0.40, 0.60)) + Math.cos(perp) * curve, 90, WORLD_W - 90);
+      const my = clamp(lerp(p1.y, p2.y, rng.range(0.40, 0.60)) + Math.sin(perp) * curve, 80, WORLD_H - 80);
+      return { id, from, to, width, pts: [{ x: p1.x, y: p1.y }, { x: Math.round(mx), y: Math.round(my) }, { x: p2.x, y: p2.y }] };
+    };
+    const roadEdges = [];
+    if (preset.sectorCount === 5) {
+      roadEdges.push(
+        makeRoad('hb_a', 'HQ_B', 'A', 20),
+        makeRoad('hb_b', 'HQ_B', 'B', 28),
+        makeRoad('hb_c', 'HQ_B', 'C', 20),
+        makeRoad('a_b', 'A', 'B', 18),
+        makeRoad('c_b', 'C', 'B', 18),
+        makeRoad('a_d', 'A', 'D', 18),
+        makeRoad('c_e', 'C', 'E', 18),
+        makeRoad('b_d', 'B', 'D', 18),
+        makeRoad('b_e', 'B', 'E', 18),
+        makeRoad('d_hr', 'D', 'HQ_R', 20),
+        makeRoad('b_hr', 'B', 'HQ_R', 28),
+        makeRoad('e_hr', 'E', 'HQ_R', 20)
+      );
+    } else {
+      roadEdges.push(
+        makeRoad('hb_b', 'HQ_B', 'B', 28),
+        makeRoad('hb_a', 'HQ_B', 'A', 20),
+        makeRoad('a_b',  'A', 'B', 18),
+        makeRoad('b_c',  'B', 'C', 18),
+        makeRoad('b_hr', 'B', 'HQ_R', 28),
+        makeRoad('c_hr', 'C', 'HQ_R', 20),
+        rng.chance(0.5) ? makeRoad('a_hr', 'A', 'HQ_R', 16) : makeRoad('hb_c', 'HQ_B', 'C', 16)
+      );
+    }
 
-    const buildings = [
-      { id: 1, x: 470, y: 235, w: 62, h: 38, hp: 160, maxHp: 160, label: '粮仓' },
-      { id: 2, x: 585, y: 245, w: 54, h: 34, hp: 140, maxHp: 140, label: '农舍' },
-      { id: 3, x: 718, y: 416, w: 58, h: 42, hp: 180, maxHp: 180, label: '北楼' },
-      { id: 4, x: 828, y: 418, w: 64, h: 40, hp: 190, maxHp: 190, label: '邮政' },
-      { id: 5, x: 716, y: 544, w: 62, h: 44, hp: 185, maxHp: 185, label: '诊所' },
-      { id: 6, x: 830, y: 546, w: 60, h: 42, hp: 180, maxHp: 180, label: '百货' },
-      { id: 7, x: 990, y: 640, w: 72, h: 36, hp: 180, maxHp: 180, label: '仓库' },
-      { id: 8, x: 1096, y: 730, w: 66, h: 38, hp: 170, maxHp: 170, label: '调度' },
-      { id: 9, x: 360, y: 535, w: 52, h: 36, hp: 140, maxHp: 140, label: '门房' },
-      { id: 10, x: 1190, y: 425, w: 56, h: 38, hp: 150, maxHp: 150, label: '水泵' },
-      { id: 11, x: 615, y: 690, w: 54, h: 36, hp: 140, maxHp: 140, label: '工棚' },
-      { id: 12, x: 955, y: 270, w: 52, h: 34, hp: 140, maxHp: 140, label: '哨屋' }
-    ].map((b) => ({ ...b, state: 'intact', occupants: [] }));
+    // 4. Hills (elevations biased by terrain theme)
+    const hills = [];
+    for (let i = 0; i < preset.hillCount; i++) {
+      const cx = i === 0 ? sectors[0].x : (i === 1 && sectors.length > 2 ? sectors[2].x : rng.range(WORLD_W * 0.17, WORLD_W * 0.83));
+      const cy = i === 0 ? sectors[0].y : (i === 1 && sectors.length > 2 ? sectors[2].y : rng.range(WORLD_H * 0.16, WORLD_H * 0.84));
+      const isMid = Math.abs(cx - WORLD_W / 2) < WORLD_W * 0.22;
+      const baseElev = theme.id === 'ridge' && isMid ? rng.int(132, 148) : rng.int(114, 140) + theme.elevBias;
+      hills.push({
+        x: Math.round(clamp(cx + rng.range(-75, 75), 110, WORLD_W - 110)),
+        y: Math.round(clamp(cy + rng.range(-60, 60), 100, WORLD_H - 100)),
+        rx: Math.round(rng.range(135, 225) * clamp(scaleX, 0.8, 1.25)),
+        ry: Math.round(rng.range(85, 132) * clamp(scaleY, 0.8, 1.25)),
+        rings: rng.int(2, 3),
+        elev: clamp(baseElev, 110, 152),
+        rot: rng.range(-0.55, 0.55)
+      });
+    }
 
-    const walls = [
-      { x1: 635, y1: 455, x2: 635, y2: 550 },
-      { x1: 965, y1: 450, x2: 965, y2: 548 },
-      { x1: 495, y1: 370, x2: 575, y2: 370 },
-      { x1: 1020, y1: 572, x2: 1110, y2: 572 },
-      { x1: 450, y1: 605, x2: 450, y2: 680 },
-      { x1: 1150, y1: 295, x2: 1150, y2: 365 },
-      { x1: 690, y1: 330, x2: 765, y2: 330 },
-      { x1: 830, y1: 665, x2: 910, y2: 665 }
-    ].map((w, i) => ({ ...w, id: i + 1 }));
-
-    const trees = [];
-    const anchors = [
-      { x: 250, y: 220, n: 6, r: 95 },
-      { x: 320, y: 760, n: 6, r: 105 },
-      { x: 650, y: 185, n: 5, r: 85 },
-      { x: 890, y: 205, n: 5, r: 85 },
-      { x: 1320, y: 245, n: 6, r: 95 },
-      { x: 1290, y: 785, n: 6, r: 105 },
-      { x: 755, y: 780, n: 5, r: 95 },
-      { x: 460, y: 425, n: 4, r: 58 },
-      { x: 1125, y: 555, n: 4, r: 58 }
-    ];
-    let tid = 1;
-    for (const a of anchors) {
-      for (let i = 0; i < a.n; i++) {
-        const ang = (i / a.n) * Math.PI * 2 + (tid * 0.7);
-        const rad = rand(18, a.r);
-        const x = clamp(a.x + Math.cos(ang) * rad, 70, WORLD_W - 70);
-        const y = clamp(a.y + Math.sin(ang) * rad, 70, WORLD_H - 70);
-        if (Math.abs(y - 500) < 42) continue;
-        if (buildings.some((b) => x > b.x - 20 && x < b.x + b.w + 20 && y > b.y - 20 && y < b.y + b.h + 20)) continue;
-        trees.push({ id: tid++, x, y, r: rand(12, 18), fallen: false, fallAngle: rand(0, Math.PI) });
+    // 5. Buildings (around each sector + roadside outposts, strictly non-overlapping)
+    const bldgLabels = ['粮仓', '农舍', '北楼', '邮政', '诊所', '百货', '仓库', '调度', '门房', '水泵', '工棚', '哨屋', '变电站', '修理厂', '信号塔', '营房', '砖窑', '车库'];
+    const buildings = [];
+    let bid = 1;
+    const isBldgClear = (x, y, w, h) => {
+      if (x < 75 || y < 65 || x + w > WORLD_W - 75 || y + h > WORLD_H - 65) return false;
+      const cx = x + w / 2, cy = y + h / 2;
+      if (dist(cx, cy, hqs.blue.x, hqs.blue.y) < 120 || dist(cx, cy, hqs.red.x, hqs.red.y) < 120) return false;
+      if (sectors.some((s) => dist(cx, cy, s.x, s.y) < 42)) return false;
+      return !buildings.some((b) => !(x + w + 22 < b.x || x > b.x + b.w + 22 || y + h + 22 < b.y || y > b.y + b.h + 22));
+    };
+    const addBuilding = (x, y, w, h, hp) => {
+      buildings.push({
+        id: bid++,
+        x: Math.round(x), y: Math.round(y),
+        w: Math.round(w), h: Math.round(h),
+        hp, maxHp: hp,
+        label: rng.pick(bldgLabels),
+        state: 'intact',
+        occupants: []
+      });
+    };
+    for (const sec of sectors) {
+      const want = (sec.id === 'B' ? 3 : 2) + (theme.bldgBonus > 0 && rng.chance(0.55) ? 1 : 0);
+      let placed = 0;
+      for (let t = 0; t < 24 && placed < want; t++) {
+        const w = rng.range(52, theme.id === 'railyard' ? 76 : 66);
+        const h = rng.range(34, 46);
+        const ang = (placed / want) * Math.PI * 2 + rng.range(-0.6, 0.6);
+        const d = rng.range(58, sec.radius + 14);
+        const bx = sec.x + Math.cos(ang) * d - w / 2;
+        const by = sec.y + Math.sin(ang) * d - h / 2;
+        if (isBldgClear(bx, by, w, h)) {
+          addBuilding(bx, by, w, h, rng.int(140, 195));
+          placed++;
+        }
+      }
+    }
+    const extraTarget = preset.extraBldgs + theme.bldgBonus;
+    for (let t = 0; t < extraTarget * 10 && buildings.length < sectors.length * 2 + extraTarget + 2; t++) {
+      const rd = rng.pick(roadEdges);
+      const mid = rd.pts[1];
+      const w = rng.range(50, 68);
+      const h = rng.range(34, 44);
+      const bx = mid.x + rng.range(-85, 85) - w / 2;
+      const by = mid.y + rng.range(-75, 75) - h / 2;
+      if (isBldgClear(bx, by, w, h)) {
+        addBuilding(bx, by, w, h, rng.int(135, 175));
       }
     }
 
-    return { hills, roadEdges, sectors, buildings, walls, trees, hqs };
+    // 6. Directional Cover Walls
+    const walls = [];
+    const wallTarget = preset.id === 'small' ? 6 : (preset.id === 'large' ? 12 : 8);
+    let wid = 1;
+    for (let t = 0; t < wallTarget * 8 && walls.length < wallTarget; t++) {
+      const sec = rng.pick(sectors);
+      const ang = rng.range(0, Math.PI * 2);
+      const distOut = sec.radius + rng.range(18, 72);
+      const mx = clamp(sec.x + Math.cos(ang) * distOut, 110, WORLD_W - 110);
+      const my = clamp(sec.y + Math.sin(ang) * distOut, 95, WORLD_H - 95);
+      const vert = Math.abs(Math.cos(ang)) > 0.55;
+      const len = rng.range(65, 96);
+      const x1 = Math.round(vert ? mx : mx - len / 2);
+      const y1 = Math.round(vert ? my - len / 2 : my);
+      const x2 = Math.round(vert ? mx : mx + len / 2);
+      const y2 = Math.round(vert ? my + len / 2 : my);
+      if (buildings.some((b) => mx > b.x - 16 && mx < b.x + b.w + 16 && my > b.y - 16 && my < b.y + b.h + 16)) continue;
+      if (dist(mx, my, hqs.blue.x, hqs.blue.y) < 120 || dist(mx, my, hqs.red.x, hqs.red.y) < 120) continue;
+      walls.push({ id: wid++, x1, y1, x2, y2 });
+    }
+
+    // 7. Tree Groves
+    const trees = [];
+    const clusters = Math.max(4, Math.round(preset.treeClusters * theme.treeMult));
+    let tid = 1;
+    for (let c = 0; c < clusters; c++) {
+      const ax = rng.range(140, WORLD_W - 140);
+      const ay = rng.range(110, WORLD_H - 110);
+      if (dist(ax, ay, hqs.blue.x, hqs.blue.y) < 130 || dist(ax, ay, hqs.red.x, hqs.red.y) < 130) continue;
+      const n = rng.int(4, 6);
+      const spread = rng.range(58, 102);
+      for (let i = 0; i < n; i++) {
+        const ang = (i / n) * Math.PI * 2 + rng.range(-0.35, 0.35);
+        const rad = rng.range(18, spread);
+        const x = clamp(ax + Math.cos(ang) * rad, 65, WORLD_W - 65);
+        const y = clamp(ay + Math.sin(ang) * rad, 65, WORLD_H - 65);
+        if (sectors.some((s) => dist(x, y, s.x, s.y) < 42)) continue;
+        if (buildings.some((b) => x > b.x - 20 && x < b.x + b.w + 20 && y > b.y - 20 && y < b.y + b.h + 20)) continue;
+        trees.push({ id: tid++, x: Math.round(x), y: Math.round(y), r: Math.round(rng.range(12, 18)), fallen: false, fallAngle: rng.range(0, Math.PI) });
+      }
+    }
+
+    return { seed: normSeed, sizeId: preset.id, themeName: theme.name, width: WORLD_W, height: WORLD_H, hills, roadEdges, sectors, buildings, walls, trees, hqs };
   }
 
   // --- Macro AI Commander Profiles & Labels ---
@@ -878,6 +1139,8 @@
         ? combatSquads.reduce((sum, s) => sum + s.ammo, 0) / combatSquads.length
         : 100;
 
+      const activeAirdrops = (g.airdrops || []).filter((d) => d.phase === 'landed' || (d.phase === 'falling' && d.fallTimer <= 5.5));
+
       return {
         mySquads,
         combatSquads,
@@ -894,6 +1157,7 @@
         enemyAirActive,
         spottedCount,
         intelPoints,
+        activeAirdrops,
         focusSector: bestSec
       };
     }
@@ -1020,6 +1284,21 @@
       const home = g.map.hqs[this.team];
       const flankersAllowed = this.posture === 'FLANK_CUT' || (this.posture === 'ASSAULT' && Math.random() < this.profile.flankChance);
 
+      // Pick up to 2 nearest mobile squads to race for active supply airdrops
+      const airdropTargets = new Map();
+      if (intel.activeAirdrops && intel.activeAirdrops.length > 0) {
+        const drop = intel.activeAirdrops[0];
+        const candidates = intel.mySquads
+          .filter((sq) => !sq.embarkedVehicleId && sq.ammo > 15 && ['technical', 'ifv', 'bmp', 'guerrilla', 'rifle'].includes(sq.type))
+          .map((sq) => {
+            const c = g.getSquadCenter(sq);
+            return { sq, d: dist(c.x, c.y, drop.x, drop.y) };
+          })
+          .sort((a, b) => a.d - b.d)
+          .slice(0, 2);
+        for (const it of candidates) airdropTargets.set(it.sq.id, drop);
+      }
+
       let combatIdx = 0;
       for (const sq of intel.mySquads) {
         if (sq.embarkedVehicleId) continue;
@@ -1030,6 +1309,15 @@
           const safe = g.findNearestEvacPoint(this.team, c.x, c.y);
           if (dist(c.x, c.y, safe.x, safe.y) > 85) {
             g.issueSquadMove(sq, safe.x + rand(-25, 25), safe.y + rand(-25, 25));
+          }
+          continue;
+        }
+
+        // Contest random supply airdrop!
+        const dropTarget = airdropTargets.get(sq.id);
+        if (dropTarget) {
+          if (dist(c.x, c.y, dropTarget.x, dropTarget.y) > 36) {
+            g.issueSquadMove(sq, dropTarget.x + rand(-18, 18), dropTarget.y + rand(-18, 18));
           }
           continue;
         }
@@ -1237,6 +1525,9 @@
       this.playerFactionId = 'west';
       this.enemyFactionId = 'east';
       this.difficulty = 'veteran';
+      this.mapSize = 'standard';
+      this.mapSeed = generateRandomSeed();
+      this.baseTickets = MAP_SIZES.standard.tickets;
       this.tool = 'command'; // command | flank | ied | tunnel
       this.running = false;
       this.gameOver = false;
@@ -1287,8 +1578,26 @@
       requestAnimationFrame((t) => this.loop(t));
     }
 
+    syncMapMetaUI() {
+      const preset = MAP_SIZES[this.mapSize] || MAP_SIZES.standard;
+      const seedEl = document.getElementById('minimap-seed');
+      if (seedEl) seedEl.textContent = `${this.mapSeed} · ${preset.name}`;
+      const tagEl = document.getElementById('seed-preview-tag');
+      if (tagEl) tagEl.textContent = `${preset.name} · ${this.mapSeed}`;
+      const manualEl = document.getElementById('manual-map-info');
+      if (manualEl) {
+        const theme = this.map?.themeName || '随机地形';
+        manualEl.textContent = `当前地图：${preset.name}（${WORLD_W}×${WORLD_H}）· ${theme} · 种子 ${this.mapSeed}`;
+      }
+      const inputEl = document.getElementById('map-seed-input');
+      if (inputEl && document.activeElement !== inputEl && !inputEl.value && this.mapSeed !== 'CLASSIC') {
+        inputEl.placeholder = `留空随机（如 ${this.mapSeed}）`;
+      }
+    }
+
     resetWorld() {
-      this.map = generateMap();
+      const preset = applyMapDimensions(this.mapSize);
+      this.map = generateMap(this.mapSeed, preset.id);
       this.squads = [];
       this.soldiers = [];
       this.foxholes = [];
@@ -1303,6 +1612,8 @@
       this.smokes = [];
       this.artillery = [];
       this.supplyTrucks = [];
+      this.airdrops = [];
+      this.airdropTimer = rand(18, 24);
       this.lastSeen = new Map(); // enemySquadId -> { x, y, nato, label, t, maxT }
       this.soundRipples = [];
       this.radioLog = [];
@@ -1317,8 +1628,9 @@
       this.influenceGrid = new Float32Array(GRID_COLS * GRID_ROWS);
       this.visionGrid = new Uint8Array(VIS_COLS * VIS_ROWS);
 
+      this.baseTickets = preset.tickets;
       this.supply = { blue: this.mode === 'defense' ? 230 : 150, red: 135 };
-      this.tickets = { blue: 120, red: 120 };
+      this.tickets = { blue: preset.tickets, red: preset.tickets };
       this.supportCd = { blue: 0, red: 0 };
       this.airCd = { blue: 0, red: 0 };
       this.blueIncomeRate = 5.0;
@@ -1350,44 +1662,52 @@
         foxholesDug: 0,
         tanksDestroyed: 0,
         fpvsIntercepted: 0,
-        airStrikesCalled: 0
+        airStrikesCalled: 0,
+        airdropsCaptured: 0,
+        enemyAirdropsCaptured: 0
       };
 
       this.enemyFactionId = this.playerFactionId === 'west' ? 'east' : 'west';
       this.redCommander = new StrategicCommander(this, RED, this.enemyFactionId, this.difficulty);
       this.blueCommander = new StrategicCommander(this, BLUE, this.playerFactionId, 'veteran');
 
+      const secB = this.map.sectors.find((s) => s.id === 'B') || this.map.sectors[Math.floor(this.map.sectors.length / 2)];
       if (this.mode === 'defense') {
-        this.map.sectors[0].owner = BLUE; this.map.sectors[0].capture = 100;
-        this.map.sectors[1].owner = BLUE; this.map.sectors[1].capture = 100;
-        this.map.sectors[2].owner = RED;  this.map.sectors[2].capture = -100;
+        this.map.sectors.forEach((sec) => {
+          if (sec.x <= WORLD_W * 0.56) { sec.owner = BLUE; sec.capture = 100; }
+          else { sec.owner = RED; sec.capture = -100; }
+        });
         this.foxholes.push(
-          { id: this.nextId++, team: BLUE, x: 678, y: 465, facing: 0, reinforced: true, progress: 1 },
-          { id: this.nextId++, team: BLUE, x: 678, y: 535, facing: 0, reinforced: true, progress: 1 }
+          { id: this.nextId++, team: BLUE, x: clamp(secB.x - 110, 120, WORLD_W - 120), y: clamp(secB.y - 35, 90, WORLD_H - 90), facing: 0, reinforced: true, progress: 1 },
+          { id: this.nextId++, team: BLUE, x: clamp(secB.x - 110, 120, WORLD_W - 120), y: clamp(secB.y + 35, 90, WORLD_H - 90), facing: 0, reinforced: true, progress: 1 }
         );
       }
 
+      const hqB = this.map.hqs.blue;
+      const hqR = this.map.hqs.red;
       const blueFac = FACTIONS[this.playerFactionId];
-      const spawnBaseX = this.mode === 'defense' ? 540 : 250;
+      const spawnBaseX = this.mode === 'defense' ? clamp(secB.x - 210, hqB.x + 80, WORLD_W * 0.44) : hqB.x + 125;
       blueFac.initial.forEach((uType, idx) => {
-        const y = 335 + idx * 108;
-        const sq = this.spawnSquad(BLUE, uType, spawnBaseX + (idx % 2) * 40, y);
+        const y = clamp(hqB.y - 165 + idx * 108, 120, WORLD_H - 120);
+        const sq = this.spawnSquad(BLUE, uType, spawnBaseX + (idx % 2) * 38, y);
         if (this.mode === 'frontlines') {
-          this.issueSquadMove(sq, 470 + (idx % 2) * 70, 300 + idx * 115);
+          const targetSec = this.map.sectors[idx % this.map.sectors.length] || secB;
+          this.issueSquadMove(sq, lerp(hqB.x, targetSec.x, 0.72) + (idx % 2) * 45, clamp(lerp(hqB.y, targetSec.y, 0.75) + (idx - 1.5) * 42, 95, WORLD_H - 95));
         } else {
-          this.issueSquadMove(sq, 645, idx === 0 ? 465 : 320 + idx * 95);
+          this.issueSquadMove(sq, clamp(secB.x - 135, 120, WORLD_W - 120), clamp(secB.y + (idx - 1.5) * 82, 95, WORLD_H - 95));
         }
       });
 
       if (this.mode === 'frontlines') {
         const redFac = FACTIONS[this.enemyFactionId];
         redFac.initial.forEach((uType, idx) => {
-          const y = 335 + idx * 108;
-          const sq = this.spawnSquad(RED, uType, 1345 - (idx % 2) * 38, y);
-          this.issueSquadMove(sq, 1080 - (idx % 2) * 70, 310 + idx * 115);
+          const y = clamp(hqR.y - 165 + idx * 108, 120, WORLD_H - 120);
+          const sq = this.spawnSquad(RED, uType, hqR.x - 125 - (idx % 2) * 38, y);
+          const targetSec = this.map.sectors[this.map.sectors.length - 1 - (idx % this.map.sectors.length)] || secB;
+          this.issueSquadMove(sq, lerp(hqR.x, targetSec.x, 0.72) - (idx % 2) * 45, clamp(lerp(hqR.y, targetSec.y, 0.75) + (idx - 1.5) * 42, 95, WORLD_H - 95));
         });
       } else {
-        this.spawnSquad(RED, 'rifle', 1330, 500);
+        this.spawnSquad(RED, 'rifle', hqR.x - 135, hqR.y);
       }
 
       if (this.squads.length > 0) this.selectedSquadId = this.squads[0].id;
@@ -1396,6 +1716,7 @@
       this.updateVisionGrid();
       this.recomputeFrontline();
       this.fitCameraToBattle();
+      this.syncMapMetaUI();
       this.setTool('command');
       this.updateSpecialButton();
       this.renderReinforceSheet();
@@ -1403,8 +1724,8 @@
       this.renderHud();
       this.postTicker(
         this.mode === 'defense'
-          ? '阵地死守筹备中：点「散兵坑」就地加固，点「画包抄」部署侧翼'
-          : '前线争夺开始：夺取 α/β/γ 连通补给线，暗纸区为战争迷雾（声波纹/残影 ?）'
+          ? `阵地死守开始（${preset.name}·${this.map.themeName}）：筹备布防并留意随机空投补给！`
+          : `前线争夺开始（${preset.name}·${this.map.themeName}）：种子 ${this.mapSeed}，夺点压线并争抢空投加分！`
       );
     }
 
@@ -1612,9 +1933,9 @@
       const fitFull = Math.min(this.viewW / WORLD_W, this.viewH / WORLD_H);
       this.cam.minZoom = Math.max(0.24, fitFull * 0.92);
       if (aspect < 0.85) {
-        this.cam.zoom = clamp(Math.max(fitFull * 1.48, 0.56), this.cam.minZoom, 1.2);
-        this.cam.x = this.mode === 'defense' ? 560 : 520;
-        this.cam.y = 500;
+        this.cam.zoom = clamp(Math.max(fitFull * 1.48, 0.54), this.cam.minZoom, 1.2);
+        this.cam.x = Math.round(WORLD_W * (this.mode === 'defense' ? 0.38 : 0.34));
+        this.cam.y = Math.round(WORLD_H * 0.50);
       } else {
         this.cam.zoom = clamp(fitFull * 1.04, this.cam.minZoom, 1.25);
         this.cam.x = WORLD_W / 2;
@@ -2039,7 +2360,43 @@
         });
       });
 
+      document.querySelectorAll('#map-size-picker .diff-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('#map-size-picker .diff-btn').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          this.mapSize = btn.dataset.size || 'standard';
+          this.syncMapMetaUI();
+        });
+      });
+
+      const seedInput = document.getElementById('map-seed-input');
+      if (seedInput) {
+        seedInput.addEventListener('input', () => {
+          const val = seedInput.value.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 16);
+          if (val) {
+            this.mapSeed = val;
+            this.syncMapMetaUI();
+          }
+        });
+      }
+
+      const seedRandBtn = document.getElementById('btn-seed-random');
+      if (seedRandBtn) {
+        seedRandBtn.addEventListener('click', () => {
+          this.mapSeed = generateRandomSeed();
+          if (seedInput) seedInput.value = this.mapSeed;
+          this.syncMapMetaUI();
+          this.sfx.play('pencil');
+        });
+      }
+
       document.getElementById('btn-launch').addEventListener('click', () => {
+        if (seedInput && seedInput.value.trim()) {
+          this.mapSeed = normalizeSeed(seedInput.value);
+          seedInput.value = this.mapSeed;
+        } else if (!this.mapSeed || this.mapSeed === 'CLASSIC') {
+          this.mapSeed = generateRandomSeed();
+        }
         document.getElementById('start-overlay').classList.add('hidden');
         document.getElementById('result-modal').classList.add('hidden');
         this.running = true;
@@ -2128,7 +2485,17 @@
         document.getElementById('start-overlay').classList.remove('hidden');
       });
 
+      const rematchSameBtn = document.getElementById('btn-rematch-same');
+      if (rematchSameBtn) {
+        rematchSameBtn.addEventListener('click', () => {
+          document.getElementById('result-modal').classList.add('hidden');
+          this.running = true; this.paused = false; this.resetWorld();
+        });
+      }
       document.getElementById('btn-rematch').addEventListener('click', () => {
+        this.mapSeed = generateRandomSeed();
+        const si = document.getElementById('map-seed-input');
+        if (si) si.value = this.mapSeed;
         document.getElementById('result-modal').classList.add('hidden');
         this.running = true; this.paused = false; this.resetWorld();
       });
@@ -2567,12 +2934,15 @@
     // --- Local Browser Save / Load System ---
     serializeState() {
       return {
-        version: '1.4',
+        version: '1.5',
         savedAt: Date.now(),
         mode: this.mode,
         playerFactionId: this.playerFactionId,
         enemyFactionId: this.enemyFactionId,
         difficulty: this.difficulty,
+        mapSeed: this.mapSeed,
+        mapSize: this.mapSize,
+        baseTickets: this.baseTickets,
         copilot: this.copilot,
         iconMode: this.iconMode,
         speed: this.speed,
@@ -2590,6 +2960,7 @@
         waveSpawnQueue: this.waveSpawnQueue,
         waveCheckTimer: this.waveCheckTimer,
         supplyTruckTimer: this.supplyTruckTimer,
+        airdropTimer: this.airdropTimer,
         stats: { ...this.stats },
         mapState: {
           sectors: this.map.sectors.map((s) => ({
@@ -2622,6 +2993,7 @@
         smokes: this.smokes.map((sm) => ({ ...sm })),
         artillery: this.artillery.map((a) => ({ ...a })),
         supplyTrucks: this.supplyTrucks.map((tr) => ({ ...tr })),
+        airdrops: (this.airdrops || []).map((d) => ({ ...d })),
         lastSeen: [...this.lastSeen.entries()],
         radioLog: this.radioLog.slice(-30),
         redCmd: this.redCommander ? {
@@ -2683,7 +3055,13 @@
         this.postTicker('该存档槽为空或已损坏', 'event', '存档');
         return false;
       }
-      this.map = generateMap();
+      this.mapSize = (data.mapSize && MAP_SIZES[data.mapSize]) ? data.mapSize : 'standard';
+      this.mapSeed = data.mapSeed ? String(data.mapSeed).toUpperCase() : 'CLASSIC';
+      const preset = applyMapDimensions(this.mapSize);
+      this.map = generateMap(this.mapSeed, this.mapSize);
+      this.influenceGrid = new Float32Array(GRID_COLS * GRID_ROWS);
+      this.visionGrid = new Uint8Array(VIS_COLS * VIS_ROWS);
+      this.baseTickets = data.baseTickets || preset.tickets;
       this.mode = data.mode || 'frontlines';
       this.playerFactionId = data.playerFactionId || 'west';
       this.enemyFactionId = data.enemyFactionId || (this.playerFactionId === 'west' ? 'east' : 'west');
@@ -2702,7 +3080,7 @@
       this.nextId = data.nextId || 1000;
       this.selectedSquadId = data.selectedSquadId || null;
       this.supply = { ...(data.supply || { blue: 150, red: 135 }) };
-      this.tickets = { ...(data.tickets || { blue: 120, red: 120 }) };
+      this.tickets = { ...(data.tickets || { blue: preset.tickets, red: preset.tickets }) };
       this.supportCd = { ...(data.supportCd || { blue: 0, red: 0 }) };
       this.airCd = { ...(data.airCd || { blue: 0, red: 0 }) };
       this.blueIncomeRate = data.blueIncomeRate || 5;
@@ -2711,10 +3089,12 @@
       this.waveSpawnQueue = data.waveSpawnQueue || 0;
       this.waveCheckTimer = data.waveCheckTimer || 0;
       this.supplyTruckTimer = data.supplyTruckTimer || 6;
+      this.airdropTimer = data.airdropTimer !== undefined ? data.airdropTimer : rand(18, 24);
       this.stats = {
         kills: 0, losses: 0, evacs: 0, ropeRescues: 0, lightBandages: 0,
         trucksDestroyed: 0, iedsTriggered: 0, iedsDefused: 0, foxholesDug: 0,
         tanksDestroyed: 0, fpvsIntercepted: 0, airStrikesCalled: 0,
+        airdropsCaptured: 0, enemyAirdropsCaptured: 0,
         ...(data.stats || {})
       };
       this.gameOver = false;
@@ -2780,6 +3160,7 @@
       this.smokes = (data.smokes || []).map((sm) => ({ ...sm }));
       this.artillery = (data.artillery || []).map((a) => ({ ...a }));
       this.supplyTrucks = (data.supplyTrucks || []).map((tr) => ({ ...tr }));
+      this.airdrops = (data.airdrops || []).map((d) => ({ ...d }));
       this.lastSeen = new Map(data.lastSeen || []);
       this.soundRipples = [];
       this.tracers = [];
@@ -2809,6 +3190,7 @@
       this.recomputeSupplyNetwork();
       this.updateVisionGrid();
       this.recomputeFrontline();
+      this.syncMapMetaUI();
       this.updateSpeedBtn();
       this.updateSpecialButton();
       this.setTool('command');
@@ -2860,7 +3242,8 @@
           const facName = FACTIONS[data.playerFactionId]?.name || data.playerFactionId;
           const dtStr = new Date(data.savedAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
           const modeInfo = data.mode === 'defense' ? `波次${data.wave || 0}/6` : `票${Math.ceil(data.tickets?.blue || 0)}:${Math.ceil(data.tickets?.red || 0)}`;
-          meta.textContent = `${facName} · ${modeInfo} · ${formatClock(data.elapsed)} · ${dtStr}`;
+          const mapTag = `${MAP_SIZES[data.mapSize]?.name || '标准'}/${data.mapSeed || 'CLASSIC'}`;
+          meta.textContent = `${facName} · ${modeInfo} · ${mapTag} · ${formatClock(data.elapsed)} · ${dtStr}`;
         } else {
           meta.textContent = '空槽位';
         }
@@ -3093,7 +3476,7 @@
       if (this.tunnels.length >= 2) { this.postTicker('地道出口已达上限（2处）'); return; }
       if (this.supply.blue < 45) { this.postTicker('补给不足：地道出口需 45 补给'); return; }
       this.supply.blue -= 45;
-      this.tunnels.push({ id: this.nextId++, x: clamp(wx, 180, WORLD_W - 140), y: clamp(wy, 90, WORLD_H - 90), team: BLUE });
+      this.tunnels.push({ id: this.nextId++, x: clamp(wx, WORLD_W * 0.11, WORLD_W * 0.91), y: clamp(wy, 90, WORLD_H - 90), team: BLUE });
       this.emitFactionRadio('soldier', '工兵组', 'tunnel');
       this.sfx.play('boom');
       this.setTool('command');
@@ -3158,6 +3541,15 @@
         return;
       }
       if (!selected) return;
+
+      // Tap active supply airdrop -> rush to contest!
+      const dropHit = (this.airdrops || []).find((d) => dist(wx, wy, d.x, d.y) <= 52);
+      if (dropHit && !enemyHit) {
+        this.issueSquadMove(selected, dropHit.x, dropHit.y, 'move');
+        this.postTicker(`📦 ${selected.label} 全速前去抢占空投（${dropHit.grid}）！`);
+        this.sfx.play('chirp');
+        return;
+      }
 
       // Dual-mode Drone Squad: FPV attack mode vs Recon mode
       if (selected.spec.role === 'recon') {
@@ -3235,6 +3627,7 @@
       this.updateSectors(dt);
       this.updateModeFlow(dt);
       this.updateSupplyTrucks(dt);
+      this.updateAirdrops(dt);
       this.updateReconDrones(dt);
       this.updateFpvDrones(dt);
       this.updateAirStrikes(dt);
@@ -3378,8 +3771,9 @@
       const pool = this.wave <= 2
         ? ['rifle', 'rifle', 'guerrilla', 'rpg']
         : (this.wave <= 4 ? ['rifle', 'mg', 'at', 'manpads', 'ifv', 'bmp', 'technical'] : ['rifle', 'at', 'manpads', 'bmp', 'abrams', 't90']);
-      const sq = this.spawnSquad(RED, pick(pool), 1490, rand(210, 790));
-      const sec = pick([this.map.sectors[1], this.map.sectors[0]]);
+      const sq = this.spawnSquad(RED, pick(pool), WORLD_W - 95, rand(WORLD_H * 0.18, WORLD_H * 0.82));
+      const blueSecs = this.map.sectors.filter((s) => s.owner !== RED);
+      const sec = pick(blueSecs.length > 0 ? blueSecs : this.map.sectors);
       this.issueSquadMove(sq, sec.x + rand(-40, 40), sec.y + rand(-40, 40));
     }
 
@@ -3427,6 +3821,125 @@
           }
           if (tr.team === BLUE) this.floatingTexts.push({ x: tr.x, y: tr.y - 10, text: '+弹药/补给', color: COLORS.olive, t: 1.5 });
           this.supplyTrucks.splice(i, 1);
+        }
+      }
+    }
+
+    spawnAirdrop(forcedX = null, forcedY = null) {
+      if (this.airdrops.length >= 2) return null;
+      let x = forcedX;
+      let y = forcedY;
+      if (x === null || y === null) {
+        x = WORLD_W * 0.5;
+        y = WORLD_H * 0.5;
+        for (let attempt = 0; attempt < 15; attempt++) {
+          const cx = rand(WORLD_W * 0.28, WORLD_W * 0.72);
+          const cy = rand(WORLD_H * 0.16, WORLD_H * 0.84);
+          const hitBldg = this.map.buildings.some((b) => cx > b.x - 28 && cx < b.x + b.w + 28 && cy > b.y - 28 && cy < b.y + b.h + 28);
+          const nearHq = dist(cx, cy, this.map.hqs.blue.x, this.map.hqs.blue.y) < 160 || dist(cx, cy, this.map.hqs.red.x, this.map.hqs.red.y) < 160;
+          const nearDrop = this.airdrops.some((d) => dist(cx, cy, d.x, d.y) < 180);
+          if (!hitBldg && !nearHq && !nearDrop) { x = cx; y = cy; break; }
+        }
+      }
+      const drop = {
+        id: this.nextId++,
+        x: Math.round(x),
+        y: Math.round(y),
+        phase: 'falling',
+        fallTimer: 6.0,
+        maxFall: 6.0,
+        life: 75,
+        capture: 0, // -100 RED ... +100 BLUE
+        radius: 58,
+        scoreBonus: 12,
+        supplyBonus: this.mode === 'defense' ? 90 : 70,
+        grid: worldToGridCode(x, y)
+      };
+      this.airdrops.push(drop);
+      const rewardTxt = this.mode === 'defense' ? `+${drop.supplyBonus}补给` : `+${drop.scoreBonus}分 / +${drop.supplyBonus}补给`;
+      this.postTicker(`📦 空投预警：补给箱正降落于 ${drop.grid}！抢占立即 ${rewardTxt}`, 'event', '空投');
+      this.sfx.play('chirp');
+      return drop;
+    }
+
+    updateAirdrops(dt) {
+      const preset = MAP_SIZES[this.mapSize] || MAP_SIZES.standard;
+      this.airdropTimer -= dt;
+      if (this.airdropTimer <= 0) {
+        this.spawnAirdrop();
+        this.airdropTimer = preset.airdropInterval * rand(0.85, 1.15);
+      }
+
+      for (let i = this.airdrops.length - 1; i >= 0; i--) {
+        const d = this.airdrops[i];
+        if (d.phase === 'falling') {
+          d.fallTimer -= dt;
+          if (d.fallTimer <= 0) {
+            d.fallTimer = 0;
+            d.phase = 'landed';
+            this.particles.push({ x: d.x, y: d.y, r: 8, maxR: d.radius, color: '#f2b632', ring: true, t: 0.7, maxT: 0.7 });
+            const rewardTxt = this.mode === 'defense' ? `+${d.supplyBonus}补给` : `+${d.scoreBonus}分`;
+            this.postTicker(`📦 空投箱已落地（${d.grid}）！速派部队抢占 ${rewardTxt}`, 'event', '空投');
+            this.sfx.play('chirp');
+          }
+          continue;
+        }
+
+        d.life -= dt;
+        if (d.life <= 0) {
+          this.postTicker(`📦 空投箱（${d.grid}）已失效撤离`, 'event', '空投');
+          this.airdrops.splice(i, 1);
+          continue;
+        }
+
+        let bCount = 0;
+        let rCount = 0;
+        for (const s of this.soldiers) {
+          if (s.state !== 'alive' || s.embarked) continue;
+          if (dist(s.x, s.y, d.x, d.y) <= d.radius) {
+            if (s.team === BLUE) bCount += s.spec.armor ? 2 : 1;
+            else rCount += s.spec.armor ? 2 : 1;
+            if (!s.thought || s.thoughtTimer <= 0.2) {
+              this.setThought(s, '抢空投', 1.4);
+            }
+          }
+        }
+        if (bCount !== rCount) {
+          d.capture = clamp(d.capture + Math.sign(bCount - rCount) * Math.min(3, Math.abs(bCount - rCount)) * 30 * dt, -100, 100);
+        }
+
+        if (d.capture >= 100 || d.capture <= -100) {
+          const winner = d.capture >= 100 ? BLUE : RED;
+          this.supply[winner] = Math.min(600, this.supply[winner] + d.supplyBonus);
+          if (this.mode === 'frontlines') {
+            this.tickets[winner] = Math.min(this.baseTickets + 60, this.tickets[winner] + d.scoreBonus);
+          }
+          // Refill nearby winning squads ammo & +1 drone stock for recon
+          for (const sq of this.squads) {
+            if (sq.team !== winner || sq.dead) continue;
+            const c = this.getSquadCenter(sq);
+            if (dist(c.x, c.y, d.x, d.y) <= 140) {
+              sq.ammo = 100;
+              sq.grenadesLeft = sq.spec.grenades || 0;
+              sq.smokesLeft = sq.spec.smokes || 0;
+              if (sq.spec.droneStock) sq.droneStock = Math.min(sq.spec.droneStock, sq.droneStock + 1);
+            }
+          }
+          if (winner === BLUE) this.stats.airdropsCaptured++;
+          else this.stats.enemyAirdropsCaptured++;
+
+          this.particles.push({ x: d.x, y: d.y, r: 10, maxR: 76, color: '#f2b632', ring: true, t: 0.85, maxT: 0.85 });
+          const fTxt = this.mode === 'frontlines' ? `+${d.scoreBonus}分 +${d.supplyBonus}补给` : `+${d.supplyBonus}补给 弹药满`;
+          this.floatingTexts.push({ x: d.x, y: d.y - 16, text: fTxt, color: winner === BLUE ? '#b87600' : COLORS.red, t: 2.2 });
+          this.postTicker(
+            winner === BLUE
+              ? `🎉 我军夺得空投（${d.grid}）！${fTxt}，附近弹药补满`
+              : `⚠ 敌军抢走空投（${d.grid}）！${this.mode === 'frontlines' ? `敌方 +${d.scoreBonus}分` : `+${d.supplyBonus}补给`}`,
+            'event',
+            '空投'
+          );
+          this.sfx.play('chirp');
+          this.airdrops.splice(i, 1);
         }
       }
     }
@@ -4295,7 +4808,7 @@
         if (dist(s.x, s.y, dest.x, dest.y) <= 44) {
           wounded.state = 'alive'; wounded.hp = wounded.maxHp * 0.75;
           if (wounded.ticketEscrowed && this.mode === 'frontlines') {
-            this.tickets[s.team] = Math.min(120, this.tickets[s.team] + 1);
+            this.tickets[s.team] = Math.min(Math.max(this.baseTickets, this.tickets[s.team]) + 1, this.tickets[s.team] + 1);
             wounded.ticketEscrowed = false;
           }
           this.supply[s.team] = Math.min(600, this.supply[s.team] + 15);
@@ -4492,11 +5005,14 @@
 
     recomputeFrontline() {
       const cw = WORLD_W / GRID_COLS, ch = WORLD_H / GRID_ROWS;
+      const hqB = this.map.hqs.blue;
+      const hqR = this.map.hqs.red;
+      const hqRad = WORLD_W * 0.42;
       this.influenceGrid.fill(0);
       for (let gy = 0; gy < GRID_ROWS; gy++) {
         for (let gx = 0; gx < GRID_COLS; gx++) {
           const px = (gx + 0.5) * cw, py = (gy + 0.5) * ch;
-          let val = Math.max(0, 1 - dist(px, py, 115, 500) / 680) * 1.6 - Math.max(0, 1 - dist(px, py, 1485, 500) / 680) * 1.6;
+          let val = Math.max(0, 1 - dist(px, py, hqB.x, hqB.y) / hqRad) * 1.6 - Math.max(0, 1 - dist(px, py, hqR.x, hqR.y) / hqRad) * 1.6;
           for (const sec of this.map.sectors) val += (sec.capture / 100) * Math.max(0, 1 - dist(px, py, sec.x, sec.y) / 360) * 2.2;
           for (const sq of this.squads) {
             if (sq.dead) continue;
@@ -4524,12 +5040,13 @@
 
     finishGame(victory, message) {
       this.gameOver = true; this.running = false;
+      const preset = MAP_SIZES[this.mapSize] || MAP_SIZES.standard;
       document.getElementById('result-stamp').textContent = victory ? '战役胜利' : '防线失守';
       document.getElementById('result-title').textContent = victory ? '作战成功' : '作战失败';
-      document.getElementById('result-sub').textContent = message;
+      document.getElementById('result-sub').textContent = `${message}（${preset.name}·${this.map.themeName || ''}·种子 ${this.mapSeed}）`;
       document.getElementById('result-stats').innerHTML = `
-        <div class="stat-box"><span>歼灭敌军</span><strong>${this.stats.kills}</strong></div>
-        <div class="stat-box"><span>我军阵亡</span><strong>${this.stats.losses}</strong></div>
+        <div class="stat-box"><span>歼灭 / 阵亡</span><strong>${this.stats.kills}/${this.stats.losses}</strong></div>
+        <div class="stat-box"><span>空投抢夺 (我/敌)</span><strong>${this.stats.airdropsCaptured || 0}/${this.stats.enemyAirdropsCaptured || 0}</strong></div>
         <div class="stat-box"><span>摧毁坦克 / 拦截FPV</span><strong>${this.stats.tanksDestroyed || 0}/${this.stats.fpvsIntercepted || 0}</strong></div>
         <div class="stat-box"><span>重伤后送保票</span><strong>${this.stats.evacs}</strong></div>
         <div class="stat-box"><span>毁敌补给车 / IED引爆</span><strong>${this.stats.trucksDestroyed}/${this.stats.iedsTriggered}</strong></div>
@@ -4573,6 +5090,7 @@
       this.drawBuildings(ctx);
       this.drawSupplyTrucks(ctx);
       this.drawFogOfWar(ctx);
+      this.drawAirdrops(ctx);
       this.drawGhostsAndRipples(ctx);
       this.drawSelectedRings(ctx);
       this.drawSoldiers(ctx);
@@ -4614,8 +5132,10 @@
       ctx.stroke();
 
       ctx.fillStyle = 'rgba(72,61,45,0.52)'; ctx.font = 'bold 12px ui-monospace, monospace';
-      for (let i = 0; i < 10; i++) ctx.fillText(String.fromCharCode(65 + i), i * 160 + 8, 16);
-      for (let j = 0; j < 6; j++) ctx.fillText(String(j + 1), 8, j * 166 + 22);
+      const cols = Math.ceil(WORLD_W / 160);
+      const rows = Math.ceil(WORLD_H / 166);
+      for (let i = 0; i < cols; i++) ctx.fillText(String.fromCharCode(65 + i), i * 160 + 8, 16);
+      for (let j = 0; j < rows; j++) ctx.fillText(String(j + 1), 8, j * 166 + 22);
 
       for (const h of this.map.hills) {
         ctx.save(); ctx.translate(h.x, h.y); ctx.rotate(h.rot);
@@ -4844,6 +5364,147 @@
             ctx.fillRect(gx * cw, gy * ch, cw + 0.6, ch + 0.6);
           }
         }
+      }
+    }
+
+    drawAirdrops(ctx) {
+      if (!this.airdrops || this.airdrops.length === 0) return;
+      for (const d of this.airdrops) {
+        const pulse = 0.55 + 0.45 * Math.sin(this.elapsed * 7 + d.id);
+        ctx.save();
+
+        // Pulsing gold capture / landing zone ring (always visible through fog as global radar objective)
+        ctx.fillStyle = d.phase === 'falling'
+          ? `rgba(242, 182, 50, ${0.08 + 0.06 * pulse})`
+          : `rgba(242, 182, 50, ${0.12 + 0.08 * pulse})`;
+        ctx.strokeStyle = '#d99812';
+        ctx.lineWidth = d.phase === 'landed' ? 2.4 : 1.9;
+        ctx.setLineDash([7, 5]);
+        ctx.beginPath();
+        ctx.arc(d.x, d.y, d.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        if (d.phase === 'falling') {
+          const frac = clamp(d.fallTimer / Math.max(0.1, d.maxFall), 0, 1);
+          const lift = 96 * frac;
+
+          // Ground target crosshairs
+          ctx.strokeStyle = 'rgba(184, 118, 0, 0.72)';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(d.x - 14, d.y); ctx.lineTo(d.x + 14, d.y);
+          ctx.moveTo(d.x, d.y - 14); ctx.lineTo(d.x, d.y + 14);
+          ctx.stroke();
+
+          // Shrinking/darkening ground shadow
+          ctx.fillStyle = `rgba(35, 32, 27, ${0.16 + 0.24 * (1 - frac)})`;
+          ctx.beginPath();
+          ctx.ellipse(d.x, d.y + 2, 14 - 5 * frac, 7 - 2 * frac, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Descending parachute + shroud lines + hanging crate
+          const cx = d.x + Math.sin(this.elapsed * 3.5 + d.id) * 6 * frac;
+          const cy = d.y - lift;
+
+          // Shroud lines
+          ctx.strokeStyle = 'rgba(35, 32, 27, 0.65)';
+          ctx.lineWidth = 1.1;
+          ctx.beginPath();
+          ctx.moveTo(cx - 16, cy - 22); ctx.lineTo(cx - 6, cy - 6);
+          ctx.moveTo(cx + 16, cy - 22); ctx.lineTo(cx + 6, cy - 6);
+          ctx.moveTo(cx, cy - 26); ctx.lineTo(cx, cy - 6);
+          ctx.stroke();
+
+          // Parachute canopy (cream & gold stripes)
+          ctx.fillStyle = '#f8f5ec';
+          ctx.strokeStyle = '#23201b';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.arc(cx, cy - 22, 17, Math.PI, 0, false);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#f2b632';
+          ctx.beginPath();
+          ctx.arc(cx, cy - 22, 17, Math.PI * 1.32, Math.PI * 1.68, false);
+          ctx.lineTo(cx, cy - 22);
+          ctx.closePath();
+          ctx.fill();
+
+          // Crate
+          ctx.fillStyle = '#4f6d3a';
+          ctx.strokeStyle = '#23201b';
+          ctx.lineWidth = 1.6;
+          ctx.fillRect(cx - 9, cy - 7, 18, 14);
+          ctx.strokeRect(cx - 9, cy - 7, 18, 14);
+          ctx.strokeStyle = '#f2b632';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(cx - 9, cy); ctx.lineTo(cx + 9, cy);
+          ctx.moveTo(cx, cy - 7); ctx.lineTo(cx, cy + 7);
+          ctx.stroke();
+
+          // Countdown badge
+          const label = `空投 ${d.fallTimer.toFixed(1)}s`;
+          ctx.font = 'bold 10px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          const tw = ctx.measureText(label).width + 12;
+          ctx.fillStyle = 'rgba(25, 40, 56, 0.9)';
+          ctx.beginPath(); ctx.roundRect(d.x - tw / 2, d.y + 18, tw, 17, 3); ctx.fill();
+          ctx.strokeStyle = '#f2b632'; ctx.lineWidth = 1.1; ctx.stroke();
+          ctx.fillStyle = '#f8f5ec';
+          ctx.fillText(label, d.x, d.y + 26.8);
+        } else {
+          // Capture progress arc
+          if (Math.abs(d.capture) > 2) {
+            ctx.strokeStyle = d.capture > 0 ? COLORS.blue : COLORS.red;
+            ctx.lineWidth = 4.2;
+            ctx.beginPath();
+            ctx.arc(d.x, d.y, d.radius + 4, -Math.PI / 2, -Math.PI / 2 + (Math.abs(d.capture) / 100) * Math.PI * 2);
+            ctx.stroke();
+          }
+
+          // Folded silk parachute beside crate
+          ctx.fillStyle = 'rgba(248, 245, 236, 0.92)';
+          ctx.strokeStyle = 'rgba(35, 32, 27, 0.55)';
+          ctx.lineWidth = 1.1;
+          ctx.beginPath();
+          ctx.ellipse(d.x + 15, d.y + 5, 10, 6, 0.35, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          // Grounded military supply crate with gold cross-bands
+          ctx.fillStyle = 'rgba(25, 22, 18, 0.28)';
+          ctx.fillRect(d.x - 10, d.y - 7, 24, 18);
+          ctx.fillStyle = '#4f6d3a';
+          ctx.strokeStyle = '#23201b';
+          ctx.lineWidth = 1.8;
+          ctx.fillRect(d.x - 12, d.y - 9, 24, 18);
+          ctx.strokeRect(d.x - 12, d.y - 9, 24, 18);
+          ctx.strokeStyle = '#f2b632';
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.moveTo(d.x - 12, d.y); ctx.lineTo(d.x + 12, d.y);
+          ctx.moveTo(d.x, d.y - 9); ctx.lineTo(d.x, d.y + 9);
+          ctx.stroke();
+
+          // Bold reward pill above crate
+          const label = this.mode === 'defense' ? `+${d.supplyBonus}补给` : `空投 +${d.scoreBonus}分`;
+          ctx.font = 'bold 10px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          const tw = ctx.measureText(label).width + 12;
+          ctx.fillStyle = 'rgba(25, 36, 48, 0.92)';
+          ctx.beginPath(); ctx.roundRect(d.x - tw / 2, d.y - 29, tw, 17, 3); ctx.fill();
+          ctx.strokeStyle = '#f2b632'; ctx.lineWidth = 1.2; ctx.stroke();
+          ctx.fillStyle = '#ffd56b';
+          ctx.fillText(label, d.x, d.y - 20.2);
+        }
+
+        ctx.restore();
       }
     }
 
@@ -5528,6 +6189,26 @@
       }
       for (const g of this.lastSeen.values()) {
         m.fillStyle = 'rgba(181,51,40,0.5)'; m.fillRect(g.x * sx - 1, g.y * sy - 1, 2.5, 2.5);
+      }
+      if (this.airdrops && this.airdrops.length > 0) {
+        const pulse = 0.7 + 0.3 * Math.sin(this.elapsed * 8);
+        for (const d of this.airdrops) {
+          const dx = d.x * sx, dy = d.y * sy;
+          const r = 3.2 + pulse * 1.4;
+          m.save();
+          m.fillStyle = '#f2b632';
+          m.strokeStyle = '#23201b';
+          m.lineWidth = 1;
+          m.beginPath();
+          m.moveTo(dx, dy - r);
+          m.lineTo(dx + r, dy);
+          m.lineTo(dx, dy + r);
+          m.lineTo(dx - r, dy);
+          m.closePath();
+          m.fill();
+          m.stroke();
+          m.restore();
+        }
       }
       const vx = (this.cam.x - this.viewW / (2 * this.cam.zoom)) * sx;
       const vy = (this.cam.y - this.viewH / (2 * this.cam.zoom)) * sy;

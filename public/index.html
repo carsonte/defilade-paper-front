@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>Defilade · 纸上战线 v1.4</title>
-  <meta name="description" content="俯视角纸面战术地图即时战略：WARNO C2高识别兵牌、16兵种矢量剪影/北约军标切换、单兵自主战术思考、主战坦克方向装甲、双模FPV与空袭防空。" />
+  <title>Defilade · 纸上战线 v1.5</title>
+  <meta name="description" content="俯视角纸面战术地图即时战略：随机种子地形与三档地图规模、随机空投争夺加分、WARNO C2高识别兵牌、16兵种矢量剪影/北约切换与单兵自主思考。" />
   <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
@@ -99,6 +99,7 @@
       <!-- Mini-Map / Radar -->
       <div id="minimap-wrap" class="minimap-wrap" title="点击或拖动小地图跳转视角">
         <canvas id="minimap-canvas" width="128" height="80"></canvas>
+        <div id="minimap-seed" class="minimap-seed">DF-00000 · 标准</div>
       </div>
 
       <!-- Floating Map Zoom Controls -->
@@ -165,21 +166,35 @@
     <!-- Start / Mission Briefing Overlay -->
     <div id="start-overlay" class="overlay">
       <div class="paper-modal start-modal">
-        <div class="modal-stamp">高识别 C2 · v1.4</div>
+        <div class="modal-stamp">随机地图 · 空投争夺 · v1.5</div>
         <h1>Defilade · 纸上战线</h1>
-        <p class="modal-sub">WARNO C2 高识别兵牌 · 16兵种矢量剪影/北约切换 · 单兵自主战术思考 · 主战坦克方向装甲 · 双模FPV与空袭防空。</p>
+        <p class="modal-sub">随机种子地形与三档战场规模 · 双方争抢空投补给加分 · WARNO C2高识别兵牌 · 单兵自主战术思考。</p>
 
         <div class="picker-group">
           <span class="picker-label">作战模式</span>
           <div class="seg-row" id="mode-picker">
             <button class="seg-btn active" type="button" data-mode="frontlines">
               <strong>前线争夺</strong>
-              <small>推线断补给 · 120票</small>
+              <small>推线抢空投 · 夺点扣票</small>
             </button>
             <button class="seg-btn" type="button" data-mode="defense">
               <strong>阵地死守</strong>
               <small>布防筹备 · 抵御6波</small>
             </button>
+          </div>
+        </div>
+
+        <div class="picker-group">
+          <span class="picker-label">战场规模与地图种子</span>
+          <div class="diff-row" id="map-size-picker">
+            <button class="diff-btn" type="button" data-size="small">小型 · 3点快攻</button>
+            <button class="diff-btn active" type="button" data-size="standard">标准 · 3点均衡</button>
+            <button class="diff-btn" type="button" data-size="large">大型 · 5点纵深</button>
+          </div>
+          <div class="seed-row">
+            <input id="map-seed-input" class="seed-input" type="text" maxlength="16" placeholder="地图种子（留空随机）" aria-label="地图种子" />
+            <button id="btn-seed-random" class="seed-btn" type="button" title="生成随机种子">🎲 随机</button>
+            <span id="seed-preview-tag" class="seed-tag">标准 · 随机</span>
           </div>
         </div>
 
@@ -243,12 +258,14 @@
     <div id="manual-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="manual-title">
       <div class="paper-modal manual-modal">
         <div class="modal-head">
-          <h2 id="manual-title">v1.4 战术图例与操作说明</h2>
+          <h2 id="manual-title">v1.5 战术图例与操作说明</h2>
           <button id="btn-close-manual" class="mini-btn" type="button">关闭</button>
         </div>
+        <div id="manual-map-info" class="manual-map-info">当前地图：标准 · DF-00000</div>
         <div class="legend-grid">
+          <div class="legend-item"><span class="lg-chip lg-airdrop"></span><span><strong>随机空投补给箱</strong>：金框降落伞落地后双方均可抢占，夺得方立即 <strong>+12分 / +70补给 / 圈内弹药补满</strong>（防卫模式 +90补给）</span></div>
           <div class="legend-item"><span class="lg-chip lg-blue"></span><span><strong>WARNO C2 兵牌</strong>：蓝/红实心牌 + 左侧职能色带 + 血/弹双条 + 选中金框与射程圈；顶栏一键切换 <strong>剪影 / 北约</strong></span></div>
-          <div class="legend-item"><span class="lg-chip lg-fog"></span><span>放大地图可见<strong>单兵圆点</strong>与<strong>单兵自主思考</strong>：<code>找掩体 / 换位 / 压制 / 后撤 / 躲雷! / 掩护 / 跃进 / 抛绳救 / 抢修</code></span></div>
+          <div class="legend-item"><span class="lg-chip lg-fog"></span><span>放大地图可见<strong>单兵圆点</strong>与<strong>单兵自主思考</strong>：<code>找掩体 / 换位 / 压制 / 后撤 / 躲雷! / 抢空投 / 抛绳救 / 抢修</code></span></div>
           <div class="legend-item"><span class="lg-chip lg-road"></span><span>蓝色实线=补给连通公路；红色虚线=被截断孤立区；暗纸区=战争迷雾（残影 <strong>?</strong> / 红圈声波）</span></div>
           <div class="legend-item"><span class="lg-chip lg-light"></span><span>黄十字=轻伤（绳救/原地包扎4s起立，不扣票）；红十字=重伤（<strong>预扣1票</strong>，担架后送<strong>返票+补给</strong>）</span></div>
           <div class="legend-item"><span class="lg-chip lg-trench"></span><span>主战坦克<strong>正面重甲</strong>（自动对准反甲威胁）；侧后受击 <strong>!侧甲</strong>(1.55×)，攻顶 <strong>!攻顶</strong>(1.4×)，高耗弹</span></div>
@@ -256,13 +273,14 @@
           <div class="legend-item"><span class="lg-chip lg-crit"></span><span>无人机班<strong>双模</strong>（点「切FPV」切换侦察/自爆）；空袭/导弹/蜂群支援可被便携防空与车载防空<strong>拦截</strong></span></div>
         </div>
         <ul class="manual-tips">
+          <li><strong>随机种子 + 三档地图大小</strong>：开局可选 <code>小型(3点) / 标准(3点) / 大型(5点)</code> 并输入自定义种子复现相同地形，小地图底部实时显示当前种子。</li>
           <li><strong>底栏队伍卡</strong>：深蓝战术卡片带职能色带（步兵蓝/装甲绿/反甲防空琥珀/医疗无人机青/FPV红）、矢量剪影、单兵圆点与血/弹双条。</li>
           <li><strong>分类增援面板</strong>：点「增援」按 <code>步兵 / 装甲 / 支援</code> 页签呼叫坦克、防空与空袭支援。</li>
-          <li><strong>电台与本地存档</strong>：点击「电台」展开 30 条记录；「💾」支持自动与 3 个手动存档槽（兼容旧版）。</li>
+          <li><strong>电台与本地存档</strong>：点击「电台」展开 30 条记录；「💾」保存地图种子、规模与空投状态（兼容读取 v1.2–v1.4 经典地图存档）。</li>
           <li><strong>快捷键（桌面）</strong>：右键强制下令，滚轮缩放，<code>Space</code> 暂停/继续，<code>1–9</code> 切换小队。</li>
         </ul>
         <div class="manual-actions">
-          <button id="btn-restart-from-manual" class="secondary-cta" type="button">重新开局 / 换阵营</button>
+          <button id="btn-restart-from-manual" class="secondary-cta" type="button">重新开局 / 换地图</button>
           <button id="btn-resume-from-manual" class="primary-cta" type="button">返回战场</button>
         </div>
       </div>
@@ -275,9 +293,10 @@
         <h2 id="result-title">战斗结束</h2>
         <p id="result-sub" class="modal-sub"></p>
         <div id="result-stats" class="stats-grid"></div>
-        <div class="manual-actions">
+        <div class="manual-actions result-actions">
           <button id="btn-switch-faction" class="secondary-cta" type="button">切换阵营</button>
-          <button id="btn-rematch" class="primary-cta" type="button">再来一局</button>
+          <button id="btn-rematch-same" class="secondary-cta" type="button">同图重开</button>
+          <button id="btn-rematch" class="primary-cta" type="button">新图再来</button>
         </div>
       </div>
     </div>

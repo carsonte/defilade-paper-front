@@ -1300,4 +1300,97 @@ html, body {
   .hud-btn { padding: 0 4px; font-size: 10.5px; height: 27px; min-width: 24px; }
   .hud-btn.icon-only { width: 24px; }
   #minimap-canvas { width: 88px; height: 55px; }
+  .minimap-seed { font-size: 8px; padding: 1px 2px; }
+  .start-modal { padding: 13px 12px; }
+  .start-modal .picker-group { margin-bottom: 8px; }
+  .start-modal .modal-sub { margin-bottom: 8px; }
+  .seed-tag { display: none; }
 }
+
+/* v1.5 Seeded Random Map & Supply Airdrop UI */
+.seed-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 6px;
+}
+.seed-input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px;
+  border: 1.2px solid rgba(35, 32, 27, 0.35);
+  border-radius: 4px;
+  background: #fffdf8;
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  outline: none;
+}
+.seed-input:focus {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 2px rgba(30, 90, 150, 0.14);
+}
+.seed-btn {
+  height: 30px;
+  padding: 0 9px;
+  border: 1.2px solid rgba(35, 32, 27, 0.4);
+  border-radius: 4px;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.seed-btn:active { background: var(--paper-warm); transform: translateY(1px); }
+.seed-tag {
+  font-size: 10px;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: var(--ink-soft);
+  background: rgba(35, 32, 27, 0.08);
+  padding: 4px 6px;
+  border-radius: 3px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.minimap-seed {
+  font-size: 9px;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  text-align: center;
+  padding: 2px 4px;
+  background: rgba(35, 32, 27, 0.84);
+  color: #f8f3e6;
+  letter-spacing: 0.03em;
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.manual-map-info {
+  display: inline-block;
+  margin-bottom: 9px;
+  padding: 3px 8px;
+  border-radius: 3px;
+  background: rgba(35, 32, 27, 0.09);
+  border: 1px solid rgba(35, 32, 27, 0.22);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.lg-chip.lg-airdrop {
+  background: #f2b632;
+  border: 1.5px solid #23201b;
+  box-shadow: 0 0 0 1px rgba(242, 182, 50, 0.45);
+}
+.result-actions {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
