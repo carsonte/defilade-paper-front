@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>Defilade · 纸上战线 v1.0</title>
+  <title>Defilade · 纸上战线 v1.1</title>
   <meta name="description" content="俯视角纸面战术地图即时战略：双层战争迷雾、方向遮蔽掩体、交替推进、弹药与可切断公路补给线、分级伤员后送、侦察无人机班与自动引爆公路IED。" />
   <link rel="stylesheet" href="./style.css" />
 </head>
@@ -52,6 +52,7 @@
     <div id="event-ticker" aria-live="polite">
       <span class="ticker-stamp">电报</span>
       <span id="ticker-text">等待展开作战地图…</span>
+      <span id="ai-posture-pill" class="posture-pill hidden" title="托管AI指挥官当前战略态势">策略:开局抢点</span>
       <button id="btn-start-wave-now" class="ticker-action hidden" type="button">立即接敌</button>
     </div>
 
@@ -129,9 +130,9 @@
     <!-- Start / Mission Briefing Overlay -->
     <div id="start-overlay" class="overlay">
       <div class="paper-modal start-modal">
-        <div class="modal-stamp">正式逻辑 · v1.0</div>
+        <div class="modal-stamp">战略AI · v1.1</div>
         <h1>Defilade · 纸上战线</h1>
-        <p class="modal-sub">双层战争迷雾 · 方向遮蔽角与交替推进 · 弹药/补给线 · 分级伤员后送 · 侦察无人机与自动引爆IED。</p>
+        <p class="modal-sub">宏观 AI 指挥官与微观智能步兵协同：双层迷雾 · 方向掩体 · 补给断线 · 分级后送 · 侦察机与自动 IED。</p>
 
         <div class="picker-group">
           <span class="picker-label">作战模式</span>
@@ -168,10 +169,19 @@
           </div>
         </div>
 
+        <div class="picker-group">
+          <span class="picker-label">AI 指挥官难度</span>
+          <div class="diff-row" id="difficulty-picker">
+            <button class="diff-btn" type="button" data-diff="recruit">新兵 · 慢节奏</button>
+            <button class="diff-btn active" type="button" data-diff="veteran">老练 · 公平博弈</button>
+            <button class="diff-btn" type="button" data-diff="elite">精锐 · 强包抄</button>
+          </div>
+        </div>
+
         <div class="gesture-hint">
           <span>单指点令 / 排查 ?</span>
           <span>切「画包抄」拖绘折线</span>
-          <span>双指缩放 / 随时暂停</span>
+          <span>点「托管」观 AI 对弈</span>
         </div>
 
         <button id="btn-launch" class="primary-cta" type="button">展开作战地图</button>
@@ -182,7 +192,7 @@
     <div id="manual-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="manual-title">
       <div class="paper-modal manual-modal">
         <div class="modal-head">
-          <h2 id="manual-title">v1.0 战术图例与操作说明</h2>
+          <h2 id="manual-title">v1.1 战术图例与操作说明</h2>
           <button id="btn-close-manual" class="mini-btn" type="button">关闭</button>
         </div>
         <div class="legend-grid">
@@ -195,9 +205,9 @@
           <div class="legend-item"><span class="lg-chip lg-ied"></span><span>叛军「埋IED」=公路隐蔽<strong>自动引爆</strong>（东方工兵靠近排雷）</span></div>
         </div>
         <ul class="manual-tips">
+          <li><strong>AI 指挥官（公平迷雾）</strong>：敌军与顶栏「托管」共用五阶段战略大脑（开局抢点/集结突破/迂回断补/固守反击/休整补弹），仅依据自身视野与记忆决策，会反制征兵、侧翼包抄并先侦察再砸炮。</li>
           <li><strong>侦察无人机班（占编制）</strong>：增援招募后，选中该班轻点目标即可派出无武装侦察机盘旋 15s，开雾并校准己方炮火。</li>
-          <li><strong>画包抄</strong>：选中「画包抄」在纸面上拖出折线，步兵班会沿路线迂回，接敌时自动分 A/B 组交替掩护推进。</li>
-          <li><strong>弹药约束</strong>：小队卡片内嵌弹药条（蓝=充足 / 琥珀=&lt;20%降速 / 红=哑火），靠近己方公路补给车即可补满。</li>
+          <li><strong>画包抄 / 弹药</strong>：拖出折线迂回接敌自动交替推进；卡片弹药条低于 20% 降速，0% 哑火，靠公路补给车回满。</li>
           <li><strong>快捷键（桌面）</strong>：右键强制下令，滚轮缩放，<code>Space</code> 暂停/继续，<code>1–9</code> 切换小队。</li>
         </ul>
         <div class="manual-actions">
