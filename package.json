@@ -1,0 +1,12 @@
+{
+  "name": "defilade-paper-mobile",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Defilade 纸上战线 — 俯视角纸面战术地图手机端网页原型",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

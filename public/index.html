@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Defilade · 纸上战线</title>
+  <meta name="description" content="俯视角纸面战术地图即时战略原型：智能步兵寻找掩体、自动发烟、飞扑躲雷、担架/绳索救援、手指画战壕与防空网拦截无人机。" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div id="app-shell">
+    <!-- Top Tactical Strip -->
+    <header id="top-hud" aria-label="战场顶栏">
+      <div class="hud-left">
+        <div id="score-widget" class="score-widget" title="双方战力票数与战线控制">
+          <span class="side-tag blue">我</span>
+          <span id="blue-tickets" class="num blue">120</span>
+          <div class="front-bar" aria-hidden="true">
+            <div id="front-bar-blue" class="front-bar-blue" style="width: 50%"></div>
+            <div id="front-bar-mid" class="front-bar-mid"></div>
+          </div>
+          <span id="red-tickets" class="num red">120</span>
+          <span class="side-tag red">敌</span>
+        </div>
+        <div id="wave-widget" class="wave-widget hidden">
+          <span id="wave-label" class="wave-label">筹备 18s</span>
+        </div>
+        <div class="supply-pill" title="补给点与每秒增长">
+          <span class="supply-icon" aria-hidden="true">◈</span>
+          <span id="supply-value" class="num">180</span>
+          <span id="supply-rate" class="rate">+7/s</span>
+        </div>
+      </div>
+
+      <div class="hud-right">
+        <button id="btn-speed" class="hud-btn" type="button" title="切换暂停/倍速" aria-label="暂停或倍速">
+          <span id="speed-label">1×</span>
+        </button>
+        <button id="btn-copilot" class="hud-btn" type="button" title="切换AI托管观察" aria-label="AI托管">
+          托管
+        </button>
+        <button id="btn-sound" class="hud-btn icon-only" type="button" title="切换音效" aria-label="音效开关">
+          🔇
+        </button>
+        <button id="btn-manual" class="hud-btn icon-only" type="button" title="战术图例与帮助" aria-label="帮助">
+          ?
+        </button>
+      </div>
+    </header>
+
+    <!-- Live Smart-AI Telegram Strip -->
+    <div id="event-ticker" aria-live="polite">
+      <span class="ticker-stamp">电报</span>
+      <span id="ticker-text">等待展开作战地图…</span>
+      <button id="btn-start-wave-now" class="ticker-action hidden" type="button">立即接敌</button>
+    </div>
+
+    <!-- Main Paper Map Stage -->
+    <main id="map-stage">
+      <canvas id="battle-canvas"></canvas>
+
+      <!-- Trench Draft Floating Bar -->
+      <div id="mode-banner" class="mode-banner hidden" role="status">
+        <span id="mode-banner-text">单指拖动绘制战壕线段</span>
+        <span id="mode-banner-cost" class="num">8 补给/段</span>
+        <button id="btn-cancel-mode" class="mini-btn" type="button">完成</button>
+      </div>
+
+      <!-- Mini-Map / Radar (Compact corner) -->
+      <div id="minimap-wrap" class="minimap-wrap" title="点击或拖动小地图跳转视角">
+        <canvas id="minimap-canvas" width="128" height="80"></canvas>
+      </div>
+
+      <!-- Floating Map Zoom Controls -->
+      <div class="map-controls" aria-label="地图缩放">
+        <button id="btn-zoom-in" class="fab-btn" type="button" aria-label="放大">＋</button>
+        <button id="btn-zoom-out" class="fab-btn" type="button" aria-label="缩小">－</button>
+        <button id="btn-zoom-reset" class="fab-btn" type="button" aria-label="重置视角" title="重置视角">⌖</button>
+      </div>
+
+      <!-- Selected Unit Mini Status Tag -->
+      <div id="selection-chip" class="selection-chip hidden">
+        <span id="sel-name">步兵班</span>
+        <span id="sel-state" class="sel-state">待命</span>
+        <span id="sel-detail" class="sel-detail">5/5</span>
+      </div>
+    </main>
+
+    <!-- Bottom Thumb Command Deck -->
+    <footer id="command-deck" aria-label="指挥面板">
+      <!-- Reinforce / Support Bottom Sheet -->
+      <section id="reinforce-sheet" class="reinforce-sheet hidden" aria-label="呼叫增援与支援">
+        <div class="sheet-head">
+          <span class="sheet-title">呼叫增援 · <strong id="sheet-faction-name">西方联军</strong></span>
+          <button id="btn-close-sheet" class="mini-btn" type="button">收起</button>
+        </div>
+        <div id="unit-cards" class="unit-cards"></div>
+      </section>
+
+      <!-- Squad Roster Pills -->
+      <div id="squad-roster" class="squad-roster" role="tablist" aria-label="己方小队"></div>
+
+      <!-- Primary Action Buttons -->
+      <div id="action-bar" class="action-bar">
+        <button id="act-command" class="act-btn active" type="button" data-tool="command">
+          <span class="act-sym">⌖</span>
+          <span class="act-lbl">指挥</span>
+        </button>
+        <button id="act-trench" class="act-btn" type="button" data-tool="trench">
+          <span class="act-sym">〰</span>
+          <span class="act-lbl">画战壕</span>
+        </button>
+        <button id="act-net" class="act-btn" type="button" data-tool="net">
+          <span class="act-sym">⌗</span>
+          <span class="act-lbl">防空网</span>
+        </button>
+        <button id="act-special" class="act-btn" type="button" data-tool="special">
+          <span id="act-special-sym" class="act-sym">◎</span>
+          <span id="act-special-lbl" class="act-lbl">烟雾</span>
+        </button>
+        <button id="act-reinforce" class="act-btn reinforce-btn" type="button">
+          <span class="act-sym">＋</span>
+          <span class="act-lbl">增援</span>
+        </button>
+      </div>
+    </footer>
+
+    <!-- Start / Mission Briefing Overlay -->
+    <div id="start-overlay" class="overlay">
+      <div class="paper-modal start-modal">
+        <div class="modal-stamp">作战图纸 · 01</div>
+        <h1>Defilade · 纸上战线</h1>
+        <p class="modal-sub">俯视角纸面战术地图 · 体验会找掩体、自动发烟、飞扑躲雷、担架/绳索救人的智能士兵。</p>
+
+        <div class="picker-group">
+          <span class="picker-label">作战模式</span>
+          <div class="seg-row" id="mode-picker">
+            <button class="seg-btn active" type="button" data-mode="frontlines">
+              <strong>前线争夺</strong>
+              <small>推线夺点 · 120票</small>
+            </button>
+            <button class="seg-btn" type="button" data-mode="defense">
+              <strong>战壕死守</strong>
+              <small>筹备布防 · 抵御6波</small>
+            </button>
+          </div>
+        </div>
+
+        <div class="picker-group">
+          <span class="picker-label">选择阵营</span>
+          <div class="faction-row" id="faction-picker">
+            <button class="faction-btn active" type="button" data-faction="west">
+              <span class="fac-code">W</span>
+              <strong>西方联军</strong>
+              <small>精锐步兵·标枪·迫击炮</small>
+            </button>
+            <button class="faction-btn" type="button" data-faction="east">
+              <span class="fac-code">E</span>
+              <strong>东方重装</strong>
+              <small>工兵速壕·重机枪·BMP</small>
+            </button>
+            <button class="faction-btn" type="button" data-faction="rebels">
+              <span class="fac-code">R</span>
+              <strong>叛军游击</strong>
+              <small>挖地道·无人车·皮卡RPG</small>
+            </button>
+          </div>
+        </div>
+
+        <div class="gesture-hint">
+          <span>单指点选/下令</span>
+          <span>双指缩放/平移</span>
+          <span>切「画战壕」涂抹布防</span>
+        </div>
+
+        <button id="btn-launch" class="primary-cta" type="button">展开作战地图</button>
+      </div>
+    </div>
+
+    <!-- Field Manual / Legend Modal -->
+    <div id="manual-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="manual-title">
+      <div class="paper-modal manual-modal">
+        <div class="modal-head">
+          <h2 id="manual-title">战术图例与操作说明</h2>
+          <button id="btn-close-manual" class="mini-btn" type="button">关闭</button>
+        </div>
+        <div class="legend-grid">
+          <div class="legend-item"><span class="lg-chip lg-blue"></span> 蓝方小队 / 绿盾弧=有效掩体</div>
+          <div class="legend-item"><span class="lg-chip lg-red"></span> 红方敌军 / 红色双虚线=动态前线</div>
+          <div class="legend-item"><span class="lg-chip lg-trench"></span> 棕色锯齿线=战壕（点击可铺防空网）</div>
+          <div class="legend-item"><span class="lg-chip lg-net"></span> 交叉网格=防空网（拦截FPV无人机）</div>
+          <div class="legend-item"><span class="lg-chip lg-bldg"></span> 建筑蓝图可点击驻守；炸塌成废墟掩体</div>
+          <div class="legend-item"><span class="lg-chip lg-rescue"></span> <strong>三段救援</strong>：双医担架 / 单医拖拽 / <strong>虚线绳索拖救</strong></div>
+        </div>
+        <ul class="manual-tips">
+          <li><strong>触屏操作</strong>：单指点小队卡片或地图选中；点敌军集火、点房屋驻守、点空地移动；双指捏合缩放与拖拽视野（桌面支持滚轮与右键下令）。</li>
+          <li><strong>画战壕</strong>：选中底部「画战壕」后在地图上直接划线，最近步兵/工兵会自动跑去挖掘。</li>
+          <li><strong>防空网</strong>：选中「防空网」后轻点己方已挖好的战壕，就能盖上反 FPV 拦截网。</li>
+          <li><strong>托管观察</strong>：开启顶栏「托管」后，友军指挥官 AI 会接管战局，随时仍可手动介入。</li>
+        </ul>
+        <div class="manual-actions">
+          <button id="btn-restart-from-manual" class="secondary-cta" type="button">重新开局 / 换阵营</button>
+          <button id="btn-resume-from-manual" class="primary-cta" type="button">返回战场</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Victory / Defeat Debrief Modal -->
+    <div id="result-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="result-title">
+      <div class="paper-modal result-modal">
+        <div id="result-stamp" class="modal-stamp">战报核定</div>
+        <h2 id="result-title">战斗结束</h2>
+        <p id="result-sub" class="modal-sub"></p>
+        <div id="result-stats" class="stats-grid"></div>
+        <div class="manual-actions">
+          <button id="btn-switch-faction" class="secondary-cta" type="button">切换阵营</button>
+          <button id="btn-rematch" class="primary-cta" type="button">再来一局</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="./game.js"></script>
+</body>
+</html>
