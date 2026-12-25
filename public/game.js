@@ -667,8 +667,10 @@
         { id: 9, x: 360, y: 535, w: 52, h: 36, hp: 140, maxHp: 140, label: '门房' },
         { id: 10, x: 1190, y: 425, w: 56, h: 38, hp: 150, maxHp: 150, label: '水泵' },
         { id: 11, x: 615, y: 690, w: 54, h: 36, hp: 140, maxHp: 140, label: '工棚' },
-        { id: 12, x: 955, y: 270, w: 52, h: 34, hp: 140, maxHp: 140, label: '哨屋' }
-      ].map((b) => ({ ...b, state: 'intact', occupants: [] }));
+        { id: 12, x: 955, y: 270, w: 52, h: 34, hp: 140, maxHp: 140, label: '哨屋' },
+        { id: 13, x: 560, y: 478, w: 44, h: 36, hp: 420, maxHp: 420, kind: 'bunker_perm', label: '1号永备堡垒' },
+        { id: 14, x: 996, y: 478, w: 44, h: 36, hp: 420, maxHp: 420, kind: 'bunker_perm', label: '2号咽喉堡垒' }
+      ].map((b) => ({ kind: 'house', owner: null, ...b, state: 'intact', occupants: [] }));
       const walls = [
         { x1: 635, y1: 455, x2: 635, y2: 550 },
         { x1: 965, y1: 450, x2: 965, y2: 548 },
@@ -819,13 +821,15 @@
       if (sectors.some((s) => dist(cx, cy, s.x, s.y) < 42)) return false;
       return !buildings.some((b) => !(x + w + 22 < b.x || x > b.x + b.w + 22 || y + h + 22 < b.y || y > b.y + b.h + 22));
     };
-    const addBuilding = (x, y, w, h, hp) => {
+    const addBuilding = (x, y, w, h, hp, kind = 'house', customLabel = null) => {
       buildings.push({
         id: bid++,
         x: Math.round(x), y: Math.round(y),
         w: Math.round(w), h: Math.round(h),
         hp, maxHp: hp,
-        label: rng.pick(bldgLabels),
+        kind,
+        owner: null,
+        label: customLabel || rng.pick(bldgLabels),
         state: 'intact',
         occupants: []
       });
@@ -856,6 +860,28 @@
       const by = mid.y + rng.range(-75, 75) - h / 2;
       if (isBldgClear(bx, by, w, h)) {
         addBuilding(bx, by, w, h, rng.int(135, 175));
+      }
+    }
+
+    // Permanent concrete bunkers at key hubs / chokepoints (v1.5.4)
+    const bunkerTarget = preset.id === 'small' ? 1 : (preset.id === 'large' ? 3 : 2);
+    const bunkerLabels = ['1号永备堡垒', '2号咽喉堡垒', '3号高地碉堡'];
+    const secOrdered = sectors.slice().sort((a, b) => (b.id === 'B' ? 1 : 0) - (a.id === 'B' ? 1 : 0));
+    let bunkersPlaced = 0;
+    for (let i = 0; i < bunkerTarget; i++) {
+      const anchor = secOrdered[i % secOrdered.length];
+      let placed = false;
+      for (let t = 0; t < 28 && !placed; t++) {
+        const w = 44, h = 36;
+        const ang = (i * 2.1) + rng.range(-0.9, 0.9) + t * 0.45;
+        const rad = rng.range(64, anchor.radius + 48);
+        const bx = anchor.x + Math.cos(ang) * rad - w / 2;
+        const by = anchor.y + Math.sin(ang) * rad - h / 2;
+        if (isBldgClear(bx, by, w, h)) {
+          addBuilding(bx, by, w, h, 420, 'bunker_perm', bunkerLabels[bunkersPlaced] || `永备堡垒${bunkersPlaced + 1}`);
+          bunkersPlaced++;
+          placed = true;
+        }
       }
     }
 
@@ -1040,7 +1066,18 @@
   const SUPPLY_CRATE_CHARGES = 3;
   const SUPPLY_CRATE_RADIUS = 95;
 
-  // --- v1.5.3 Individual Soldier Identities & Rich Dialogue Banks ---
+  // --- v1.5.4 Fortification & Doctrine Constants ---
+  const BUNKER_COST = 50;
+  const BUNKER_BUILD_TIME = 6.0;
+  const MAX_FIELD_BUNKERS = 2;
+  const TRENCH_LINK_DIST = 98;
+  const DOCTRINE_LABELS = {
+    west: '精确合成协同',
+    east: '重炮装甲纵深',
+    rebels: '游击破袭地道'
+  };
+
+  // --- v1.5.3–v1.5.4 Individual Soldier Identities & Rich Dialogue Banks ---
   const SOLDIER_NAMES = {
     west: {
       ranks: ['列兵', '上等兵', '下士', '中士'],
@@ -1082,7 +1119,11 @@
       last_mag: ['最后一个满弹匣了，省着点打！', '主弹药见底，急需前线补给车！', '快打空了，谁还有备用弹匣？', '转单发射击，等补给到位！', '弹药告急！请求指挥部派补给！'],
       resupply_thanks: ['弹药到了！这下终于能喘口气了！', '谢了补给车！弹匣装满继续打！', '好及时！快把手雷也领上！', '绷带子弹全齐了，全班恢复战斗力！', '补给箱到位，兄弟们满血满弹！'],
       lull_banter: ['你听，刚才是不是有无人机经过？', '这破咖啡凉透了，等会能歇会不？', '检查好止血带和备用弹匣。', '希望指挥部别忘了咱们的补给车。', '这片墙看着结实，总比光秃秃强。'],
-      lull_reply: ['别瞎想了 {name}，先盯紧对面窗口。', '行了 {name}，打完这仗请你喝热的。', '收到 {name}，我这边弹匣刚压满。', '安静点 {name}，留神对面动静。', '放心 {name}，补给线还通着呢。']
+      lull_reply: ['别瞎想了 {name}，先盯紧对面窗口。', '行了 {name}，打完这仗请你喝热的。', '收到 {name}，我这边弹匣刚压满。', '安静点 {name}，留神对面动静。', '放心 {name}，补给线还通着呢。'],
+      bunker_enter: ['已进入堡垒！射击孔视野极佳！', '混凝土墙够厚，架好武器守死这儿！', '进掩体了，轻武器拿咱们没办法！', '占住这座碉堡，留神对面手雷和重炮！', '堡垒阵地稳了，全班进入战斗位！'],
+      bunker_evac: ['堡垒要塌了！快撤出去！', '顶板在掉渣，全员立刻撤离！', '有重炮锁定这里，快跳出去！', '撑不住了，撤向外面战壕！', '快跑，别被埋在里头！'],
+      supply_ambush: ['发现敌军补给车！集中火力打断它！', '公路上有补给卡车，别让它过去！', '截击车队！先打引擎和车厢！', '后勤车队遇袭，急需护航！', '盯紧那条公路，截断对面弹药线！'],
+      trench_dug: ['战壕连通完毕，全员下坑！', '防线挖好了，头顶留神手雷！', '土堤堆好了，能扛正面火力了！', '这截壕沟挺扎实，守住这条线！', '工兵镐没白挥，阵地成型了！']
     },
     east: {
       wounded_light: ['擦破皮了，不妨碍开火！', '挨了一枪，快帮我裹一下！', '妈的，胳膊挂彩了！', '轻伤！还能端枪顶住！', '有破片！帮我按住伤口！'],
@@ -1101,7 +1142,11 @@
       last_mag: ['只剩最后一个弹匣了！省着打！', '子弹快打光了，快派补给车！', '重火力太费弹，快见底了！', '点射点射，等后勤送弹！', '弹药告急！谁还有多余的子弹？'],
       resupply_thanks: ['补给车到了，满弹复活！', '太及时了，差点只能扔石头了！', '子弹手雷装满，准备反推！', '好伙计，把前线弹药箱卸这儿！', '后勤给力，兄弟们继续顶！'],
       lull_banter: ['这阵安静得有点渗人啊。', '把铲子擦擦，待会可能还得掘坑。', '不知道补给卡车有没有绕过雷区。', '等会儿能抽根烟不？手还在抖。', '这天气灰蒙蒙的，无人机不好发现。'],
-      lull_reply: ['少废话 {name}，盯着自己那面墙。', '忍着点 {name}，打退这波再歇。', '放心 {name}，有工兵排雷呢。', '我刚压完子弹 {name}，随时能开火。', '精神点 {name}，对面指不定啥时候摸过来。']
+      lull_reply: ['少废话 {name}，盯着自己那面墙。', '忍着点 {name}，打退这波再歇。', '放心 {name}，有工兵排雷呢。', '我刚压完子弹 {name}，随时能开火。', '精神点 {name}，对面指不定啥时候摸过来。'],
+      bunker_enter: ['占住堡垒了！射击口架枪！', '钢筋混凝土就是踏实，死守这里！', '进入碉堡阵地，准备迎接敌军进攻！', '窗口视野不错，重火力全覆盖！', '留意敌军炮火和重坦，其它不用怕！'],
+      bunker_evac: ['堡垒快震塌了！撤！', '快冲出去，炮弹直瞄打这儿呢！', '墙壁开裂了，全体紧急疏散！', '别死待在里面，滚进外面战壕！', '顶盖撑不住了，快撤！'],
+      supply_ambush: ['敌方补给车进射界了！开火！', '打爆卡车，断他们的炮弹供应！', '卡车在公路上，给我拦下来！', '后勤车遭伏击！请求支援清剿！', '咬住那条补给线，绝不放过！'],
+      trench_dug: ['战壕连成了，这下能稳住阵脚！', '堑壕构筑完毕，全班进位！', '胸墙垫厚了，防弹片一流！', '工兵干得漂亮，防线拉起来了！', '进战壕隐蔽，等对面撞枪口！']
     },
     rebels: {
       wounded_light: ['哎哟，擦着皮了，不算啥！', '嘶——真疼，谁有破布帮我绑下！', '挨了一颗流弹，还能跑！', '没事没事，先打完再包！', '妈的，衣服都打穿了！'],
@@ -1120,11 +1165,15 @@
       last_mag: ['枪里没几颗子弹了，省着点搂！', '快打空了，谁还有剩的？', '要哑火了！快叫补给车送货！', '别连发了，一颗一颗点！', '弹药见底，不行就退地道歇口气！'],
       resupply_thanks: ['嘿，货到了！满血满弹继续干！', '这波补给真及时，手雷全补上了！', '好兄弟，弹药箱放这儿正顺手！', '家伙齐了，继续去恶心对面！', '有子弹有药包，咱还能再磨半小时！'],
       lull_banter: ['哎，你说对面卡车啥时候再路过？', '这破鞋进沙子了，待会抖抖。', '炸药包检查好了没？别潮了。', '地道口挺凉快，比外面强多了。', '打完这票咱是不是能加餐？'],
-      lull_reply: ['别做梦了 {name}，先把这仗熬过去。', '放心 {name}，我干布包得严严实实。', '小声点 {name}，别把对面招来了。', '行 {name}，等会抢空投就能吃好的。', '眼神放亮 {name}，有情况立马吹哨。']
+      lull_reply: ['别做梦了 {name}，先把这仗熬过去。', '放心 {name}，我干布包得严严实实。', '小声点 {name}，别把对面招来了。', '行 {name}，等会抢空投就能吃好的。', '眼神放亮 {name}，有情况立马吹哨。'],
+      bunker_enter: ['嘿，这破碉堡现在归咱了！', '钻进水泥壳子里，对面拿咱没辙！', '把枪架射击孔里，来一个放一个！', '好地段，记得留神别让人扔雷进来！', '先占着喘口气，回头再绕他们屁股！'],
+      bunker_evac: ['要塌啦！赶紧往外钻！', '对面拿大炮轰碉堡了，快溜！', '灰都掉下来了，别被活埋！', '撤撤撤，钻地道和草沟！', '快闪开，屋顶撑不住了！'],
+      supply_ambush: ['嘿！对面大货车送肉上门了！', '快打司机和油箱，截了这车货！', '卡车过来了，埋的雷该响了！', '糟了，咱运货的车挨黑枪了！', '断了他们的补给线，看他们拿啥打！'],
+      trench_dug: ['壕沟刨好了，打伏击绝配！', '连成一线了，来回溜达着打！', '趴坑里对面连咱影都看不着！', '土坎子挺挡子弹，歇口再干！', '不错不错，正经阵地也有模样了！']
     }
   };
 
-  // --- Macro-Layer Fair Fog-of-War AI Commander ---
+  // --- Macro-Layer Fair Fog-of-War AI Commander (v1.5.4) ---
   class StrategicCommander {
     constructor(game, team, factionId, difficulty = 'veteran') {
       this.game = game;
@@ -1134,32 +1183,77 @@
       this.difficulty = difficulty;
       this.profile = DIFFICULTY_PROFILES[difficulty] || DIFFICULTY_PROFILES.veteran;
       this.timer = team === RED ? 0.9 : 1.1;
+      this.advisoryTimer = 0.25;
       this.posture = 'EXPAND';
       this.postureAge = 0;
       this.focusSector = null;
-      this.intelMemory = new Map(); // enemySoldierId -> { x, y, type, armor, t }
+      this.intelMemory = new Map(); // enemySoldierId -> { x, y, type, armor, isTank, squadId, power, t }
+      this.dangerZones = []; // [{ x, y, weight, t }]
       this.lastPostureAnnounce = '';
       this.attackSide = team === BLUE ? -1 : 1;
+      this.thought = {
+        team,
+        factionId,
+        doctrine: DOCTRINE_LABELS[factionId] || '通用合成',
+        posture: 'EXPAND',
+        postureLabel: POSTURE_LABELS.EXPAND,
+        focusName: '—',
+        intelNote: '等待接触敌情',
+        supplyNote: '补给正常',
+        deployment: [],
+        steps: ['正在汇总战场态势与迷雾情报…'],
+        arrows: [],
+        updatedAt: 0
+      };
     }
 
-    tick(dt) {
+    recordDanger(x, y, weight = 1.0) {
+      const existing = this.dangerZones.find((z) => dist(z.x, z.y, x, y) < 88);
+      if (existing) {
+        existing.weight = Math.min(4.0, existing.weight + weight * 0.65);
+        existing.t = 35;
+      } else {
+        this.dangerZones.push({ x: Math.round(x), y: Math.round(y), weight, t: 35 });
+        if (this.dangerZones.length > 8) this.dangerZones.shift();
+      }
+    }
+
+    decayMemory(dt) {
       this.postureAge += dt;
-      // Decay intel memory (18s)
       for (const [id, m] of [...this.intelMemory.entries()]) {
         m.t -= dt;
         if (m.t <= 0) this.intelMemory.delete(id);
       }
+      for (let i = this.dangerZones.length - 1; i >= 0; i--) {
+        this.dangerZones[i].t -= dt;
+        if (this.dangerZones[i].t <= 0) this.dangerZones.splice(i, 1);
+      }
+    }
 
+    tick(dt) {
+      this.decayMemory(dt);
       this.timer -= dt;
       if (this.timer > 0) return;
       this.timer = this.profile.tick;
 
-      // 5-Stage Strategic OODA Loop
+      // 5-Stage Strategic OODA Loop + Commander Thought Snapshot
       const intel = this.assessTheater();
       this.selectPosture(intel);
       this.decideRecruitment(intel);
-      this.assignSquadOrders(intel);
-      this.decideFireSupport(intel);
+      const plan = this.assignSquadOrders(intel);
+      const fireNote = this.decideFireSupport(intel);
+      this.computeThoughtSnapshot(intel, plan, fireNote, false);
+    }
+
+    // Read-only staff/commander advisory pass (used for Blue when player is in manual control)
+    tickAdvisory(dt) {
+      this.decayMemory(dt);
+      this.advisoryTimer -= dt;
+      if (this.advisoryTimer > 0) return;
+      this.advisoryTimer = 2.0;
+      const intel = this.assessTheater();
+      const preview = this.previewDeployment(intel);
+      this.computeThoughtSnapshot(intel, preview, '等待手动下令', true);
     }
 
     getPower(s) {
@@ -1177,7 +1271,6 @@
       const mySquads = g.squads.filter((s) => s.team === this.team && !s.dead);
       const combatSquads = mySquads.filter((s) => s.spec.role !== 'medic' && s.spec.role !== 'recon');
 
-      // Update intel memory ONLY from genuinely spotted enemies
       let spottedArmor = 0;
       let spottedTanks = 0;
       let spottedCount = 0;
@@ -1194,23 +1287,36 @@
           if (e.spec.isTank) spottedTanks++;
         }
       }
-      for (const m of this.intelMemory.values()) {
-        intelPoints.push(m);
-      }
+      for (const m of this.intelMemory.values()) intelPoints.push(m);
+
+      // Spotted enemy-occupied bunkers (fair FOW)
+      const spottedBunkers = (g.map.buildings || []).filter((b) =>
+        b.state !== 'rubble' && (b.kind === 'bunker_perm' || b.kind === 'bunker_field') &&
+        b.owner === this.enemyTeam && b.occupants.length > 0 &&
+        g.isWorldPointVisibleToTeam(b.x + b.w / 2, b.y + b.h / 2, this.team)
+      );
+
+      // Infer active enemy supply road edges from enemy-owned sectors (never peeks truck coords)
+      const enemySectors = g.map.sectors.filter((s) => s.owner === this.enemyTeam);
+      const enemySupplyEdges = g.map.roadEdges.filter((e) => {
+        const ehq = this.enemyTeam === BLUE ? 'HQ_B' : 'HQ_R';
+        const involvesEnemy = e.from === ehq || e.to === ehq ||
+          enemySectors.some((s) => s.id === e.from || s.id === e.to);
+        return involvesEnemy;
+      });
+
       const enemyAirActive = g.fpvDrones.some((d) => d.team === this.enemyTeam)
         || g.reconDrones.some((d) => d.team === this.enemyTeam)
         || g.airStrikes.some((a) => a.team === this.enemyTeam);
 
       const ownedSectors = g.map.sectors.filter((s) => s.owner === this.team);
-      const enemySectors = g.map.sectors.filter((s) => s.owner === this.enemyTeam);
       const neutralSectors = g.map.sectors.filter((s) => s.owner === null);
       const cutOffMine = ownedSectors.some((s) => !s.connected[this.team]);
       const lowAmmoSquads = combatSquads.filter((s) => s.ammo < 22);
       const critWounded = g.soldiers.filter((s) => s.team === this.team && s.state === 'wounded_critical').length;
       const ticketDiff = g.tickets[this.team] - g.tickets[this.enemyTeam];
 
-      // Score every sector using ownership, ticket urgency, supply bottleneck & local force ratio
-      let bestSec = g.map.sectors[1];
+      let bestSec = g.map.sectors[Math.min(1, g.map.sectors.length - 1)] || g.map.sectors[0];
       let bestScore = -1e9;
       for (const sec of g.map.sectors) {
         let score = 0;
@@ -1218,15 +1324,18 @@
         else if (sec.owner === this.enemyTeam) score += 38;
         else score += 16;
 
-        // Ticket urgency
         if (ticketDiff <= -12 && sec.owner !== this.team) score *= 1.35;
-
-        // Supply bottleneck bonus (+45 for hub β or reconnecting/cutting supply artery)
         if (sec.id === 'B') score += 45;
         else if (cutOffMine && sec.owner !== this.team) score += 28;
         else if (enemySectors.length >= 2 && sec.owner === this.enemyTeam) score += 22;
 
-        // Local force ratio (friendly power vs intel-known enemy power near sector)
+        // Bonus for intact bunkers near sector
+        const nearBunker = (g.map.buildings || []).some((b) =>
+          b.state !== 'rubble' && (b.kind === 'bunker_perm' || b.kind === 'bunker_field') &&
+          dist(b.x + b.w / 2, b.y + b.h / 2, sec.x, sec.y) < sec.radius + 70
+        );
+        if (nearBunker) score += 10;
+
         let myPower = 0;
         for (const sq of combatSquads) {
           const c = g.getSquadCenter(sq);
@@ -1245,7 +1354,6 @@
       const avgAmmo = combatSquads.length > 0
         ? combatSquads.reduce((sum, s) => sum + s.ammo, 0) / combatSquads.length
         : 100;
-
       const activeAirdrops = (g.airdrops || []).filter((d) => d.phase === 'landed' || (d.phase === 'falling' && d.fallTimer <= 5.5));
 
       return {
@@ -1254,6 +1362,8 @@
         ownedSectors,
         enemySectors,
         neutralSectors,
+        enemySupplyEdges,
+        spottedBunkers,
         cutOffMine,
         lowAmmoRatio: combatSquads.length > 0 ? lowAmmoSquads.length / combatSquads.length : 0,
         avgAmmo,
@@ -1269,7 +1379,7 @@
       };
     }
 
-    // Stage 2: Strategic Posture Selection (with 8s hysteresis)
+    // Stage 2: Strategic Posture Selection (with 8s hysteresis & faction bias)
     selectPosture(intel) {
       const g = this.game;
       let desired = this.posture;
@@ -1282,10 +1392,10 @@
         desired = 'EXPAND';
       } else if (intel.ownedSectors.length >= 2 && intel.ticketDiff >= -8 && !intel.cutOffMine) {
         desired = 'DEFEND_FORTIFY';
-      } else if (intel.enemySectors.length >= 2 || intel.cutOffMine || (this.factionId === 'rebels' && Math.random() < this.profile.flankChance)) {
-        desired = Math.random() < this.profile.flankChance ? 'FLANK_CUT' : 'ASSAULT';
+      } else if (intel.enemySectors.length >= 2 || intel.cutOffMine || (this.factionId === 'rebels' && Math.random() < Math.min(0.85, this.profile.flankChance + 0.25))) {
+        desired = Math.random() < (this.factionId === 'rebels' ? Math.max(0.65, this.profile.flankChance) : this.profile.flankChance) ? 'FLANK_CUT' : 'ASSAULT';
       } else {
-        desired = 'ASSAULT';
+        desired = this.factionId === 'east' ? 'ASSAULT' : (Math.random() < 0.4 ? 'FLANK_CUT' : 'ASSAULT');
       }
 
       if (desired !== this.posture && this.postureAge >= 8) {
@@ -1301,10 +1411,10 @@
       }
     }
 
-    // Stage 3: Adaptive Counter-Recruitment & Budget Reserve
+    // Stage 3: Adaptive Counter-Recruitment & Budget Reserve (with faction doctrine bias)
     decideRecruitment(intel) {
       const g = this.game;
-      if (this.team === RED && g.mode === 'defense') return; // defense waves are timer-spawned
+      if (this.team === RED && g.mode === 'defense') return;
       const fac = FACTIONS[this.factionId];
       if (!fac) return;
       const grand = g.isGrandMode();
@@ -1313,10 +1423,10 @@
 
       const sup = fac.support;
       const reserve = (g.supportCd[this.team] <= 4 && intel.intelPoints.length >= 3) ? sup.cost : 0;
-      const maxRecon = grand ? 3 : 1;
+      const maxRecon = grand ? 3 : (this.factionId === 'west' ? 2 : 1);
       const maxMedic = grand ? 4 : 2;
       const maxAa = grand ? 4 : 2;
-      const maxTank = grand ? 6 : 2;
+      const maxTank = grand ? 6 : (this.factionId === 'east' ? 3 : 2);
       const buys = grand ? 2 : 1;
 
       const pool = intel.mySquads.slice();
@@ -1333,6 +1443,7 @@
         const reconCount = countType((s) => s.spec.role === 'recon');
         const engCount = countType((s) => s.spec.role === 'engineer' || s.spec.role === 'sapper');
         const tankCount = countType((s) => !!s.spec.isTank);
+        const carrierCount = countType((s) => !!s.spec.canCarry);
         const hasDamagedArmor = g.soldiers.some((s) => s.team === this.team && s.state === 'alive' && s.spec.role === 'vehicle' && s.hp < s.maxHp * 0.85);
         const tankItem = fac.roster.find((r) => UNIT_SPECS[r.type]?.isTank);
 
@@ -1345,16 +1456,20 @@
           desiredType = 'manpads';
         } else if ((intel.critWounded > 0 || intel.combatSquads.length >= 3) && medicCount < (grand ? 2 : 1) && fac.roster.some((r) => r.type === 'medic')) {
           desiredType = 'medic';
-        } else if (reconCount < (grand ? 2 : 1) && fac.roster.some((r) => r.type === 'recon') && (intel.spottedCount < 3 || intel.spottedTanks > 0)) {
+        } else if (reconCount < maxRecon && fac.roster.some((r) => r.type === 'recon') && (intel.spottedCount < 3 || intel.spottedTanks > 0 || this.factionId === 'west')) {
           desiredType = 'recon';
         } else if (hasDamagedArmor && engCount < (grand ? 2 : 1) && fac.roster.some((r) => r.type === 'engineer' || r.type === 'sapper')) {
           desiredType = this.factionId === 'rebels' ? 'sapper' : 'engineer';
         } else if (this.factionId === 'east' && g.ieds.some((i) => i.team !== this.team) && engCount < 2) {
           desiredType = 'engineer';
+        } else if (this.factionId === 'rebels' && carrierCount === 0 && budget >= 68 && this.difficulty !== 'recruit') {
+          desiredType = 'technical';
+        } else if (this.factionId === 'west' && carrierCount === 0 && budget >= 95 && g.elapsed > 35 && this.difficulty !== 'recruit') {
+          desiredType = 'ifv';
         } else if (tankItem && tankCount === 0 && g.elapsed > (grand ? 20 : 45) && budget >= tankItem.cost) {
           desiredType = tankItem.type;
         } else if (tankItem && tankCount === 0 && g.elapsed > (grand ? 24 : 50) && g.supply[this.team] >= tankItem.cost * 0.6) {
-          break; // Save supply for 1st MBT!
+          break;
         } else if (this.posture === 'FLANK_CUT' && this.factionId === 'rebels') {
           desiredType = Math.random() < 0.5 ? 'sapper' : 'technical';
         } else {
@@ -1380,75 +1495,183 @@
         g.issueSquadMove(sq, intel.focusSector.x + rand(-40, 40), intel.focusSector.y + rand(-40, 40));
         pool.push(sq);
         if (this.team === BLUE && g.copilot) {
-          g.postTicker(`🤖 托管反制征兵：${sq.label} 投入前线`);
+          g.postTicker(`托管反制征兵：${sq.label} 投入前线`);
         }
       }
     }
 
-    // Build curved flanking polyline waypoints perpendicular to threat axis
+    // Build curved flanking polyline waypoints avoiding remembered danger zones
     buildFlankWaypoints(fromX, fromY, targetX, targetY, sideSign) {
       const ang = angleTo(fromX, fromY, targetX, targetY);
-      const perp = ang + sideSign * (Math.PI / 2);
-      const midX = clamp(lerp(fromX, targetX, 0.52) + Math.cos(perp) * 155, 110, WORLD_W - 110);
-      const midY = clamp(lerp(fromY, targetY, 0.52) + Math.sin(perp) * 145, 95, WORLD_H - 95);
+      let pickSide = sideSign;
+      const testMid = (sgn) => {
+        const perp = ang + sgn * (Math.PI / 2);
+        return {
+          x: clamp(lerp(fromX, targetX, 0.52) + Math.cos(perp) * 165, 110, WORLD_W - 110),
+          y: clamp(lerp(fromY, targetY, 0.52) + Math.sin(perp) * 150, 95, WORLD_H - 95)
+        };
+      };
+      const mA = testMid(sideSign);
+      const mB = testMid(-sideSign);
+      const risk = (pt) => this.dangerZones.reduce((acc, z) => acc + (dist(pt.x, pt.y, z.x, z.y) < 130 ? z.weight : 0), 0);
+      const mid = risk(mB) < risk(mA) ? (pickSide = -sideSign, mB) : mA;
       return [
-        { x: midX, y: midY },
+        mid,
         { x: clamp(targetX + rand(-35, 35), 90, WORLD_W - 90), y: clamp(targetY + rand(-35, 35), 90, WORLD_H - 90) }
       ];
     }
 
-    // Stage 4: Role-Specialized Squad Tasking
+    // Stage 4: Role-Specialized Squad Tasking (v1.5.4: supply raids, mech assault, tank-infantry pacing, rebel tunnels, bunkers)
     assignSquadOrders(intel) {
       const g = this.game;
       const focus = intel.focusSector;
       const home = g.map.hqs[this.team];
       const flankersAllowed = this.posture === 'FLANK_CUT' || (this.posture === 'ASSAULT' && Math.random() < this.profile.flankChance);
+      const plan = { deployment: [], arrows: [] };
 
-      // Pick up to 2 nearest mobile squads to race for active supply airdrops
+      // Rebel AI digs team-owned flank tunnels (max 2)
+      if (this.factionId === 'rebels' && g.supply[this.team] >= 75 && this.difficulty !== 'recruit') {
+        const myTunnels = g.tunnels.filter((t) => t.team === this.team);
+        if (myTunnels.length < 2) {
+          const tx = clamp(lerp(home.x, focus.x, 0.65) + rand(-65, 65), 140, WORLD_W - 140);
+          const ty = clamp(focus.y + (myTunnels.length === 0 ? -160 : 160), 100, WORLD_H - 100);
+          if (!myTunnels.some((t) => dist(t.x, t.y, tx, ty) < 140)) {
+            g.supply[this.team] -= 45;
+            g.tunnels.push({ id: g.nextId++, team: this.team, x: Math.round(tx), y: Math.round(ty) });
+            if (this.team === BLUE && g.copilot) g.postTicker(`托管叛军在 (${worldToGridCode(tx, ty)}) 挖通渗透地道口`);
+          }
+        }
+      }
+
+      // Pick up to 2 nearest mobile squads to contest supply airdrops
       const airdropTargets = new Map();
       if (intel.activeAirdrops && intel.activeAirdrops.length > 0) {
         const drop = intel.activeAirdrops[0];
         const candidates = intel.mySquads
           .filter((sq) => !sq.embarkedVehicleId && sq.ammo > 15 && ['technical', 'ifv', 'bmp', 'guerrilla', 'rifle'].includes(sq.type))
-          .map((sq) => {
-            const c = g.getSquadCenter(sq);
-            return { sq, d: dist(c.x, c.y, drop.x, drop.y) };
-          })
+          .map((sq) => ({ sq, d: dist(g.getSquadCenter(sq).x, g.getSquadCenter(sq).y, drop.x, drop.y) }))
           .sort((a, b) => a.d - b.d)
           .slice(0, 2);
         for (const it of candidates) airdropTargets.set(it.sq.id, drop);
       }
+
+      // Pick supply-line raiders (veteran: 1, elite: 2, rebels +1) — fair FOW via enemy road network
+      const raiderMap = new Map();
+      if (this.difficulty !== 'recruit' && intel.enemySupplyEdges.length > 0) {
+        const desiredRaiders = (this.difficulty === 'elite' ? 2 : 1) + (this.factionId === 'rebels' ? 1 : 0);
+        const edgePool = intel.enemySupplyEdges.slice().sort((a, b) => {
+          const ma = a.pts[Math.floor(a.pts.length / 2)], mb = b.pts[Math.floor(b.pts.length / 2)];
+          return dist(ma.x, ma.y, home.x, home.y) - dist(mb.x, mb.y, home.x, home.y);
+        });
+        const raidCandidates = intel.mySquads.filter((sq) =>
+          !sq.embarkedVehicleId && !sq.passengerSquadId && sq.ammo > 30 &&
+          ['technical', 'guerrilla', 'sapper', 'rifle'].includes(sq.type)
+        );
+        for (let r = 0; r < Math.min(desiredRaiders, raidCandidates.length, Math.max(1, intel.combatSquads.length - 1)); r++) {
+          const sq = raidCandidates[r];
+          const edge = edgePool[r % edgePool.length];
+          const mid = edge.pts[Math.floor(edge.pts.length / 2)];
+          raiderMap.set(sq.id, { x: clamp(mid.x + rand(-24, 24), 95, WORLD_W - 95), y: clamp(mid.y + rand(-24, 24), 90, WORLD_H - 90), edgeLabel: `${edge.from}-${edge.to}` });
+        }
+      }
+
+      // Identify front infantry anchor for tank-infantry pacing
+      const leadInf = intel.combatSquads
+        .filter((sq) => !sq.spec.armor && !sq.embarkedVehicleId && sq.spec.role !== 'aa')
+        .sort((a, b) => dist(g.getSquadCenter(a).x, g.getSquadCenter(a).y, focus.x, focus.y) - dist(g.getSquadCenter(b).x, g.getSquadCenter(b).y, focus.x, focus.y))[0];
+      const leadInfCenter = leadInf ? g.getSquadCenter(leadInf) : null;
 
       let combatIdx = 0;
       for (const sq of intel.mySquads) {
         if (sq.embarkedVehicleId) continue;
         const c = g.getSquadCenter(sq);
 
-        // Hard ammo discipline: retreat to nearest connected friendly sector/HQ to resupply
+        // Hard ammo discipline
         if (sq.ammo <= (sq.spec.isTank ? 15 : 6) || (this.posture === 'REGROUP_RESUPPLY' && sq.ammo < 42 && sq.spec.role !== 'medic' && sq.spec.role !== 'aa')) {
           const safe = g.findNearestEvacPoint(this.team, c.x, c.y);
           if (dist(c.x, c.y, safe.x, safe.y) > 85) {
             g.issueSquadMove(sq, safe.x + rand(-25, 25), safe.y + rand(-25, 25));
           }
+          plan.deployment.push({ label: sq.label, role: '补弹回撤', target: safe.label || '补给点' });
           continue;
         }
 
-        // Contest random supply airdrop!
+        // Mechanized Carrier auto-disembark when close to target, under AT threat, or damaged
+        if (sq.spec.canCarry && sq.passengerSquadId) {
+          const vehSol = g.getAliveSoldiers(sq)[0];
+          const nearThreat = intel.intelPoints.some((p) => (p.isTank || p.type === 'at' || p.type === 'rpg') && dist(c.x, c.y, p.x, p.y) < 210);
+          if (dist(c.x, c.y, focus.x, focus.y) < 165 || nearThreat || (vehSol && vehSol.hp < vehSol.maxHp * 0.55)) {
+            g.disembarkSquad(sq, false);
+          } else {
+            const wps = this.buildFlankWaypoints(c.x, c.y, focus.x, focus.y, combatIdx % 2 === 0 ? -1 : 1);
+            g.issueSquadMove(sq, focus.x, focus.y, 'move', null, null, wps);
+            plan.deployment.push({ label: sq.label, role: '机械化突击', target: focus.name });
+            plan.arrows.push({ kind: 'flank', x1: c.x, y1: c.y, x2: focus.x, y2: focus.y, mx: wps[0].x, my: wps[0].y, label: '运兵突击' });
+            continue;
+          }
+        }
+
+        // Mechanized Carrier embark nearby idle infantry when far from objective (!recruit)
+        if (this.difficulty !== 'recruit' && sq.spec.canCarry && !sq.passengerSquadId && dist(c.x, c.y, focus.x, focus.y) > 290) {
+          const pass = intel.mySquads.find((m) =>
+            !m.spec.armor && m.spec.role !== 'vehicle' && m.spec.role !== 'medic' && m.spec.role !== 'recon' &&
+            !m.embarkedVehicleId && m.order !== 'garrison' && m.order !== 'dig_foxhole' && m.order !== 'build_bunker' &&
+            dist(c.x, c.y, g.getSquadCenter(m).x, g.getSquadCenter(m).y) < 200
+          );
+          if (pass) {
+            const vc = g.getSquadCenter(sq);
+            g.issueSquadMove(pass, vc.x, vc.y, 'embark');
+            pass.embarkTargetId = sq.id;
+            plan.deployment.push({ label: pass.label, role: '登车机动', target: sq.label });
+          }
+        }
+
+        // Contest random supply airdrop
         const dropTarget = airdropTargets.get(sq.id);
         if (dropTarget) {
           if (dist(c.x, c.y, dropTarget.x, dropTarget.y) > 36) {
             g.issueSquadMove(sq, dropTarget.x + rand(-18, 18), dropTarget.y + rand(-18, 18));
           }
+          plan.deployment.push({ label: sq.label, role: '争抢空投', target: dropTarget.grid || '空投点' });
           continue;
         }
 
-        // Recon / FPV Drone Squad: hunt spotted enemy tanks/armor with FPV, else recon fogged sector
+        // Supply-line ambush raider!
+        const raidTarget = raiderMap.get(sq.id);
+        if (raidTarget && sq.order !== 'dig_foxhole' && sq.order !== 'build_bunker') {
+          const truckSeen = g.supplyTrucks.find((tr) => tr.team === this.enemyTeam && g.isWorldPointVisibleToTeam(tr.x, tr.y, this.team) && dist(c.x, c.y, tr.x, tr.y) < 280);
+          if (truckSeen) {
+            g.issueSquadMove(sq, truckSeen.x, truckSeen.y, 'move');
+            plan.deployment.push({ label: sq.label, role: '截击补给车', target: worldToGridCode(truckSeen.x, truckSeen.y) });
+            plan.arrows.push({ kind: 'raid', x1: c.x, y1: c.y, x2: truckSeen.x, y2: truckSeen.y, label: '断补截击' });
+          } else {
+            const wps = this.buildFlankWaypoints(c.x, c.y, raidTarget.x, raidTarget.y, this.attackSide);
+            if (dist(c.x, c.y, raidTarget.x, raidTarget.y) > 48) {
+              g.issueSquadMove(sq, raidTarget.x, raidTarget.y, 'move', null, null, wps);
+            }
+            plan.deployment.push({ label: sq.label, role: '断补潜伏', target: raidTarget.edgeLabel });
+            plan.arrows.push({ kind: 'raid', x1: c.x, y1: c.y, x2: raidTarget.x, y2: raidTarget.y, mx: wps[0].x, my: wps[0].y, label: '伏击公路' });
+          }
+          // Rebel sapper drops hidden IED right on that enemy road edge!
+          if (sq.spec.role === 'sapper' && sq.iedsLeft > 0 && g.supply[this.team] >= 25 && dist(c.x, c.y, raidTarget.x, raidTarget.y) < 62 && g.ieds.filter((i) => i.team === this.team).length < 4) {
+            sq.iedsLeft--;
+            g.supply[this.team] -= 25;
+            g.ieds.push({ id: g.nextId++, team: this.team, x: raidTarget.x + rand(-10, 10), y: raidTarget.y + rand(-10, 10), detected: false });
+          }
+          continue;
+        }
+
+        // Recon / FPV Drone Squad
         if (sq.spec.role === 'recon') {
           if (sq.droneStock > 0 && sq.droneCd <= 0) {
             const armorPt = intel.intelPoints.find((p) => p.isTank) || intel.intelPoints.find((p) => p.armor);
+            const truckPt = g.supplyTrucks.find((tr) => tr.team === this.enemyTeam && g.isWorldPointVisibleToTeam(tr.x, tr.y, this.team));
             if (armorPt) {
               sq.droneMode = 'fpv';
               g.launchFpvDrone(sq, armorPt.x, armorPt.y, armorPt.squadId || null, this.team === BLUE);
+            } else if (truckPt) {
+              sq.droneMode = 'fpv';
+              g.launchFpvDrone(sq, truckPt.x, truckPt.y, null, this.team === BLUE);
             } else {
               sq.droneMode = 'recon';
               const targetSec = g.map.sectors.find((s) => s.owner !== this.team) || focus;
@@ -1458,19 +1681,21 @@
           const safeX = lerp(home.x, focus.x, 0.45);
           const safeY = clamp(focus.y + (this.team === BLUE ? 90 : -90), 110, WORLD_H - 110);
           if (dist(c.x, c.y, safeX, safeY) > 95) g.issueSquadMove(sq, safeX, safeY);
+          plan.deployment.push({ label: sq.label, role: '侦察校炮', target: focus.name });
           continue;
         }
 
-        // MANPADS AA Squad: escort friendly tanks or screen behind focus sector
+        // MANPADS AA Squad
         if (sq.spec.role === 'aa') {
           const myTank = g.soldiers.find((s) => s.team === this.team && s.state === 'alive' && s.spec.isTank);
           const ax = myTank ? lerp(myTank.x, home.x, 0.18) : lerp(focus.x, home.x, 0.25);
           const ay = myTank ? clamp(myTank.y + 38, 95, WORLD_H - 95) : clamp(focus.y - 45, 95, WORLD_H - 95);
           if (dist(c.x, c.y, ax, ay) > 90) g.issueSquadMove(sq, ax, ay);
+          plan.deployment.push({ label: sq.label, role: '防空掩护', target: myTank ? '主力坦克' : focus.name });
           continue;
         }
 
-        // Medic Squad: shadow frontline ~95px behind focus sector
+        // Medic Squad
         if (sq.spec.role === 'medic') {
           const hasJob = g.soldiers.some((s) => s.team === this.team && (s.state === 'wounded_light' || s.state === 'wounded_critical'));
           if (!hasJob) {
@@ -1478,54 +1703,63 @@
             const backY = clamp(focus.y + 40, 100, WORLD_H - 100);
             if (dist(c.x, c.y, backX, backY) > 90) g.issueSquadMove(sq, backX, backY);
           }
+          plan.deployment.push({ label: sq.label, role: '随军救护', target: hasJob ? '抢救伤员' : '前线后方' });
           continue;
         }
 
-        // Engineers/Sappers: repair nearby damaged friendly tanks/IFVs first
+        // Engineers/Sappers: repair armor or construct field bunkers near held/contested sectors
         if (sq.spec.canRepair) {
+          if (sq.order === 'build_bunker') {
+            plan.deployment.push({ label: sq.label, role: '筑建地堡', target: focus.name });
+            continue;
+          }
           const damaged = g.soldiers.find((v) => v.team === this.team && v.state === 'alive' && v.spec.role === 'vehicle' && v.hp < v.maxHp * 0.85);
           if (damaged && dist(c.x, c.y, damaged.x, damaged.y) > 45 && dist(c.x, c.y, damaged.x, damaged.y) < 360) {
             g.issueSquadMove(sq, damaged.x, damaged.y);
+            plan.deployment.push({ label: sq.label, role: '抢修载具', target: worldToGridCode(damaged.x, damaged.y) });
             continue;
+          }
+          const myBunkers = (g.map.buildings || []).filter((b) => b.kind === 'bunker_field' && b.owner === this.team && b.state !== 'rubble').length;
+          if (this.difficulty !== 'recruit' && (this.posture === 'DEFEND_FORTIFY' || intel.ownedSectors.length > 0) && myBunkers < MAX_FIELD_BUNKERS && g.supply[this.team] >= 95) {
+            const holdSec = intel.ownedSectors[0] || focus;
+            const bx = clamp(lerp(holdSec.x, this.team === BLUE ? WORLD_W : 0, 0.08) + rand(-35, 35), 110, WORLD_W - 110);
+            const by = clamp(holdSec.y + (myBunkers === 0 ? -42 : 42), 95, WORLD_H - 95);
+            if (g.orderFieldBunker(sq, bx, by, false)) {
+              plan.deployment.push({ label: sq.label, role: '修筑地堡', target: holdSec.name });
+              plan.arrows.push({ kind: 'fortify', x1: c.x, y1: c.y, x2: bx, y2: by, label: '建地堡' });
+              continue;
+            }
           }
         }
 
-        // Rebel Sappers: move to enemy road midpoints and plant hidden auto-IEDs
-        if (sq.spec.role === 'sapper' && sq.iedsLeft > 0 && g.supply[this.team] >= 25 && g.ieds.filter((i) => i.team === this.team).length < 4) {
-          const roadPts = g.map.roadEdges.filter((e) => e.from === (this.team === BLUE ? 'B' : 'HQ_R') || e.to === (this.team === BLUE ? 'HQ_R' : 'B'));
-          const edge = pick(roadPts.length > 0 ? roadPts : g.map.roadEdges);
-          const mid = edge.pts[Math.floor(edge.pts.length / 2)];
-          if (dist(c.x, c.y, mid.x, mid.y) < 55) {
-            sq.iedsLeft--;
-            g.supply[this.team] -= 25;
-            g.ieds.push({ id: g.nextId++, team: this.team, x: mid.x + rand(-12, 12), y: mid.y + rand(-12, 12), detected: false });
-            if (this.team === BLUE) g.postTicker('✹ 爆破工兵已在敌方公路布设自动引爆 IED');
-          } else {
-            g.issueSquadMove(sq, mid.x, mid.y);
-          }
+        if (sq.order === 'dig_foxhole' || sq.order === 'build_bunker') continue;
+        if (this.posture === 'DEFEND_FORTIFY' && sq.order === 'garrison') {
+          plan.deployment.push({ label: sq.label, role: '堡垒驻守', target: focus.name });
           continue;
         }
 
-        // If digging foxhole or already garrisoned during defense, hold steady
-        if (sq.order === 'dig_foxhole') continue;
-        if (this.posture === 'DEFEND_FORTIFY' && sq.order === 'garrison') continue;
-
-        // DEFEND_FORTIFY: garrison intact buildings or dig foxholes on owned sectors
+        // DEFEND_FORTIFY: prioritize permanent/field bunkers, then buildings, then trenches
         if (this.posture === 'DEFEND_FORTIFY' && intel.ownedSectors.length > 0) {
           const holdSec = intel.ownedSectors[combatIdx % intel.ownedSectors.length];
           if (!sq.spec.armor && sq.type !== 'technical') {
-            const bldg = g.map.buildings.find((b) => b.state !== 'rubble' && b.occupants.length === 0 && dist(b.x + b.w / 2, b.y + b.h / 2, holdSec.x, holdSec.y) < 135);
+            const bldg = g.map.buildings
+              .filter((b) => b.state !== 'rubble' && b.occupants.length === 0 && dist(b.x + b.w / 2, b.y + b.h / 2, holdSec.x, holdSec.y) < 165)
+              .sort((a, b) => ((b.kind === 'bunker_perm' ? 3 : (b.kind === 'bunker_field' ? 2 : 1)) - (a.kind === 'bunker_perm' ? 3 : (a.kind === 'bunker_field' ? 2 : 1))))[0];
             if (bldg && Math.random() < this.profile.fortifyBias) {
               g.issueSquadMove(sq, bldg.x + bldg.w / 2, bldg.y + bldg.h / 2, 'garrison', null, bldg.id);
               bldg.occupants.push(sq.id);
+              bldg.owner = this.team;
+              plan.deployment.push({ label: sq.label, role: bldg.kind?.startsWith('bunker') ? '进驻堡垒' : '进楼固守', target: bldg.label });
+              plan.arrows.push({ kind: 'fortify', x1: c.x, y1: c.y, x2: bldg.x + bldg.w / 2, y2: bldg.y + bldg.h / 2, label: '布防' });
               combatIdx++;
               continue;
             }
-            const nearFox = g.foxholes.some((f) => f.team === this.team && dist(f.x, f.y, c.x, c.y) < 55);
-            if (!nearFox && dist(c.x, c.y, holdSec.x, holdSec.y) < 115 && Math.random() < this.profile.fortifyBias) {
+            const nearFox = g.foxholes.some((f) => f.owner === this.team && dist(f.x, f.y, c.x, c.y) < 55);
+            if (!nearFox && dist(c.x, c.y, holdSec.x, holdSec.y) < 125 && Math.random() < this.profile.fortifyBias) {
               sq.order = 'dig_foxhole';
               sq.foxholeTimer = sq.spec.role === 'engineer' ? 2.2 : 5.0;
               sq.anchorX = c.x; sq.anchorY = c.y;
+              plan.deployment.push({ label: sq.label, role: '掘连战壕', target: holdSec.name });
               combatIdx++;
               continue;
             }
@@ -1533,8 +1767,25 @@
           if (dist(c.x, c.y, holdSec.x, holdSec.y) > 125) {
             g.issueSquadMove(sq, holdSec.x + rand(-40, 40), holdSec.y + rand(-40, 40));
           }
+          plan.deployment.push({ label: sq.label, role: '固守据点', target: holdSec.name });
           combatIdx++;
           continue;
+        }
+
+        // Tank-Infantry Pacing: hold tanks ~80px behind screening friendly infantry on advance
+        if (sq.spec.isTank && leadInfCenter && dist(c.x, c.y, focus.x, focus.y) > 170) {
+          const dInfFocus = dist(leadInfCenter.x, leadInfCenter.y, focus.x, focus.y);
+          const dTankFocus = dist(c.x, c.y, focus.x, focus.y);
+          if (dTankFocus < dInfFocus + 55) {
+            const angBack = angleTo(focus.x, focus.y, leadInfCenter.x, leadInfCenter.y);
+            const sx = clamp(leadInfCenter.x + Math.cos(angBack) * 82, 80, WORLD_W - 80);
+            const sy = clamp(leadInfCenter.y + Math.sin(angBack) * 82, 80, WORLD_H - 80);
+            g.issueSquadMove(sq, sx, sy, 'move');
+            plan.deployment.push({ label: sq.label, role: '步坦协同', target: '跟进先导步兵' });
+            plan.arrows.push({ kind: 'main', x1: c.x, y1: c.y, x2: sx, y2: sy, label: '压阵' });
+            combatIdx++;
+            continue;
+          }
         }
 
         // EXPAND / ASSAULT / FLANK_CUT assignment
@@ -1543,72 +1794,132 @@
           const unowned = g.map.sectors.filter((s) => s.owner !== this.team);
           if (unowned.length > 0) targetSec = unowned[combatIdx % unowned.length];
         }
-
         const shouldFlank = !sq.spec.isTank && flankersAllowed && (combatIdx % 2 === 1 || sq.type === 'technical' || sq.type === 'guerrilla');
         if (dist(c.x, c.y, targetSec.x, targetSec.y) > 118) {
           if (shouldFlank) {
             const side = combatIdx % 4 === 1 ? -1 : 1;
             const wps = this.buildFlankWaypoints(c.x, c.y, targetSec.x, targetSec.y, side);
             g.issueSquadMove(sq, targetSec.x, targetSec.y, 'move', null, null, wps);
+            plan.deployment.push({ label: sq.label, role: '侧翼包抄', target: targetSec.name });
+            plan.arrows.push({ kind: 'flank', x1: c.x, y1: c.y, x2: targetSec.x, y2: targetSec.y, mx: wps[0].x, my: wps[0].y, label: '包抄' });
           } else {
             g.issueSquadMove(sq, targetSec.x + rand(-45, 45), targetSec.y + rand(-45, 45));
+            plan.deployment.push({ label: sq.label, role: sq.spec.isTank ? '装甲主攻' : '正面推进', target: targetSec.name });
+            plan.arrows.push({ kind: 'main', x1: c.x, y1: c.y, x2: targetSec.x, y2: targetSec.y, label: '主攻' });
           }
+        } else {
+          plan.deployment.push({ label: sq.label, role: '控制要点', target: targetSec.name });
         }
         combatIdx++;
       }
+      return plan;
     }
 
-    // Stage 5: Recon -> Fire Support & Air/Missile/Swarm Kill Chain
+    previewDeployment(intel) {
+      const g = this.game;
+      const focus = intel.focusSector;
+      const deployment = [];
+      const arrows = [];
+      for (const sq of intel.mySquads.slice(0, 8)) {
+        const c = g.getSquadCenter(sq);
+        const role = sq.order === 'garrison' ? '堡垒/楼宇驻守'
+          : (sq.order === 'dig_foxhole' ? '挖掘战壕'
+            : (sq.order === 'build_bunker' ? '修筑地堡'
+              : (sq.spec.isTank ? '建议跟进先导步兵'
+                : (sq.spec.role === 'recon' ? '建议前出开雾校炮'
+                  : (sq.spec.role === 'aa' ? '建议防空伴随'
+                    : (sq.ammo < 25 ? '建议补弹' : `建议推进 ${focus.name}`))))));
+        deployment.push({ label: sq.label, role, target: focus.name });
+        if (!sq.embarkedVehicleId && dist(c.x, c.y, focus.x, focus.y) > 130 && arrows.length < 4) {
+          arrows.push({ kind: sq.spec.isTank ? 'main' : 'flank', x1: c.x, y1: c.y, x2: focus.x, y2: focus.y, label: sq.spec.isTank ? '建议主攻' : '建议迂回' });
+        }
+      }
+      return { deployment, arrows };
+    }
+
+    computeThoughtSnapshot(intel, plan, fireNote, advisory = false) {
+      const focusName = intel.focusSector ? intel.focusSector.name : '—';
+      const intelParts = [`目视${intel.spottedCount}`];
+      if (intel.spottedTanks > 0) intelParts.push(`坦克${intel.spottedTanks}`);
+      if (intel.spottedBunkers.length > 0) intelParts.push(`敌堡${intel.spottedBunkers.length}`);
+      if (intel.activeAirdrops.length > 0) intelParts.push(`空投${intel.activeAirdrops.length}`);
+      const steps = [
+        `${advisory ? '参谋建议' : '态势判断'}：${POSTURE_LABELS[this.posture] || this.posture}（核心目标：${focusName}），我方占点 ${intel.ownedSectors.length} / 敌方 ${intel.enemySectors.length}，票差 ${intel.ticketDiff >= 0 ? '+' : ''}${Math.round(intel.ticketDiff)}。`,
+        `情报评估：${intelParts.join('、')}${this.dangerZones.length ? `；记住 ${this.dangerZones.length} 处高危火力点并主动绕行` : ''}。`,
+        `兵力协同：均弹 ${Math.round(intel.avgAmmo)}%，${this.factionId === 'rebels' ? '优先侧翼地道与断补袭扰' : (this.factionId === 'east' ? '重炮拆堡后步坦平推' : '侦察校炮后精确打击与装甲迂回')}。`,
+        `支援与后勤：${fireNote || '待命观察'}。`
+      ];
+      this.thought = {
+        team: this.team,
+        factionId: this.factionId,
+        doctrine: DOCTRINE_LABELS[this.factionId] || '通用合成',
+        posture: this.posture,
+        postureLabel: advisory ? `参谋:${POSTURE_LABELS[this.posture] || this.posture}` : (POSTURE_LABELS[this.posture] || this.posture),
+        focusName,
+        intelNote: intelParts.join(' · '),
+        supplyNote: `均弹 ${Math.round(intel.avgAmmo)}% · 高危区 ${this.dangerZones.length}`,
+        deployment: (plan?.deployment || []).slice(0, 6),
+        steps,
+        arrows: (plan?.arrows || []).slice(0, 8),
+        updatedAt: this.game.elapsed
+      };
+    }
+
+    // Stage 5: Recon -> Fire Support, Counter-Bunker & Air/Missile/Swarm Kill Chain
     decideFireSupport(intel) {
       const g = this.game;
       const fac = FACTIONS[this.factionId];
-      if (!fac) return;
-      // Fair AI Frontline Resupply: dispatch express truck when tank or 2+ squads run low on ammo
+      if (!fac) return '无支援可用';
+
       if (g.resupplyCd && g.resupplyCd[this.team] <= 0 && g.supply[this.team] >= 65) {
         const lowSq = intel.mySquads.find((s) => (s.spec.isTank && s.ammo < 35) || s.ammo < 24);
         const lowCount = intel.mySquads.filter((s) => s.ammo < 28).length;
         if (lowSq && (lowSq.spec.isTank || lowCount >= 2)) {
           const c = g.getSquadCenter(lowSq);
           g.dispatchFrontlineResupply(this.team, c.x, c.y, false);
-          return;
+          return `调度前线补给车 → ${lowSq.label}`;
         }
       }
 
-      if (this.team === RED && g.mode === 'defense' && (g.prepTimer > 0 || g.wave < 2)) return;
-      if (intel.intelPoints.length < 2) return;
+      if (this.team === RED && g.mode === 'defense' && (g.prepTimer > 0 || g.wave < 2)) return '筹备期保留炮火';
 
-      // Pick densest cluster from own intel memory (fair Fog of War!)
+      // Counter-Bunker Priority: shell occupied enemy bunker!
       let best = null, bestScore = -1;
-      for (const p of intel.intelPoints) {
-        let clusterScore = p.isTank ? 5.5 : (p.armor ? 3.5 : 1.0);
-        for (const o of intel.intelPoints) {
-          if (dist(p.x, p.y, o.x, o.y) < 120) clusterScore += o.isTank ? 3.0 : (o.armor ? 2.0 : 1.0);
-        }
-        const calibrated = g.reconDrones.some((d) => d.team === this.team && dist(d.x, d.y, p.x, p.y) <= d.vision + 40);
-        if (calibrated) clusterScore *= 1.5;
-        if (clusterScore > bestScore) { bestScore = clusterScore; best = { x: p.x, y: p.y, calibrated, hasTank: !!p.isTank }; }
+      for (const b of intel.spottedBunkers) {
+        best = { x: b.x + b.w / 2, y: b.y + b.h / 2, calibrated: true, hasTank: false, isBunker: true };
+        bestScore = 7.5;
       }
-      if (!best || bestScore < 2.6) return;
 
-      // Prefer faction Air/Missile/Swarm support against spotted tanks or dense clusters
+      if (intel.intelPoints.length >= 2) {
+        for (const p of intel.intelPoints) {
+          let clusterScore = p.isTank ? 5.5 : (p.armor ? 3.5 : 1.0);
+          for (const o of intel.intelPoints) {
+            if (dist(p.x, p.y, o.x, o.y) < 120) clusterScore += o.isTank ? 3.0 : (o.armor ? 2.0 : 1.0);
+          }
+          const calibrated = g.reconDrones.some((d) => d.team === this.team && dist(d.x, d.y, p.x, p.y) <= d.vision + 40);
+          if (calibrated) clusterScore *= 1.5;
+          if (clusterScore > bestScore) { bestScore = clusterScore; best = { x: p.x, y: p.y, calibrated, hasTank: !!p.isTank, isBunker: false }; }
+        }
+      }
+      if (!best || bestScore < 2.6) return '情报不足，等待集群/堡垒目标';
+
       const air = fac.airSupport;
-      if (air && g.airCd[this.team] <= 0 && g.supply[this.team] >= air.cost && (best.hasTank || bestScore >= 5.2)) {
+      if (air && g.airCd[this.team] <= 0 && g.supply[this.team] >= air.cost && (best.hasTank || best.isBunker || bestScore >= 5.2)) {
         const sx = this.team === BLUE ? best.x - 110 : best.x + 110;
         const ex = this.team === BLUE ? best.x + 110 : best.x - 110;
         g.triggerAirSupport(this.team, sx, best.y, ex, best.y, false);
-        return;
+        return `呼出${air.name}${best.isBunker ? '（拆堡）' : ''}`;
       }
 
       const sup = fac.support;
-      if (g.supportCd[this.team] > 0 || g.supply[this.team] < sup.cost) return;
+      if (g.supportCd[this.team] > 0 || g.supply[this.team] < sup.cost) return '炮火冷却/攒补给中';
 
-      // Try launching a friendly Recon Drone first if uncalibrated & available
       if (!best.calibrated && Math.random() < this.profile.reconSync) {
         const reconSq = intel.mySquads.find((s) => s.spec.role === 'recon' && s.droneStock > 0 && s.droneCd <= 0);
         if (reconSq) {
           reconSq.droneMode = 'recon';
           g.launchReconDrone(reconSq, best.x, best.y, this.team === BLUE);
-          return;
+          return '先放侦察无人机校准弹着点';
         }
       }
 
@@ -1630,10 +1941,11 @@
         });
       }
       if (this.team === RED) {
-        g.postTicker(`⚠️ 敌方${sup.name}${best.calibrated ? '（敌侦察机校准！）' : ''}来袭，红圈规避！`);
+        g.postTicker(`敌方${sup.name}${best.isBunker ? '（针对堡垒！）' : (best.calibrated ? '（敌侦察机校准！）' : '')}来袭，红圈规避！`);
       } else {
-        g.postTicker(`💥 托管${sup.name}${best.calibrated ? '（侦察校准！）' : ''}已锁定敌军集群`);
+        g.postTicker(`托管${sup.name}${best.isBunker ? '（拆堡打击！）' : (best.calibrated ? '（侦察校准！）' : '')}已锁定敌军目标`);
       }
+      return `已呼出${sup.name}打击 (${worldToGridCode(best.x, best.y)})`;
     }
   }
 
@@ -1687,11 +1999,15 @@
       this.gesture = null;
       this.flankDraft = null;
       this.airDraft = null;
+      this.trenchDraft = null;
+      this.cmdViewMode = 'off'; // off | blue | red | both
+      this.spectateNoFog = false;
       this.miniDragging = false;
       this.lastRosterRender = 0;
       this.lastHudRender = 0;
       this.lastSheetRender = 0;
       this.lastTextRender = 0;
+      this.lastCmdRender = 0;
       this._tsSigs = {};
       this.textLogFilter = 'all';
       this.lastTick = performance.now();
@@ -1815,6 +2131,7 @@
       this.tool = 'command';
       this.flankDraft = null;
       this.airDraft = null;
+      this.trenchDraft = null;
 
       this.stats = {
         kills: 0,
@@ -1844,8 +2161,8 @@
           else { sec.owner = RED; sec.capture = -100; }
         });
         this.foxholes.push(
-          { id: this.nextId++, team: BLUE, x: clamp(secB.x - 110, 120, WORLD_W - 120), y: clamp(secB.y - 35, 90, WORLD_H - 90), facing: 0, reinforced: true, progress: 1 },
-          { id: this.nextId++, team: BLUE, x: clamp(secB.x - 110, 120, WORLD_W - 120), y: clamp(secB.y + 35, 90, WORLD_H - 90), facing: 0, reinforced: true, progress: 1 }
+          { id: this.nextId++, team: BLUE, owner: BLUE, x: clamp(secB.x - 110, 120, WORLD_W - 120), y: clamp(secB.y - 35, 90, WORLD_H - 90), facing: 0, reinforced: true, trench: true, hp: 240, maxHp: 240, progress: 1 },
+          { id: this.nextId++, team: BLUE, owner: BLUE, x: clamp(secB.x - 110, 120, WORLD_W - 120), y: clamp(secB.y + 35, 90, WORLD_H - 90), facing: 0, reinforced: true, trench: true, hp: 240, maxHp: 240, progress: 1 }
         );
       }
 
@@ -1956,22 +2273,141 @@
       return this.visionGrid[gy * VIS_COLS + gx] === 1;
     }
 
+    isWorldPointVisibleToTeam(x, y, viewerTeam) {
+      if (viewerTeam === BLUE && this.isWorldPointVisibleToBlue(x, y)) return true;
+      const hq = this.map?.hqs?.[viewerTeam];
+      if (hq && dist(hq.x, hq.y, x, y) <= 220) return true;
+      for (const sec of (this.map?.sectors || [])) {
+        if (sec.owner === viewerTeam && dist(sec.x, sec.y, x, y) <= 175) return true;
+      }
+      for (const dr of this.reconDrones) {
+        if (dr.team === viewerTeam && dist(dr.x, dr.y, x, y) <= dr.vision) return true;
+      }
+      for (const v of this.soldiers) {
+        if (v.team !== viewerTeam || v.state !== 'alive' || v.embarked) continue;
+        const elevBonus = this.getElevation(v.x, v.y) >= 124 ? 1.2 : 1.0;
+        const bunkerBonus = this.isSoldierInBunker(v) ? 1.15 : 1.0;
+        if (dist(v.x, v.y, x, y) <= (v.spec.vision || 240) * elevBonus * bunkerBonus && this.hasLineOfSight(v.x, v.y, x, y)) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    getSoldierBunker(s) {
+      if (!s || !s.garrisoned) return null;
+      const sq = this.squads.find((o) => o.id === s.squadId);
+      if (!sq || !sq.garrisonBuildingId) return null;
+      const b = this.map.buildings.find((it) => it.id === sq.garrisonBuildingId && it.state !== 'rubble');
+      return (b && (b.kind === 'bunker_perm' || b.kind === 'bunker_field')) ? b : null;
+    }
+
+    isSoldierInBunker(s) {
+      return !!this.getSoldierBunker(s);
+    }
+
+    getSoldierMobilityFactor(s) {
+      if (!s) return 1.0;
+      const ratio = s.hp / Math.max(1, s.maxHp);
+      if (s.spec.role === 'vehicle') {
+        return ratio < 0.35 ? 0.75 : 1.0;
+      }
+      if (ratio < 0.45) return 0.65;
+      if (ratio < 0.75) return 0.82;
+      return 1.0;
+    }
+
+    buildRoadRoute(startX, startY, endX, endY, team = BLUE) {
+      const edges = this.map?.roadEdges || [];
+      if (edges.length === 0) return [{ x: endX, y: endY }];
+      const nodes = new Map();
+      const registerNode = (id, x, y) => { if (!nodes.has(id)) nodes.set(id, { id, x, y, adj: [] }); };
+      registerNode('HQ_B', this.map.hqs.blue.x, this.map.hqs.blue.y);
+      registerNode('HQ_R', this.map.hqs.red.x, this.map.hqs.red.y);
+      for (const s of (this.map.sectors || [])) registerNode(s.id, s.x, s.y);
+      for (const e of edges) {
+        const pts = e.pts || [];
+        if (pts.length < 2) continue;
+        registerNode(e.from, pts[0].x, pts[0].y);
+        registerNode(e.to, pts[pts.length - 1].x, pts[pts.length - 1].y);
+        let len = 0;
+        for (let i = 0; i < pts.length - 1; i++) len += dist(pts[i].x, pts[i].y, pts[i + 1].x, pts[i + 1].y);
+        const ownerBonus = ((e.from === (team === BLUE ? 'HQ_B' : 'HQ_R') || this.map.sectors.find((s) => s.id === e.from)?.owner === team) &&
+                            (e.to === (team === BLUE ? 'HQ_B' : 'HQ_R') || this.map.sectors.find((s) => s.id === e.to)?.owner === team)) ? 0.85 : 1.15;
+        nodes.get(e.from).adj.push({ to: e.to, w: len * ownerBonus, pts: pts.slice() });
+        nodes.get(e.to).adj.push({ to: e.from, w: len * ownerBonus, pts: pts.slice().reverse() });
+      }
+      const nearestNode = (x, y) => {
+        let best = null, bestD = 1e9;
+        for (const n of nodes.values()) {
+          const d = dist(x, y, n.x, n.y);
+          if (d < bestD) { bestD = d; best = n.id; }
+        }
+        return best;
+      };
+      const startId = nearestNode(startX, startY);
+      const endId = nearestNode(endX, endY);
+      if (!startId || !endId || startId === endId) return [{ x: endX, y: endY }];
+      const dMap = new Map([[startId, 0]]);
+      const prev = new Map();
+      const visited = new Set();
+      while (visited.size < nodes.size) {
+        let cur = null, curD = 1e9;
+        for (const [id, dVal] of dMap.entries()) {
+          if (!visited.has(id) && dVal < curD) { curD = dVal; cur = id; }
+        }
+        if (!cur || cur === endId) break;
+        visited.add(cur);
+        for (const nb of nodes.get(cur).adj) {
+          if (visited.has(nb.to)) continue;
+          const nd = curD + nb.w;
+          if (nd < (dMap.get(nb.to) ?? 1e9)) {
+            dMap.set(nb.to, nd);
+            prev.set(nb.to, { from: cur, pts: nb.pts });
+          }
+        }
+      }
+      if (!prev.has(endId)) return [{ x: endX, y: endY }];
+      const segments = [];
+      let cur = endId;
+      while (cur !== startId && prev.has(cur)) {
+        const p = prev.get(cur);
+        segments.unshift(p.pts);
+        cur = p.from;
+      }
+      const route = [];
+      for (const seg of segments) {
+        for (const pt of seg) {
+          if (route.length === 0 || dist(route[route.length - 1].x, route[route.length - 1].y, pt.x, pt.y) > 22) {
+            route.push({ x: pt.x, y: pt.y });
+          }
+        }
+      }
+      if (route.length > 0 && dist(route[0].x, route[0].y, startX, startY) < 28) route.shift();
+      if (route.length === 0 || dist(route[route.length - 1].x, route[route.length - 1].y, endX, endY) > 20) {
+        route.push({ x: endX, y: endY });
+      }
+      return route;
+    }
+
     isSoldierSpottedByTeam(target, viewerTeam) {
       if (target.embarked) return false;
       if (viewerTeam === target.team) return true;
-      // If viewer has a recon drone overhead, spot immediately
       for (const dr of this.reconDrones) {
         if (dr.team === viewerTeam && dist(dr.x, dr.y, target.x, target.y) <= dr.vision) return true;
       }
-      // Base detection range modulated by target cover/stealth
       let stealthMult = target.spec.stealth || 1.0;
       if (target.coverType === 'tree' || target.coverType === 'rubble') stealthMult *= 0.8;
-      if (target.underFireTimer > 0.4) stealthMult = 1.2; // Firing exposes position!
+      if ((target.coverType === 'foxhole' || target.coverType === 'foxhole_r') && (this.elapsed - (target.lastCombatTime ?? -99)) > 3.0) {
+        stealthMult *= 0.78;
+      }
+      if (target.underFireTimer > 0.4) stealthMult = 1.2;
 
       for (const v of this.soldiers) {
         if (v.team !== viewerTeam || v.state !== 'alive' || v.embarked) continue;
         const elevBonus = this.getElevation(v.x, v.y) >= 124 ? 1.2 : 1.0;
-        const maxR = (v.spec.vision || 240) * elevBonus * stealthMult;
+        const bunkerBonus = this.isSoldierInBunker(v) ? 1.15 : 1.0;
+        const maxR = (v.spec.vision || 240) * elevBonus * bunkerBonus * stealthMult;
         if (dist(v.x, v.y, target.x, target.y) <= maxR && this.hasLineOfSight(v.x, v.y, target.x, target.y)) {
           return true;
         }
@@ -1993,7 +2429,8 @@
       for (const s of this.soldiers) {
         if (s.team === BLUE && s.state === 'alive' && !s.embarked) {
           const elevBonus = this.getElevation(s.x, s.y) >= 124 ? 1.2 : 1.0;
-          viewers.push({ x: s.x, y: s.y, r: (s.spec.vision || 240) * elevBonus, aerial: false });
+          const bunkerBonus = this.isSoldierInBunker(s) ? 1.15 : 1.0;
+          viewers.push({ x: s.x, y: s.y, r: (s.spec.vision || 240) * elevBonus * bunkerBonus, aerial: false });
         }
       }
       for (const dr of this.reconDrones) {
@@ -2092,8 +2529,8 @@
           pts.push({ x: sec.x, y: sec.y, label: sec.name });
         }
       }
-      if (team === BLUE) {
-        for (const tn of this.tunnels) {
+      for (const tn of this.tunnels) {
+        if (tn.team === team || (!tn.team && team === BLUE)) {
           pts.push({ x: tn.x, y: tn.y, label: '地道口' });
         }
       }
@@ -2173,6 +2610,11 @@
         embarkedVehicleId: null,
         embarkTargetId: null,
         foxholeTimer: 0,
+        trenchQueue: [],
+        idleTime: 0,
+        evacBunkerCd: 0,
+        bunkerTimer: 0,
+        bunkerTarget: null,
         boundingTimer: 0,
         boundingPhase: 0,
         aiStateText: '待命',
@@ -2456,6 +2898,9 @@
       sq.order = order;
       sq.targetSquadId = targetSquadId;
       sq.foxholeTimer = 0;
+      sq.idleTime = 0;
+      if (order !== 'build_bunker') { sq.bunkerTimer = 0; sq.bunkerTarget = null; }
+      if (order !== 'dig_foxhole') sq.trenchQueue = [];
       if (order === 'garrison' && buildingId) sq.garrisonBuildingId = buildingId;
       for (const s of sq.soldiers) {
         if (s.state === 'alive') { s.coverCheckTimer = 0; s.garrisoned = false; }
@@ -2466,12 +2911,14 @@
         this.moveMarkers.push({ x: endPt.x, y: endPt.y, color: order === 'attack' ? COLORS.red : COLORS.blue, t: 0.75 });
       }
 
-      // Rebel Tunnel fast-travel
-      if (sq.team === BLUE && this.playerFactionId === 'rebels' && !sq.spec.armor && sq.tunnelCd <= 0 && this.tunnels.length > 0) {
+      // Rebel Tunnel fast-travel (team-owned for both Blue & Red rebels)
+      const facId = sq.team === BLUE ? this.playerFactionId : this.enemyFactionId;
+      const myTunnels = this.tunnels.filter((tn) => tn.team === sq.team || (!tn.team && sq.team === BLUE));
+      if (facId === 'rebels' && !sq.spec.armor && sq.tunnelCd <= 0 && myTunnels.length > 0) {
         const c = this.getSquadCenter(sq);
-        const hq = this.map.hqs.blue;
-        const nearOrigin = dist(c.x, c.y, hq.x, hq.y) < 160 || this.tunnels.some((tn) => dist(c.x, c.y, tn.x, tn.y) < 85);
-        const destTunnel = this.tunnels.find((tn) => dist(tx, ty, tn.x, tn.y) < 105);
+        const hq = this.map.hqs[sq.team];
+        const nearOrigin = dist(c.x, c.y, hq.x, hq.y) < 160 || myTunnels.some((tn) => dist(c.x, c.y, tn.x, tn.y) < 85);
+        const destTunnel = myTunnels.find((tn) => dist(tx, ty, tn.x, tn.y) < 105);
         if (nearOrigin && destTunnel && dist(c.x, c.y, destTunnel.x, destTunnel.y) > 190) {
           for (const s of this.getAliveSoldiers(sq)) {
             s.x = destTunnel.x + rand(-22, 22);
@@ -2479,8 +2926,10 @@
           }
           sq.tunnelCd = 15;
           this.spawnSmoke(destTunnel.x, destTunnel.y, 44, 3.2);
-          this.postTicker(`🕳 地道渗透：${sq.label} 从敌后出口突袭现身`);
-          this.sfx.play('chirp');
+          if (sq.team === BLUE) {
+            this.postTicker(`地道渗透：${sq.label} 从敌后出口突袭现身`);
+            this.sfx.play('chirp');
+          }
         }
       }
     }
@@ -2758,6 +3207,26 @@
         });
       });
 
+      document.getElementById('btn-cmd-view')?.addEventListener('click', () => {
+        this.setCmdViewMode(this.cmdViewMode === 'off' ? 'both' : 'off');
+      });
+      document.getElementById('btn-close-cmd')?.addEventListener('click', () => this.setCmdViewMode('off'));
+      document.getElementById('btn-cmd-nofog')?.addEventListener('click', (e) => {
+        this.spectateNoFog = !this.spectateNoFog;
+        e.currentTarget.textContent = this.spectateNoFog ? '迷雾:关' : '迷雾:开';
+        e.currentTarget.classList.toggle('active', this.spectateNoFog);
+        this.render();
+      });
+      document.querySelectorAll('#commander-drawer .cv-btn').forEach((btn) => {
+        btn.addEventListener('click', () => this.setCmdViewMode(btn.dataset.cmdview || 'both'));
+      });
+      document.getElementById('btn-mode-extra')?.addEventListener('click', () => {
+        if (this.tool === 'trench_line') {
+          this.triggerSelectedFoxhole();
+          this.setTool('command');
+        }
+      });
+
       document.getElementById('btn-speed').addEventListener('click', () => {
         if (!this.running) return;
         if (this.paused) { this.paused = false; this.speed = 1; }
@@ -2859,7 +3328,19 @@
       // Bottom 5 action buttons
       document.getElementById('act-command').addEventListener('click', () => this.setTool('command'));
       document.getElementById('act-flank').addEventListener('click', () => this.setTool('flank'));
-      document.getElementById('act-foxhole').addEventListener('click', () => this.triggerContextAction());
+      document.getElementById('act-foxhole').addEventListener('click', () => {
+        const sel = this.squads.find((s) => s.id === this.selectedSquadId && s.team === BLUE && !s.dead);
+        if (sel && (sel.spec.role === 'recon' || sel.passengerSquadId)) {
+          this.triggerContextAction();
+          return;
+        }
+        if (this.tool === 'trench_line') {
+          this.triggerSelectedFoxhole();
+          this.setTool('command');
+        } else {
+          this.setTool('trench_line');
+        }
+      });
       document.getElementById('act-special').addEventListener('click', () => {
         if (this.playerFactionId === 'rebels') {
           this.setTool(this.tool === 'ied' ? 'command' : 'ied');
@@ -2927,7 +3408,86 @@
         lbl.textContent = '下车';
       } else {
         sym.textContent = '◡';
-        lbl.textContent = '散兵坑';
+        lbl.textContent = '战壕';
+      }
+    }
+
+    setCmdViewMode(mode) {
+      const valid = ['off', 'blue', 'red', 'both'];
+      this.cmdViewMode = valid.includes(mode) ? mode : 'off';
+      const open = this.cmdViewMode !== 'off';
+      const btn = document.getElementById('btn-cmd-view');
+      if (btn) btn.classList.toggle('active', open);
+      const drawer = document.getElementById('commander-drawer');
+      if (drawer) drawer.classList.toggle('hidden', !open || this.textMode);
+      if (open && !this.textMode && this.radioOpen) this.toggleRadioDrawer(false);
+      document.querySelectorAll('#commander-drawer .cv-btn').forEach((b) => {
+        b.classList.toggle('active', b.dataset.cmdview === this.cmdViewMode);
+      });
+      const tsCard = document.getElementById('ts-commander-card');
+      if (tsCard) tsCard.classList.toggle('hidden', !open);
+      document.querySelectorAll('#ts-cmd-tabs .ts-fbtn').forEach((b) => {
+        b.classList.toggle('active', b.dataset.view === this.cmdViewMode);
+      });
+      const tsBtn = document.getElementById('ts-btn-cmd');
+      if (tsBtn) tsBtn.classList.toggle('primary', open);
+      if (open) {
+        if (this.blueCommander && this.blueCommander.thought.focusName === '—') {
+          const intelB = this.blueCommander.assessTheater();
+          this.blueCommander.computeThoughtSnapshot(intelB, this.blueCommander.previewDeployment(intelB), '等待手动下令', !this.copilot);
+        }
+        if (this.redCommander && this.redCommander.thought.focusName === '—') {
+          const intelR = this.redCommander.assessTheater();
+          this.redCommander.computeThoughtSnapshot(intelR, this.redCommander.previewDeployment(intelR), '待命', false);
+        }
+        this.renderCommanderPanels();
+      }
+      if (this.textMode) this.renderTextView(true);
+    }
+
+    renderCommanderPanels() {
+      if (this.cmdViewMode === 'off') return;
+      const sides = this.cmdViewMode === 'both' ? [this.blueCommander, this.redCommander]
+        : (this.cmdViewMode === 'red' ? [this.redCommander] : [this.blueCommander]);
+      const buildCardHtml = (cmd, stealth = false) => {
+        if (!cmd) return '';
+        const t = cmd.thought || {};
+        const isRed = cmd.team === RED;
+        const sideName = isRed ? '红方指挥官' : (this.copilot ? '蓝方托管指挥官' : '蓝方参谋视角');
+        const facName = FACTIONS[cmd.factionId]?.name || '';
+        const deployHtml = (t.deployment || []).map((d) =>
+          `<span class="${stealth ? 'ts-tag' : 'cmd-chip'}">${escapeHtml(d.label)}·${escapeHtml(d.role)}→${escapeHtml(d.target)}</span>`
+        ).join('') || `<span class="${stealth ? 'ts-sub' : 'cmd-meta'}">暂无编组部署</span>`;
+        const stepHtml = (t.steps || []).map((st) => `<li>${escapeHtml(st)}</li>`).join('');
+        if (stealth) {
+          return `<div class="ts-mind-col${isRed ? ' red' : ''}">
+            <div class="ts-mind-head"><span>${sideName} · ${escapeHtml(facName)}</span><span class="ts-tag">${escapeHtml(t.doctrine || '')} · ${escapeHtml(t.postureLabel || '')}</span></div>
+            <div class="ts-sub">目标：${escapeHtml(t.focusName || '—')} | ${escapeHtml(t.intelNote || '')} | ${escapeHtml(t.supplyNote || '')}</div>
+            <div class="ts-mind-chips">${deployHtml}</div>
+            <ul class="ts-mind-steps">${stepHtml}</ul>
+          </div>`;
+        }
+        return `<article class="cmd-card ${isRed ? 'red' : 'blue'}">
+          <div class="cmd-card-head">
+            <span class="cmd-card-title">${sideName} · ${escapeHtml(facName)}</span>
+            <span class="cmd-badge">${escapeHtml(t.doctrine || '')} · ${escapeHtml(t.postureLabel || '')}</span>
+          </div>
+          <div class="cmd-meta">核心目标：<strong>${escapeHtml(t.focusName || '—')}</strong> · ${escapeHtml(t.intelNote || '')} · ${escapeHtml(t.supplyNote || '')}</div>
+          <div class="cmd-sec-label">排兵布阵</div>
+          <div class="cmd-deploy-row">${deployHtml}</div>
+          <div class="cmd-sec-label">实时思考链</div>
+          <ul class="cmd-thought-list">${stepHtml}</ul>
+        </article>`;
+      };
+      const panelEl = document.getElementById('commander-panels');
+      if (panelEl) {
+        panelEl.classList.toggle('both', this.cmdViewMode === 'both');
+        panelEl.innerHTML = sides.map((c) => buildCardHtml(c, false)).join('');
+      }
+      const tsBody = document.getElementById('ts-commander-body');
+      if (tsBody) {
+        tsBody.classList.toggle('both', this.cmdViewMode === 'both');
+        tsBody.innerHTML = sides.map((c) => buildCardHtml(c, true)).join('');
       }
     }
 
@@ -2953,17 +3513,31 @@
       this.tool = next;
       this.flankDraft = null;
       this.airDraft = null;
+      this.trenchDraft = null;
       document.querySelectorAll('#action-bar .act-btn[data-tool]').forEach((b) => {
-        const match = b.dataset.tool === next || (b.dataset.tool === 'special' && next === 'ied');
+        const match = b.dataset.tool === next
+          || (b.dataset.tool === 'special' && next === 'ied')
+          || (b.dataset.tool === 'foxhole' && next === 'trench_line');
         b.classList.toggle('active', match);
       });
       const banner = document.getElementById('mode-banner');
       const txt = document.getElementById('mode-banner-text');
       const cost = document.getElementById('mode-banner-cost');
+      const extraBtn = document.getElementById('btn-mode-extra');
+      if (extraBtn) extraBtn.classList.add('hidden');
       if (next === 'flank') {
         banner.classList.remove('hidden');
         txt.textContent = '单指拖动绘制包抄迂回折线';
         cost.textContent = '';
+      } else if (next === 'trench_line') {
+        banner.classList.remove('hidden');
+        txt.textContent = '拖动划战壕线（≤5节点连壕），或轻点单点掘壕';
+        cost.textContent = '免费';
+        if (extraBtn) { extraBtn.textContent = '原地挖'; extraBtn.classList.remove('hidden'); }
+      } else if (next === 'bunker') {
+        banner.classList.remove('hidden');
+        txt.textContent = '轻点空地由工兵修筑野战地堡（HP 280）';
+        cost.textContent = `${BUNKER_COST} 补给`;
       } else if (next === 'ied') {
         banner.classList.remove('hidden');
         txt.textContent = '轻点公路埋设自动引爆 IED';
@@ -2988,20 +3562,57 @@
       }
     }
 
+    orderFieldBunker(sq, wx, wy, fromPlayer = true) {
+      if (!sq || sq.dead || !sq.spec.canRepair || sq.embarkedVehicleId) {
+        if (fromPlayer) this.postTicker('需选中己方工兵/爆破工兵（下车状态）修筑野战地堡');
+        return false;
+      }
+      const existing = (this.map.buildings || []).filter((b) => b.kind === 'bunker_field' && b.owner === sq.team && b.state !== 'rubble').length;
+      if (existing >= MAX_FIELD_BUNKERS) {
+        if (fromPlayer) this.postTicker(`野战地堡已达上限（${MAX_FIELD_BUNKERS}座）`);
+        return false;
+      }
+      if (this.supply[sq.team] < BUNKER_COST) {
+        if (fromPlayer) this.postTicker(`补给不足：修筑野战地堡需 ${BUNKER_COST} 补给`);
+        return false;
+      }
+      const tx = clamp(wx, 85, WORLD_W - 85);
+      const ty = clamp(wy, 75, WORLD_H - 75);
+      if (this.map.buildings.some((b) => b.state !== 'rubble' && dist(b.x + b.w / 2, b.y + b.h / 2, tx, ty) < 48)) {
+        if (fromPlayer) this.postTicker('目标位置过近其他建筑/堡垒，请换处空地');
+        return false;
+      }
+      this.supply[sq.team] -= BUNKER_COST;
+      this.ungarrisonSquad(sq);
+      sq.order = 'build_bunker';
+      sq.waypoints = [];
+      sq.bunkerTarget = { x: Math.round(tx), y: Math.round(ty) };
+      sq.bunkerTimer = BUNKER_BUILD_TIME;
+      sq.anchorX = tx;
+      sq.anchorY = ty;
+      if (fromPlayer) {
+        this.postTicker(`${sq.label} 前往 (${worldToGridCode(tx, ty)}) 修筑野战地堡（${BUNKER_BUILD_TIME}s）`);
+        this.setTool('command');
+        this.sfx.play('pencil');
+      }
+      return true;
+    }
+
     triggerSelectedFoxhole() {
       const sq = this.squads.find((s) => s.id === this.selectedSquadId && s.team === BLUE && !s.dead);
       if (!sq) { this.postTicker('请先点选一支己方步兵小队'); return; }
-      if (sq.spec.armor || sq.type === 'technical') { this.postTicker(`${sq.label} 为载具，无法挖散兵坑`); return; }
-      if (sq.embarkedVehicleId) { this.postTicker(`${sq.label} 在车内，请先下车再挖散兵坑`); return; }
+      if (sq.spec.armor || sq.type === 'technical') { this.postTicker(`${sq.label} 为载具，无法挖战壕`); return; }
+      if (sq.embarkedVehicleId) { this.postTicker(`${sq.label} 在车内，请先下车再挖战壕`); return; }
       if (this.getAliveSoldiers(sq).length === 0) return;
       this.ungarrisonSquad(sq);
       sq.order = 'dig_foxhole';
       sq.waypoints = [];
+      sq.trenchQueue = [];
       sq.foxholeTimer = sq.spec.role === 'engineer' ? 2.2 : 5.0;
       const c = this.getSquadCenter(sq);
       sq.anchorX = c.x;
       sq.anchorY = c.y;
-      this.emitFactionRadio('soldier', sq.label, 'foxhole', `（${sq.spec.role === 'engineer' ? '加固·' : ''}${sq.foxholeTimer.toFixed(1)}s）`);
+      this.emitFactionRadio('soldier', sq.label, 'foxhole', `（${sq.spec.role === 'engineer' ? '加固战壕·' : '连线战壕·'}${sq.foxholeTimer.toFixed(1)}s）`);
       this.sfx.play('pencil');
     }
 
@@ -3087,6 +3698,56 @@
       });
       box.appendChild(rBtn);
 
+      // Trench Line & Field Bunker (v1.5.4)
+      const tlBtn = document.createElement('button');
+      tlBtn.type = 'button';
+      tlBtn.className = 'unit-card support';
+      tlBtn.innerHTML = `
+        <div class="unit-card-top">
+          <span class="unit-card-name">划战壕线</span>
+          <span class="unit-card-cost">免费</span>
+        </div>
+        <span class="unit-card-desc">拖动划出≤5节点连线战壕（抗轻火/压制）</span>`;
+      tlBtn.addEventListener('click', () => {
+        this.sheetOpen = false;
+        document.getElementById('reinforce-sheet').classList.add('hidden');
+        document.getElementById('act-reinforce').classList.remove('open');
+        if (this.textMode) {
+          this.triggerSelectedFoxhole();
+          this.renderTextView(true);
+        } else {
+          this.setTool('trench_line');
+        }
+      });
+      box.appendChild(tlBtn);
+
+      const engSquad = this.squads.find((s) => s.team === BLUE && !s.dead && s.spec.canRepair && !s.embarkedVehicleId);
+      const blueBunkers = (this.map.buildings || []).filter((b) => b.kind === 'bunker_field' && b.owner === BLUE && b.state !== 'rubble').length;
+      const bBtn = document.createElement('button');
+      bBtn.type = 'button';
+      bBtn.className = 'unit-card support';
+      bBtn.disabled = !engSquad || blueBunkers >= MAX_FIELD_BUNKERS || this.supply.blue < BUNKER_COST;
+      bBtn.innerHTML = `
+        <div class="unit-card-top">
+          <span class="unit-card-name">工兵建地堡</span>
+          <span class="unit-card-cost">${BUNKER_COST}</span>
+        </div>
+        <span class="unit-card-desc">野战地堡 HP280（${blueBunkers}/${MAX_FIELD_BUNKERS}）${engSquad ? '' : '·需工兵'}</span>`;
+      bBtn.addEventListener('click', () => {
+        this.sheetOpen = false;
+        document.getElementById('reinforce-sheet').classList.add('hidden');
+        document.getElementById('act-reinforce').classList.remove('open');
+        if (this.textMode && engSquad) {
+          const ec = this.getSquadCenter(engSquad);
+          this.orderFieldBunker(engSquad, ec.x + 28, ec.y, true);
+          this.renderTextView(true);
+        } else {
+          if (engSquad) this.selectedSquadId = engSquad.id;
+          this.setTool('bunker');
+        }
+      });
+      box.appendChild(bBtn);
+
       // Artillery / Mortar support
       const sup = fac.support;
       const cd = this.supportCd.blue;
@@ -3137,16 +3798,17 @@
 
       if (fac.tunnelAction) {
         const ta = fac.tunnelAction;
+        const blueTunCount = this.tunnels.filter((t) => t.team === BLUE || !t.team).length;
         const tBtn = document.createElement('button');
         tBtn.type = 'button';
         tBtn.className = 'unit-card support';
-        tBtn.disabled = this.supply.blue < ta.cost || this.tunnels.length >= 2;
+        tBtn.disabled = this.supply.blue < ta.cost || blueTunCount >= 2;
         tBtn.innerHTML = `
           <div class="unit-card-top">
             <span class="unit-card-name">${ta.name}</span>
             <span class="unit-card-cost">${ta.cost}</span>
           </div>
-          <span class="unit-card-desc">${ta.desc}（${this.tunnels.length}/2）</span>`;
+          <span class="unit-card-desc">${ta.desc}（${blueTunCount}/2）</span>`;
         tBtn.addEventListener('click', () => {
           this.sheetOpen = false;
           document.getElementById('reinforce-sheet').classList.add('hidden');
@@ -3336,7 +3998,7 @@
     // --- Local Browser Save / Load System ---
     serializeState() {
       return {
-        version: '1.5.3',
+        version: '1.5.4',
         savedAt: Date.now(),
         mode: this.mode,
         playerFactionId: this.playerFactionId,
@@ -3348,6 +4010,7 @@
         copilot: this.copilot,
         iconMode: this.iconMode,
         textMode: this.textMode,
+        cmdViewMode: this.cmdViewMode,
         speed: this.speed,
         elapsed: this.elapsed,
         nextId: this.nextId,
@@ -3371,7 +4034,9 @@
             id: s.id, owner: s.owner, capture: s.capture, connected: { ...s.connected }
           })),
           buildings: this.map.buildings.map((b) => ({
-            id: b.id, hp: b.hp, state: b.state, occupants: b.occupants.slice()
+            id: b.id, x: b.x, y: b.y, w: b.w, h: b.h, hp: b.hp, maxHp: b.maxHp,
+            kind: b.kind || 'house', owner: b.owner || null, label: b.label,
+            state: b.state, occupants: b.occupants.slice()
           })),
           trees: this.map.trees.map((t) => ({
             id: t.id, fallen: t.fallen, fallAngle: t.fallAngle
@@ -3379,7 +4044,11 @@
         },
         squads: this.squads.map((sq) => {
           const { spec, soldiers, ...rest } = sq;
-          return { ...rest, waypoints: (sq.waypoints || []).map((w) => ({ x: w.x, y: w.y })) };
+          return {
+            ...rest,
+            waypoints: (sq.waypoints || []).map((w) => ({ x: w.x, y: w.y })),
+            trenchQueue: (sq.trenchQueue || []).map((w) => ({ x: w.x, y: w.y }))
+          };
         }),
         soldiers: this.soldiers.map((s) => {
           const { spec, ...rest } = s;
@@ -3405,12 +4074,14 @@
           posture: this.redCommander.posture,
           postureAge: this.redCommander.postureAge,
           intelMemory: [...this.redCommander.intelMemory.entries()],
+          dangerZones: (this.redCommander.dangerZones || []).map((z) => ({ ...z })),
           lastPostureAnnounce: this.redCommander.lastPostureAnnounce
         } : null,
         blueCmd: this.blueCommander ? {
           posture: this.blueCommander.posture,
           postureAge: this.blueCommander.postureAge,
           intelMemory: [...this.blueCommander.intelMemory.entries()],
+          dangerZones: (this.blueCommander.dangerZones || []).map((z) => ({ ...z })),
           lastPostureAnnounce: this.blueCommander.lastPostureAnnounce
         } : null
       };
@@ -3516,7 +4187,21 @@
         }
         for (const savedB of data.mapState.buildings || []) {
           const b = this.map.buildings.find((it) => it.id === savedB.id);
-          if (b) { b.hp = savedB.hp; b.state = savedB.state; b.occupants = (savedB.occupants || []).slice(); }
+          if (b) {
+            b.hp = savedB.hp;
+            b.state = savedB.state;
+            b.owner = savedB.owner !== undefined ? savedB.owner : (b.owner || null);
+            b.kind = savedB.kind || b.kind || 'house';
+            if (savedB.maxHp) b.maxHp = savedB.maxHp;
+            b.occupants = (savedB.occupants || []).slice();
+          } else if (savedB.kind === 'bunker_field' && savedB.x !== undefined) {
+            this.map.buildings.push({
+              id: savedB.id, x: savedB.x, y: savedB.y, w: savedB.w || 38, h: savedB.h || 32,
+              hp: savedB.hp, maxHp: savedB.maxHp || 280, kind: 'bunker_field',
+              owner: savedB.owner || null, label: savedB.label || '野战地堡',
+              state: savedB.state || 'intact', occupants: (savedB.occupants || []).slice()
+            });
+          }
         }
         for (const savedT of data.mapState.trees || []) {
           const t = this.map.trees.find((it) => it.id === savedT.id);
@@ -3530,12 +4215,17 @@
       this._dlgCd = {};
       this.lullBanterTimer = 14;
 
-      // Restore squads & soldiers with relinked UNIT_SPECS (safe defaults for v1.2-v1.5.2 saves)
+      // Restore squads & soldiers with relinked UNIT_SPECS (safe defaults for v1.2-v1.5.3 saves)
       this.squads = (data.squads || []).map((sq) => ({
         droneMode: 'recon',
         passengerSquadId: null,
         embarkedVehicleId: null,
         embarkTargetId: null,
+        trenchQueue: [],
+        idleTime: 0,
+        evacBunkerCd: 0,
+        bunkerTimer: 0,
+        bunkerTarget: null,
         ...sq,
         spec: UNIT_SPECS[sq.type] || UNIT_SPECS.rifle,
         soldiers: []
@@ -3569,7 +4259,13 @@
         return sol;
       });
 
-      this.foxholes = (data.foxholes || []).map((f) => ({ ...f }));
+      this.foxholes = (data.foxholes || []).map((f) => ({
+        owner: f.owner || f.team || BLUE,
+        trench: true,
+        hp: f.hp !== undefined ? f.hp : (f.reinforced ? 240 : 160),
+        maxHp: f.maxHp !== undefined ? f.maxHp : (f.reinforced ? 240 : 160),
+        ...f
+      }));
       this.craters = (data.craters || []).map((c) => ({ ...c }));
       this.grenades = (data.grenades || []).map((g) => ({ ...g }));
       this.reconDrones = (data.reconDrones || []).map((d) => ({ ...d }));
@@ -3577,7 +4273,7 @@
       this.airStrikes = (data.airStrikes || []).map((a) => ({ ...a }));
       this.aaMissiles = (data.aaMissiles || []).map((m) => ({ ...m }));
       this.ieds = (data.ieds || []).map((m) => ({ ...m }));
-      this.tunnels = (data.tunnels || []).map((t) => ({ ...t }));
+      this.tunnels = (data.tunnels || []).map((t) => ({ team: BLUE, ...t }));
       this.smokes = (data.smokes || []).map((sm) => ({ ...sm }));
       this.artillery = (data.artillery || []).map((a) => ({ ...a }));
       this.supplyTrucks = (data.supplyTrucks || []).map((tr) => ({ ...tr }));
@@ -3598,6 +4294,7 @@
         this.redCommander.posture = data.redCmd.posture || 'EXPAND';
         this.redCommander.postureAge = data.redCmd.postureAge || 0;
         this.redCommander.intelMemory = new Map(data.redCmd.intelMemory || []);
+        this.redCommander.dangerZones = (data.redCmd.dangerZones || []).map((z) => ({ ...z }));
         this.redCommander.lastPostureAnnounce = data.redCmd.lastPostureAnnounce || '';
       }
       this.blueCommander = new StrategicCommander(this, BLUE, this.playerFactionId, 'veteran');
@@ -3605,6 +4302,7 @@
         this.blueCommander.posture = data.blueCmd.posture || 'EXPAND';
         this.blueCommander.postureAge = data.blueCmd.postureAge || 0;
         this.blueCommander.intelMemory = new Map(data.blueCmd.intelMemory || []);
+        this.blueCommander.dangerZones = (data.blueCmd.dangerZones || []).map((z) => ({ ...z }));
         this.blueCommander.lastPostureAnnounce = data.blueCmd.lastPostureAnnounce || '';
       }
 
@@ -3619,12 +4317,13 @@
       if (typeof data.textMode === 'boolean') {
         this.setTextMode(data.textMode, false);
       }
+      this.setCmdViewMode(data.cmdViewMode || 'off');
       this.renderReinforceSheet();
       this.renderRoster();
       this.renderHud();
       this.renderRadioDrawer();
       this.clampCamera();
-      this.postTicker(`📂 已读取存档（${formatClock(this.elapsed)}），点击右上角「暂停」继续指挥`, 'event', '存档');
+      this.postTicker(`已读取存档（${formatClock(this.elapsed)}），点击右上角「暂停」继续指挥`, 'event', '存档');
       if (this.textMode) this.renderTextView(true);
       return true;
     }
@@ -3757,6 +4456,11 @@
         this.setTextMode(!this.textMode, true);
         return;
       }
+      if (e.key === 'c' || e.key === 'C') {
+        e.preventDefault();
+        this.setCmdViewMode(this.cmdViewMode === 'off' ? 'both' : 'off');
+        return;
+      }
       if (e.code === 'Space') { e.preventDefault(); this.paused = !this.paused; this.updateSpeedBtn(); }
       else if (e.key >= '1' && e.key <= '9') {
         const list = this.squads.filter((s) => s.team === BLUE && !s.dead);
@@ -3793,6 +4497,7 @@
         const pts = [...this.pointers.values()];
         this.flankDraft = null;
         this.airDraft = null;
+        this.trenchDraft = null;
         this.gesture = {
           kind: 'pinch',
           startDist: Math.max(10, dist(pts[0].x, pts[0].y, pts[1].x, pts[1].y)),
@@ -3811,6 +4516,15 @@
         const c = this.getSquadCenter(sq);
         this.flankDraft = { pts: [{ x: c.x, y: c.y }, { x: clamp(w.x, 50, WORLD_W - 50), y: clamp(w.y, 50, WORLD_H - 50) }] };
         this.gesture = { kind: 'flank' };
+      } else if (this.tool === 'trench_line') {
+        const sq = this.squads.find((s) => s.id === this.selectedSquadId && s.team === BLUE && !s.dead);
+        if (!sq || sq.spec.armor || sq.type === 'technical' || sq.embarkedVehicleId) {
+          this.postTicker('请先点选一支下车步兵小队再划战壕线');
+          this.setTool('command');
+          return;
+        }
+        this.trenchDraft = { pts: [{ x: clamp(w.x, 60, WORLD_W - 60), y: clamp(w.y, 60, WORLD_H - 60) }] };
+        this.gesture = { kind: 'trench' };
       } else if (this.tool === 'air_strike' && FACTIONS[this.playerFactionId]?.airSupport?.id === 'cas_airstrike') {
         this.airDraft = { sx: clamp(w.x, 60, WORLD_W - 60), sy: clamp(w.y, 60, WORLD_H - 60), ex: clamp(w.x, 60, WORLD_W - 60), ey: clamp(w.y, 60, WORLD_H - 60) };
         this.gesture = { kind: 'air' };
@@ -3844,6 +4558,15 @@
         }
         return;
       }
+      if (this.gesture && this.gesture.kind === 'trench' && this.trenchDraft) {
+        const w = this.screenToWorld(sx, sy);
+        const last = this.trenchDraft.pts[this.trenchDraft.pts.length - 1];
+        if (this.trenchDraft.pts.length < 5 && dist(w.x, w.y, last.x, last.y) >= 52) {
+          this.trenchDraft.pts.push({ x: clamp(w.x, 60, WORLD_W - 60), y: clamp(w.y, 60, WORLD_H - 60) });
+          this.sfx.play('pencil');
+        }
+        return;
+      }
       if (this.gesture && this.gesture.kind === 'air' && this.airDraft) {
         const w = this.screenToWorld(sx, sy);
         this.airDraft.ex = clamp(w.x, 60, WORLD_W - 60);
@@ -3869,10 +4592,30 @@
         if (sq && wps.length > 0) {
           const end = wps[wps.length - 1];
           this.issueSquadMove(sq, end.x, end.y, 'move', null, null, wps);
-          this.postTicker(`⤳ 包抄指令：${sq.label} 将沿 ${wps.length} 段折线迂回（接敌自动交替推进）`);
+          this.postTicker(`包抄指令：${sq.label} 将沿 ${wps.length} 段折线迂回（接敌自动交替推进）`);
           this.sfx.play('chirp');
         }
         this.flankDraft = null;
+        this.gesture = null;
+        this.setTool('command');
+        return;
+      }
+      if (this.gesture && this.gesture.kind === 'trench' && this.trenchDraft) {
+        const sq = this.squads.find((s) => s.id === this.selectedSquadId && s.team === BLUE && !s.dead);
+        const pts = this.trenchDraft.pts.slice();
+        if (sq && pts.length > 0 && !sq.spec.armor && sq.type !== 'technical' && !sq.embarkedVehicleId) {
+          this.ungarrisonSquad(sq);
+          const first = pts[0];
+          sq.trenchQueue = pts.slice(1);
+          sq.anchorX = first.x;
+          sq.anchorY = first.y;
+          sq.waypoints = [];
+          sq.order = 'dig_foxhole';
+          sq.foxholeTimer = sq.spec.role === 'engineer' ? 2.2 : 5.0;
+          this.postTicker(`战壕指令：${sq.label} 将连续构筑 ${pts.length} 处连线战壕`);
+          this.sfx.play('pencil');
+        }
+        this.trenchDraft = null;
         this.gesture = null;
         this.setTool('command');
         return;
@@ -3889,6 +4632,11 @@
         const w = this.screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
         if (this.tool === 'ied') this.tryPlaceIED(w.x, w.y);
         else if (this.tool === 'tunnel') this.tryPlaceTunnel(w.x, w.y);
+        else if (this.tool === 'bunker') {
+          const eng = this.squads.find((s) => s.id === this.selectedSquadId && s.team === BLUE && !s.dead && s.spec.canRepair)
+            || this.squads.find((s) => s.team === BLUE && !s.dead && s.spec.canRepair && !s.embarkedVehicleId);
+          this.orderFieldBunker(eng, w.x, w.y, true);
+        }
         else if (this.tool === 'resupply') this.dispatchFrontlineResupply(BLUE, w.x, w.y, true);
         else if (this.tool === 'air_strike') this.triggerAirSupport(BLUE, w.x, w.y, w.x, w.y, true);
         else this.handleCommandTap(w.x, w.y, false);
@@ -3946,6 +4694,7 @@
       this.supply[team] -= RESUPPLY_COST;
       this.resupplyCd[team] = RESUPPLY_CD;
       const grid = worldToGridCode(dx, dy);
+      const route = this.buildRoadRoute(origin.x, origin.y, dx, dy, team);
       this.supplyTrucks.push({
         id: this.nextId++,
         team,
@@ -3954,9 +4703,12 @@
         y: origin.y,
         destX: dx,
         destY: dy,
+        waypoints: route,
         speed: 78,
         hp: 95,
         maxHp: 95,
+        ambushCd: 0,
+        alerted: false,
         grid
       });
       if (team === BLUE) {
@@ -3984,7 +4736,7 @@
     }
 
     tryPlaceTunnel(wx, wy) {
-      if (this.tunnels.length >= 2) { this.postTicker('地道出口已达上限（2处）'); return; }
+      if (this.tunnels.filter((t) => t.team === BLUE || !t.team).length >= 2) { this.postTicker('地道出口已达上限（2处）'); return; }
       if (this.supply.blue < 45) { this.postTicker('补给不足：地道出口需 45 补给'); return; }
       this.supply.blue -= 45;
       this.tunnels.push({ id: this.nextId++, x: clamp(wx, WORLD_W * 0.11, WORLD_W * 0.91), y: clamp(wy, 90, WORLD_H - 90), team: BLUE });
@@ -4097,10 +4849,18 @@
         return;
       }
 
-      // Garrison intact/damaged building
+      // Garrison intact/damaged building (or attack if occupied by enemy)
       if (!selected.spec.armor && selected.type !== 'technical') {
         const bldg = this.map.buildings.find((b) => b.state !== 'rubble' && wx >= b.x - 8 && wx <= b.x + b.w + 8 && wy >= b.y - 8 && wy <= b.y + b.h + 8);
         if (bldg) {
+          const enemyOcc = (bldg.occupants || []).map((id) => this.squads.find((q) => q.id === id && !q.dead && q.team !== selected.team)).find(Boolean);
+          if (enemyOcc) {
+            const ec = this.getSquadCenter(enemyOcc);
+            this.issueSquadMove(selected, ec.x, ec.y, 'attack', enemyOcc.id);
+            this.emitFactionRadio('soldier', selected.label, 'attack', `→ ${bldg.label}(${enemyOcc.label})`, 3);
+            this.sfx.play('chirp');
+            return;
+          }
           this.issueSquadMove(selected, bldg.x + bldg.w / 2, bldg.y + bldg.h / 2, 'garrison', null, bldg.id);
           if (!bldg.occupants.includes(selected.id)) bldg.occupants.push(selected.id);
           this.emitFactionRadio('soldier', selected.label, 'garrison', `（「${bldg.label}」）`, 3);
@@ -4133,6 +4893,7 @@
         if (now - this.lastRosterRender > 220) { this.renderRoster(); this.lastRosterRender = now; }
       }
       if (now - this.lastHudRender > 150) { this.renderHud(); this.lastHudRender = now; }
+      if (this.cmdViewMode !== 'off' && now - this.lastCmdRender > 420) { this.renderCommanderPanels(); this.lastCmdRender = now; }
       if (this.sheetOpen && now - this.lastSheetRender > 260) { this.renderReinforceSheet(); this.lastSheetRender = now; }
       requestAnimationFrame((t) => this.loop(t));
     }
@@ -4175,9 +4936,12 @@
       this.redCommander.tick(dt);
       if (this.copilot) {
         this.blueCommander.tick(dt);
+      } else {
+        this.blueCommander.tickAdvisory(dt);
       }
 
       this.updateSquads(dt);
+      this.updateFortifications(dt);
       for (const s of this.soldiers) {
         if (s.state !== 'dead' && !s.embarked) this.updateSoldier(s, dt);
       }
@@ -4321,27 +5085,55 @@
           for (let k = 0; k < count; k++) {
             const dest = pick(targets);
             const hq = this.map.hqs[team];
-            this.supplyTrucks.push({ id: this.nextId++, team, manual: false, x: hq.x, y: hq.y + (k * 18 - 9), destX: dest.x, destY: dest.y, speed: 74, hp: 70, maxHp: 70 });
+            const route = this.buildRoadRoute(hq.x, hq.y, dest.x, dest.y, team);
+            this.supplyTrucks.push({
+              id: this.nextId++, team, manual: false,
+              x: hq.x, y: hq.y + (k * 18 - 9), destX: dest.x, destY: dest.y,
+              waypoints: route, speed: 74, hp: 70, maxHp: 70, ambushCd: 0, alerted: false
+            });
           }
         }
       }
       for (let i = this.supplyTrucks.length - 1; i >= 0; i--) {
         const tr = this.supplyTrucks[i];
-        const a = angleTo(tr.x, tr.y, tr.destX, tr.destY);
+        let navX = tr.destX, navY = tr.destY;
+        if (tr.waypoints && tr.waypoints.length > 0) {
+          navX = tr.waypoints[0].x; navY = tr.waypoints[0].y;
+          if (dist(tr.x, tr.y, navX, navY) < 26 && tr.waypoints.length > 1) {
+            tr.waypoints.shift();
+            navX = tr.waypoints[0].x; navY = tr.waypoints[0].y;
+          }
+        }
+        const a = angleTo(tr.x, tr.y, navX, navY);
         const roadBonus = this.isOnRoad(tr.x, tr.y) ? 1.22 : 1.0;
         tr.x += Math.cos(a) * tr.speed * roadBonus * dt;
         tr.y += Math.sin(a) * tr.speed * roadBonus * dt;
 
-        // Nearby enemy soldiers can ambush supply trucks!
-        const ambusher = this.findNearestEnemySoldier(tr.x, tr.y, tr.team, 145);
-        if (ambusher && this.hasLineOfSight(ambusher.x, ambusher.y, tr.x, tr.y) && Math.random() < 0.065) {
-          tr.hp -= ambusher.spec.atDmg ? 26 : 9;
-          this.tracers.push({ x1: ambusher.x, y1: ambusher.y, x2: tr.x, y2: tr.y, color: ambusher.team === BLUE ? COLORS.blue : COLORS.red, width: 1.4, t: 0.14, maxT: 0.14 });
+        // Active supply-truck ambushing within 210px with LOS
+        tr.ambushCd = Math.max(0, (tr.ambushCd || 0) - dt);
+        const ambusher = this.findNearestEnemySoldier(tr.x, tr.y, tr.team, 210);
+        if (ambusher && this.hasLineOfSight(ambusher.x, ambusher.y, tr.x, tr.y) && tr.ambushCd <= 0) {
+          tr.ambushCd = 0.75;
+          tr.hp -= ambusher.spec.atDmg ? 28 : 11;
+          this.tracers.push({ x1: ambusher.x, y1: ambusher.y, x2: tr.x, y2: tr.y, color: ambusher.team === BLUE ? COLORS.blue : COLORS.red, width: 1.5, t: 0.16, maxT: 0.16 });
+          if (!tr.alerted) {
+            tr.alerted = true;
+            const gCode = worldToGridCode(tr.x, tr.y);
+            if (tr.team === BLUE) {
+              this.postTicker(`警告：我方补给车在 (${gCode}) 遭敌伏击，请派兵护航！`, 'event', '后勤');
+              this.redCommander?.recordDanger(tr.x, tr.y, 0.4);
+            } else {
+              this.speakSoldier(ambusher, 'supply_ambush', { tone: 'cheer', cooldown: 14 });
+              this.postTicker(`我军在 (${gCode}) 伏击敌方补给车！`, 'event', '破袭');
+            }
+          }
         }
         if (tr.hp <= 0) {
           this.explode(tr.x, tr.y, 44, 30, tr.team === BLUE ? RED : BLUE);
+          const victimCmd = tr.team === BLUE ? this.blueCommander : this.redCommander;
+          victimCmd?.recordDanger(tr.x, tr.y, 1.8);
           if (tr.team === RED) this.stats.trucksDestroyed++;
-          this.postTicker(tr.team === BLUE ? '⚠ 我方补给卡车半路遭伏击被毁！前线弹药告急' : '🔥 成功摧毁敌方补给车，重创敌军后勤！');
+          this.postTicker(tr.team === BLUE ? '我方补给卡车半路遭伏击被毁！前线弹药告急' : '成功摧毁敌方补给车，重创敌军后勤！', 'event', '后勤');
           this.supplyTrucks.splice(i, 1);
           continue;
         }
@@ -4584,7 +5376,12 @@
             const sc = prio - de * 0.25;
             if (sc > bestScore) { bestScore = sc; best = e; }
           }
-          if (best) { d.tx = best.x; d.ty = best.y; d.targetSquadId = best.squadId; }
+          if (best) {
+            d.tx = best.x; d.ty = best.y; d.targetSquadId = best.squadId;
+          } else {
+            const truck = this.supplyTrucks.find((tr) => tr.team === enemyTeam && dist(d.tx, d.ty, tr.x, tr.y) <= 240);
+            if (truck) { d.tx = truck.x; d.ty = truck.y; }
+          }
         }
 
         const a = angleTo(d.x, d.y, d.tx, d.ty);
@@ -4832,25 +5629,102 @@
           }
         }
 
-        // Digging in-place foxhole
+        // Digging linked trench / foxhole (supports multi-node trenchQueue)
         if (sq.order === 'dig_foxhole') {
-          sq.foxholeTimer -= dt;
-          if (sq.foxholeTimer <= 0) {
-            const c = this.getSquadCenter(sq);
-            const foe = this.findNearestEnemySoldier(c.x, c.y, sq.team, 480);
-            const f = foe ? angleTo(c.x, c.y, foe.x, foe.y) : (sq.team === BLUE ? 0 : Math.PI);
-            this.foxholes.push({
-              id: this.nextId++,
-              team: sq.team,
-              x: c.x, y: c.y,
-              facing: f,
-              reinforced: sq.spec.role === 'engineer',
-              progress: 1
-            });
-            sq.order = 'hold';
-            this.stats.foxholesDug++;
-            if (sq.team === BLUE) this.postTicker(`◡ ${sq.label} 完成${sq.spec.role === 'engineer' ? '加固' : ''}散兵坑构筑（±75°方向掩体）`);
+          const c = this.getSquadCenter(sq);
+          if (dist(c.x, c.y, sq.anchorX, sq.anchorY) <= 28) {
+            sq.foxholeTimer -= dt;
+            if (sq.foxholeTimer <= 0) {
+              const foe = this.findNearestEnemySoldier(c.x, c.y, sq.team, 480);
+              const f = foe ? angleTo(c.x, c.y, foe.x, foe.y) : (sq.team === BLUE ? 0 : Math.PI);
+              const reinforced = sq.spec.role === 'engineer';
+              this.foxholes.push({
+                id: this.nextId++,
+                team: sq.team,
+                owner: sq.team,
+                x: Math.round(sq.anchorX), y: Math.round(sq.anchorY),
+                facing: f,
+                reinforced,
+                trench: true,
+                hp: reinforced ? 240 : 160,
+                maxHp: reinforced ? 240 : 160,
+                progress: 1
+              });
+              this.stats.foxholesDug++;
+              const spk = this.getAliveSoldiers(sq)[0];
+              if (sq.team === BLUE) {
+                if (spk) this.speakSoldier(spk, 'trench_dug', { tone: 'normal', cooldown: 10 });
+                this.postTicker(`${sq.label} 完成${reinforced ? '加固' : ''}连线战壕构筑（±80°掩体）`);
+              }
+              if (sq.trenchQueue && sq.trenchQueue.length > 0) {
+                const nxt = sq.trenchQueue.shift();
+                sq.anchorX = nxt.x;
+                sq.anchorY = nxt.y;
+                sq.foxholeTimer = reinforced ? 2.2 : 5.0;
+              } else {
+                sq.order = 'hold';
+                sq.idleTime = 0;
+              }
+            }
           }
+        }
+
+        // Engineer building field bunker (HP 280)
+        if (sq.order === 'build_bunker' && sq.bunkerTarget) {
+          const c = this.getSquadCenter(sq);
+          if (dist(c.x, c.y, sq.bunkerTarget.x, sq.bunkerTarget.y) <= 30) {
+            sq.bunkerTimer -= dt;
+            if (sq.bunkerTimer <= 0) {
+              const bx = clamp(sq.bunkerTarget.x - 19, 75, WORLD_W - 115);
+              const by = clamp(sq.bunkerTarget.y - 16, 65, WORLD_H - 100);
+              const b = {
+                id: this.nextId++,
+                x: Math.round(bx), y: Math.round(by), w: 38, h: 32,
+                hp: 280, maxHp: 280, kind: 'bunker_field',
+                owner: sq.team, label: `${sq.team === BLUE ? '我方' : '敌方'}野战地堡`,
+                state: 'intact', occupants: [sq.id]
+              };
+              this.map.buildings.push(b);
+              sq.bunkerTarget = null;
+              sq.bunkerTimer = 0;
+              sq.order = 'garrison';
+              sq.garrisonBuildingId = b.id;
+              sq.anchorX = b.x + b.w / 2;
+              sq.anchorY = b.y + b.h / 2;
+              const spk = this.getAliveSoldiers(sq)[0];
+              if (sq.team === BLUE) {
+                if (spk) this.speakSoldier(spk, 'bunker_enter', { tone: 'cheer', cooldown: 8 });
+                this.postTicker(`${sq.label} 修筑野战地堡完毕并进驻（HP 280）！`, 'event', '工事');
+                this.sfx.play('chirp');
+              }
+            }
+          }
+        }
+
+        // Auto-entrench: idle infantry in open ground dig shallow trenches (8s idle, or 3s under fire)
+        if (sq.order === 'hold' && !sq.spec.armor && sq.spec.role !== 'vehicle' && sq.spec.role !== 'medic' && sq.spec.role !== 'recon' && !sq.embarkedVehicleId) {
+          const aliveNow = this.getAliveSoldiers(sq);
+          const underContactNow = aliveNow.some((s) => s.underFireTimer > 0.2);
+          const inCoverNow = aliveNow.some((s) => s.coverProtected);
+          sq.idleTime = (sq.idleTime || 0) + dt;
+          const threshold = (underContactNow && !inCoverNow) ? 3.0 : 8.0;
+          if (sq.idleTime >= threshold) {
+            const c = this.getSquadCenter(sq);
+            const hasTrench = this.foxholes.some((f) => dist(f.x, f.y, c.x, c.y) < 52);
+            const hasOpenBldg = (this.map.buildings || []).some((b) => b.state !== 'rubble' && b.occupants.length === 0 && dist(b.x + b.w / 2, b.y + b.h / 2, c.x, c.y) < 95);
+            const teamTrenches = this.foxholes.filter((f) => f.owner === sq.team).length;
+            if (!hasTrench && !hasOpenBldg && teamTrenches < 18 && aliveNow.length > 0) {
+              sq.order = 'dig_foxhole';
+              sq.trenchQueue = [];
+              sq.anchorX = c.x;
+              sq.anchorY = c.y;
+              sq.foxholeTimer = sq.spec.role === 'engineer' ? 2.2 : 5.0;
+              sq.idleTime = 0;
+              aliveNow.forEach((s) => this.setThought(s, '自主挖壕', 2.0));
+            }
+          }
+        } else if (sq.order !== 'hold') {
+          sq.idleTime = 0;
         }
 
         if (sq.order === 'attack' && sq.targetSquadId) {
@@ -4879,7 +5753,8 @@
         else if (sq.ammo <= 0) sq.aiStateText = '无弹';
         else if (flanked) sq.aiStateText = '侧袭!';
         else if (sq.order === 'embark') sq.aiStateText = '登车';
-        else if (sq.order === 'dig_foxhole') sq.aiStateText = '掘坑';
+        else if (sq.order === 'build_bunker') sq.aiStateText = '筑堡';
+        else if (sq.order === 'dig_foxhole') sq.aiStateText = '掘壕';
         else if (sq.order === 'garrison') sq.aiStateText = '驻守';
         else if (pinned) sq.aiStateText = '压制';
         else if (sq.order === 'move' && underContact && alive.length >= 4 && !sq.spec.armor) sq.aiStateText = '交替';
@@ -4888,6 +5763,111 @@
         else if (sq.order === 'attack') sq.aiStateText = '集火';
         else if (sq.order === 'move') sq.aiStateText = '机动';
         else sq.aiStateText = '待命';
+      }
+    }
+
+    updateFortifications(dt) {
+      const buildings = this.map?.buildings || [];
+      for (const b of buildings) {
+        b.occupants = (b.occupants || []).filter((id) => this.squads.some((q) => q.id === id && !q.dead && q.garrisonBuildingId === b.id));
+      }
+      const isStruckSoon = (b, team) => {
+        const bx = b.x + b.w / 2, by = b.y + b.h / 2;
+        if (this.artillery.some((ar) => ar.team !== team && dist(ar.x, ar.y, bx, by) <= ar.radius + 28)) return true;
+        return this.airStrikes.some((st) => st.team !== team && !st.aborted && (
+          st.kind === 'cas'
+            ? segPointClosest(bx, by, st.sx, st.sy, st.ex, st.ey).d <= 68
+            : dist(bx, by, st.x, st.y) <= 105
+        ));
+      };
+
+      for (const sq of this.squads) {
+        if (sq.dead) continue;
+        if (sq.evacBunkerCd > 0) sq.evacBunkerCd = Math.max(0, sq.evacBunkerCd - dt);
+        if (sq.spec.armor || sq.spec.role === 'vehicle' || sq.embarkedVehicleId) continue;
+
+        // 1. Auto-evacuate bunker/building if HP < 25% OR incoming strike locked onto it
+        if (sq.order === 'garrison' && sq.garrisonBuildingId) {
+          const b = buildings.find((it) => it.id === sq.garrisonBuildingId && it.state !== 'rubble');
+          if (!b || b.hp < b.maxHp * 0.25 || isStruckSoon(b, sq.team)) {
+            const bx = b ? b.x + b.w / 2 : this.getSquadCenter(sq).x;
+            const by = b ? b.y + b.h / 2 : this.getSquadCenter(sq).y;
+            this.ungarrisonSquad(sq);
+            const away = sq.team === BLUE ? Math.PI : 0;
+            sq.anchorX = clamp(bx + Math.cos(away) * 68, 60, WORLD_W - 60);
+            sq.anchorY = clamp(by + rand(-36, 36), 60, WORLD_H - 60);
+            sq.order = 'move';
+            sq.evacBunkerCd = 8;
+            const spk = this.getAliveSoldiers(sq)[0];
+            if (spk) {
+              this.setThought(spk, '快撤!', 2.0);
+              if (sq.team === BLUE) this.speakSoldier(spk, 'bunker_evac', { tone: 'alert', cooldown: 8 });
+            }
+          }
+          continue;
+        }
+
+        // 2. Auto-garrison nearby empty bunker/building while holding position
+        if (sq.order === 'hold' && sq.spec.role !== 'medic' && (sq.evacBunkerCd || 0) <= 0) {
+          const c = this.getSquadCenter(sq);
+          const cand = buildings
+            .filter((b) =>
+              b.state !== 'rubble' && b.occupants.length === 0 &&
+              b.hp > b.maxHp * 0.30 && !isStruckSoon(b, sq.team) &&
+              dist(b.x + b.w / 2, b.y + b.h / 2, c.x, c.y) <= 95
+            )
+            .sort((a, b) => {
+              const pa = a.kind === 'bunker_perm' ? 3 : (a.kind === 'bunker_field' ? 2 : 1);
+              const pb = b.kind === 'bunker_perm' ? 3 : (b.kind === 'bunker_field' ? 2 : 1);
+              return pb - pa || dist(c.x, c.y, a.x + a.w / 2, a.y + a.h / 2) - dist(c.x, c.y, b.x + b.w / 2, b.y + b.h / 2);
+            })[0];
+          if (cand) {
+            cand.occupants.push(sq.id);
+            cand.owner = sq.team;
+            sq.garrisonBuildingId = cand.id;
+            sq.order = 'garrison';
+            sq.anchorX = cand.x + cand.w / 2;
+            sq.anchorY = cand.y + cand.h / 2;
+            const spk = this.getAliveSoldiers(sq)[0];
+            if (spk) {
+              this.setThought(spk, cand.kind?.startsWith('bunker') ? '进堡垒' : '进楼', 2.0);
+              if (sq.team === BLUE && cand.kind?.startsWith('bunker')) {
+                this.speakSoldier(spk, 'bunker_enter', { tone: 'cheer', cooldown: 10 });
+              }
+            }
+          }
+        }
+      }
+
+      // 3. Empty bunkers/buildings capture flip on foot
+      for (const b of buildings) {
+        if (b.state === 'rubble' || b.occupants.length > 0) continue;
+        const bx = b.x + b.w / 2, by = b.y + b.h / 2;
+        const nearB = this.soldiers.some((s) => s.team === BLUE && s.state === 'alive' && !s.embarked && !s.spec.armor && dist(s.x, s.y, bx, by) <= 36);
+        const nearR = this.soldiers.some((s) => s.team === RED && s.state === 'alive' && !s.embarked && !s.spec.armor && dist(s.x, s.y, bx, by) <= 36);
+        if (nearB && !nearR && b.owner !== BLUE) {
+          const prev = b.owner;
+          b.owner = BLUE;
+          if (prev === RED && b.kind?.startsWith('bunker')) this.postTicker(`堡垒易手：我军占领「${b.label}」！`, 'event', '工事');
+        } else if (nearR && !nearB && b.owner !== RED) {
+          const prev = b.owner;
+          b.owner = RED;
+          if (prev === BLUE && b.kind?.startsWith('bunker')) this.postTicker(`堡垒失守：「${b.label}」已被敌军占领！`, 'event', '工事');
+        }
+      }
+
+      // 4. Trenches capture flip on foot
+      for (const fh of this.foxholes) {
+        const owner = fh.owner || fh.team || BLUE;
+        const foe = owner === BLUE ? RED : BLUE;
+        const hasDef = this.soldiers.some((s) => s.team === owner && s.state === 'alive' && !s.embarked && !s.spec.armor && dist(s.x, s.y, fh.x, fh.y) <= 34);
+        const hasFoe = this.soldiers.some((s) => s.team === foe && s.state === 'alive' && !s.embarked && !s.spec.armor && dist(s.x, s.y, fh.x, fh.y) <= 28);
+        if (hasFoe && !hasDef) {
+          fh.owner = foe;
+          fh.team = foe;
+          fh.facing = fh.facing + Math.PI;
+          if (foe === BLUE) this.postTicker('我军夺占敌方战壕！', 'event', '工事');
+        }
       }
     }
 
@@ -4911,7 +5891,7 @@
             { x: b.x + b.w / 2, y: b.y + 8 }, { x: b.x + b.w / 2, y: b.y + b.h - 8 }
           ];
           const sl = slots[s.slot % slots.length];
-          return { x: sl.x, y: sl.y, type: 'building', dir: s.facing, arc: Math.PI };
+          return { x: sl.x, y: sl.y, type: b.kind?.startsWith('bunker') ? 'bunker' : 'building', dir: s.facing, arc: Math.PI };
         }
       }
       if (s.spec.armor || s.type === 'technical') return null;
@@ -4922,13 +5902,13 @@
       const ax = squad.anchorX, ay = squad.anchorY;
       let best = null, bestScore = -1e9;
 
-      // Foxholes (directional ±75°)
+      // Linked trenches / foxholes (directional ±80°)
       for (const fh of this.foxholes) {
         const dA = dist(fh.x, fh.y, ax, ay);
         if (dA > 120) continue;
-        const ang = angleTo(fh.x, fh.y, tx, ty);
-        const sc = (fh.reinforced ? 95 : 85) - dA * 0.55;
-        if (sc > bestScore) { bestScore = sc; best = { x: fh.x + rand(-8, 8), y: fh.y + rand(-8, 8), type: fh.reinforced ? 'foxhole_r' : 'foxhole', dir: fh.facing, arc: 1.31 }; }
+        const ownerBonus = (fh.owner === s.team || !fh.owner) ? 4 : -8;
+        const sc = (fh.reinforced ? 98 : 88) + ownerBonus - dA * 0.55;
+        if (sc > bestScore) { bestScore = sc; best = { x: fh.x + rand(-8, 8), y: fh.y + rand(-8, 8), type: fh.reinforced ? 'foxhole_r' : 'foxhole', dir: fh.facing, arc: 1.40 }; }
       }
       // Walls (±65°)
       for (const w of this.map.walls) {
@@ -5029,8 +6009,9 @@
           this.setThought(s, '排雷', 1.5);
           if (dist(s.x, s.y, ied.x, ied.y) > 20) {
             const a = angleTo(s.x, s.y, ied.x, ied.y);
-            s.x += Math.cos(a) * s.spec.speed * dt;
-            s.y += Math.sin(a) * s.spec.speed * dt;
+            const em = this.getSoldierMobilityFactor(s);
+            s.x += Math.cos(a) * s.spec.speed * em * dt;
+            s.y += Math.sin(a) * s.spec.speed * em * dt;
             return;
           }
           s.defuseProg += dt;
@@ -5056,8 +6037,9 @@
           const dV = dist(s.x, s.y, veh.x, veh.y);
           if (dV > 34) {
             const a = angleTo(s.x, s.y, veh.x, veh.y);
-            s.x += Math.cos(a) * s.spec.speed * dt;
-            s.y += Math.sin(a) * s.spec.speed * dt;
+            const em = this.getSoldierMobilityFactor(s);
+            s.x += Math.cos(a) * s.spec.speed * em * dt;
+            s.y += Math.sin(a) * s.spec.speed * em * dt;
             s.facing = a;
           } else {
             veh.hp = Math.min(veh.maxHp, veh.hp + 28 * dt);
@@ -5124,8 +6106,9 @@
       if (s.dodgeTimer > 0 && s.dodgeTarget) {
         s.dodgeTimer -= dt;
         const a = angleTo(s.x, s.y, s.dodgeTarget.x, s.dodgeTarget.y);
-        s.x = clamp(s.x + Math.cos(a) * s.spec.speed * 1.65 * dt, 40, WORLD_W - 40);
-        s.y = clamp(s.y + Math.sin(a) * s.spec.speed * 1.65 * dt, 40, WORLD_H - 40);
+        const dm = this.getSoldierMobilityFactor(s);
+        s.x = clamp(s.x + Math.cos(a) * s.spec.speed * 1.65 * dm * dt, 40, WORLD_W - 40);
+        s.y = clamp(s.y + Math.sin(a) * s.spec.speed * 1.65 * dm * dt, 40, WORLD_H - 40);
         s.facing = a;
         return;
       }
@@ -5178,12 +6161,13 @@
         }
       }
 
+      const mob = this.getSoldierMobilityFactor(s);
       // Execute active autonomous reposition step
       if (s.repositionTimer > 0 && s.repositionTarget) {
         const dRep = dist(s.x, s.y, s.repositionTarget.x, s.repositionTarget.y);
         if (dRep > 6) {
           const a = angleTo(s.x, s.y, s.repositionTarget.x, s.repositionTarget.y);
-          const step = Math.min(dRep, s.spec.speed * 1.18 * dt);
+          const step = Math.min(dRep, s.spec.speed * 1.18 * mob * dt);
           s.x = clamp(s.x + Math.cos(a) * step, 40, WORLD_W - 40);
           s.y = clamp(s.y + Math.sin(a) * step, 40, WORLD_H - 40);
         } else {
@@ -5217,18 +6201,28 @@
         }
       }
 
-      if (!holdForOverwatch && s.repositionTimer <= 0 && sq.order !== 'dig_foxhole') {
+      const movingToDig = sq.order === 'dig_foxhole' && dist(s.x, s.y, sq.anchorX, sq.anchorY) > 28;
+      const movingToBuild = sq.order === 'build_bunker' && sq.bunkerTarget && dist(s.x, s.y, sq.bunkerTarget.x, sq.bunkerTarget.y) > 28;
+      if (!holdForOverwatch && s.repositionTimer <= 0 && (sq.order !== 'dig_foxhole' || movingToDig) && (sq.order !== 'build_bunker' || movingToBuild)) {
         const dDest = dist(s.x, s.y, destX, destY);
         const speedMult = s.suppression >= 65 ? 0.42 : 1.0;
         if (dDest > 6) {
           const a = angleTo(s.x, s.y, destX, destY);
           const roadMult = (s.spec.role === 'vehicle' && this.isOnRoad(s.x, s.y)) ? 1.22 : 1.0;
-          const step = Math.min(dDest, s.spec.speed * speedMult * roadMult * dt);
+          const step = Math.min(dDest, s.spec.speed * speedMult * roadMult * mob * dt);
           s.x = clamp(s.x + Math.cos(a) * step, 40, WORLD_W - 40);
           s.y = clamp(s.y + Math.sin(a) * step, 40, WORLD_H - 40);
           if (!foeThreat) s.facing = a;
+          if (mob < 0.95 && !s.thought) {
+            this.setThought(s, s.spec.role === 'vehicle' ? '动力受损' : (mob <= 0.65 ? '跛行' : '负伤'), 1.3);
+          }
         } else if (sq.order === 'garrison' && sq.garrisonBuildingId) {
           s.garrisoned = true;
+          const gb = this.map.buildings.find((it) => it.id === sq.garrisonBuildingId);
+          if (gb && gb.state !== 'rubble') {
+            if (!gb.occupants.includes(sq.id)) gb.occupants.push(sq.id);
+            gb.owner = sq.team;
+          }
         }
       }
 
@@ -5270,7 +6264,7 @@
         }
       }
 
-      // Combat Engagement (respects Ammo & Elevation Range Bonus!)
+      // Combat Engagement (respects Ammo, Elevation & Bunker Range Bonus!)
       s.fireTimer -= dt; s.atTimer -= dt;
       if (sq.ammo <= 0) {
         this.setThought(s, '无弹', 1.5);
@@ -5282,7 +6276,8 @@
       }
 
       const elevRangeBonus = this.getElevation(s.x, s.y) >= 124 ? 1.1 : 1.0;
-      const foe = this.findNearestEnemySoldier(s.x, s.y, s.team, s.spec.range * elevRangeBonus);
+      const bunkerRangeBonus = this.isSoldierInBunker(s) ? 1.15 : 1.0;
+      const foe = this.findNearestEnemySoldier(s.x, s.y, s.team, s.spec.range * elevRangeBonus * bunkerRangeBonus);
       if (foe && this.hasLineOfSight(s.x, s.y, foe.x, foe.y)) {
         s.lastCombatTime = this.elapsed;
         if (!s.spec.armor) s.facing = angleTo(s.x, s.y, foe.x, foe.y);
@@ -5351,7 +6346,31 @@
         const d = dist(s.x, s.y, w.x, w.y);
         if (d < bestD) { bestD = d; wounded = w; }
       }
-      if (!wounded) { s.rescueTargetId = null; s.rescuerMode = null; return false; }
+      if (!wounded) {
+        s.rescueTargetId = null; s.rescuerMode = null;
+        // Idle medics patch up nearby injured-but-alive infantry (+14 HP/s) to restore limping speed!
+        if (s.spec.role === 'medic' && s.suppression < 65) {
+          const hurt = this.soldiers.find((m) =>
+            m !== s && m.team === s.team && m.state === 'alive' && !m.embarked &&
+            !m.spec.armor && m.spec.role !== 'vehicle' && m.hp < m.maxHp * 0.85 &&
+            dist(s.x, s.y, m.x, m.y) <= 75
+          );
+          if (hurt) {
+            this.setThought(s, '包扎', 1.4);
+            const dh = dist(s.x, s.y, hurt.x, hurt.y);
+            if (dh > 24) {
+              const a = angleTo(s.x, s.y, hurt.x, hurt.y);
+              const mm = this.getSoldierMobilityFactor(s);
+              s.x += Math.cos(a) * s.spec.speed * mm * dt;
+              s.y += Math.sin(a) * s.spec.speed * mm * dt;
+            } else {
+              hurt.hp = Math.min(hurt.maxHp, hurt.hp + 14 * dt);
+            }
+            return true;
+          }
+        }
+        return false;
+      }
 
       // Rope rescue: any teammate in cover within 110px pulls wounded buddy out of active fire!
       if (wounded.underFireTimer > 0 && s.coverProtected && bestD <= 110 && bestD > 20) {
@@ -5442,11 +6461,11 @@
       if (target.state === 'dead' || target.embarked) return;
       let mult = 1.0;
 
+      let supMult = 1.0;
       if (target.spec.armor) {
         const hitAngle = attackerX !== null ? angleTo(target.x, target.y, attackerX, attackerY) : target.facing;
         const isFront = angleDiff(target.facing, hitAngle) <= 1.05; // ~±60° frontal armor arc
         const tsq = this.squads.find((o) => o.id === target.squadId);
-
         if (target.spec.armorTier === 2) {
           if (!heavy) {
             mult = isFront ? 0.04 : 0.10;
@@ -5490,33 +6509,47 @@
           }
         }
       } else {
-        // True directional cover arc check for infantry
-        if (target.coverType) {
+        // Directional cover arc check for infantry (v1.5.4 bunkers & linked trenches)
+        const garBunker = this.getSoldierBunker(target);
+        if (garBunker) {
+          mult = heavy ? (topAttack ? 0.72 : 0.55) : (garBunker.state === 'damaged' ? 0.28 : 0.15);
+          supMult = 0.25;
+        } else if (target.coverType) {
           const hitAngle = attackerX !== null ? angleTo(target.x, target.y, attackerX, attackerY) : target.coverAngle;
           const inArc = target.coverArc >= Math.PI - 0.1 || angleDiff(target.coverAngle, hitAngle) <= target.coverArc;
           if (inArc) {
-            if (target.coverType === 'building') {
+            if (target.coverType === 'bunker') {
+              const b = this.map.buildings.find((it) => it.occupants.includes(target.squadId));
+              mult = heavy ? (topAttack ? 0.72 : 0.55) : ((b && b.state === 'damaged') ? 0.28 : 0.15);
+              supMult = 0.25;
+            } else if (target.coverType === 'building') {
               const b = this.map.buildings.find((it) => it.occupants.includes(target.squadId));
               mult = (b && b.state === 'damaged') ? 0.42 : 0.28;
-            } else if (target.coverType === 'foxhole_r') mult = 0.34;
-            else if (target.coverType === 'foxhole') mult = 0.40;
-            else if (target.coverType === 'wall' || target.coverType === 'rubble') mult = 0.48;
+            } else if (target.coverType === 'foxhole_r') {
+              mult = heavy ? (topAttack ? 0.90 : 0.55) : 0.30;
+              supMult = 0.55;
+            } else if (target.coverType === 'foxhole') {
+              mult = heavy ? (topAttack ? 0.95 : 0.62) : 0.36;
+              supMult = 0.65;
+            } else if (target.coverType === 'wall' || target.coverType === 'rubble') mult = 0.48;
             else if (target.coverType === 'fallen_tree' || target.coverType === 'crater' || target.coverType === 'vehicle') mult = 0.60;
             else mult = 0.68;
           } else {
-            target.flankedTimer = 1.8; // FLANKED! Cover bypassed
+            target.flankedTimer = 1.8;
             if (target.team === BLUE) {
               const tsq = this.squads.find((o) => o.id === target.squadId);
               if (tsq) this.emitFactionRadio('soldier', tsq.label, 'flanked', '', 12);
             }
           }
         }
-        if (heavy) mult = Math.max(mult, 0.72);
+        if (heavy && !garBunker && target.coverType !== 'bunker' && target.coverType !== 'foxhole' && target.coverType !== 'foxhole_r') {
+          mult = Math.max(mult, 0.72);
+        }
       }
 
       const prevSup = target.suppression;
       target.hp -= dmg * mult;
-      target.suppression = Math.min(100, target.suppression + supDmg * mult);
+      target.suppression = Math.min(100, target.suppression + supDmg * mult * supMult);
       target.underFireTimer = 1.6;
       target.flashTimer = 0.14;
       target.lastCombatTime = this.elapsed;
@@ -5550,6 +6583,8 @@
               this.speakSoldier(attacker, 'kill_infantry', { tone: 'cheer', dur: 3.0, cooldown: 9 });
             }
           }
+          const victimCmd = target.team === BLUE ? this.blueCommander : this.redCommander;
+          victimCmd?.recordDanger(target.x, target.y, heavy ? 0.9 : 0.45);
         } else if (target.spec.role === 'vehicle') {
           target.state = 'dead';
           const vehSq = this.squads.find((o) => o.id === target.squadId);
@@ -5564,6 +6599,8 @@
               this.speakSoldier(attacker, 'kill_tank', { tone: 'cheer', dur: 3.8, cooldown: 4 });
             }
           }
+          const victimCmd = target.team === BLUE ? this.blueCommander : this.redCommander;
+          victimCmd?.recordDanger(target.x, target.y, target.spec.isTank ? 2.2 : 1.4);
           this.explode(target.x, target.y, target.spec.isTank ? 66 : (target.spec.armor ? 50 : 40), target.spec.isTank ? 45 : (target.spec.armor ? 32 : 24), target.team === BLUE ? RED : BLUE);
         }
       }
@@ -5577,22 +6614,51 @@
       this.emitSoundRipple(x, y, 78, COLORS.rust);
       this.sfx.play('boom');
 
+      if (radius >= 45 && dmg >= 40) {
+        const targetCmd = attackerTeam === BLUE ? this.redCommander : this.blueCommander;
+        targetCmd?.recordDanger(x, y, clamp(dmg / 90, 0.5, 2.0));
+      }
+
       for (const tr of this.map.trees) {
         if (!tr.fallen && dist(tr.x, tr.y, x, y) <= radius + 12) {
           tr.fallen = true; tr.fallAngle = angleTo(x, y, tr.x, tr.y);
         }
       }
-      // 3-stage building destruction: intact -> damaged -> rubble
+
+      // Bomb trenches / foxholes (v1.5.4)
+      for (let i = this.foxholes.length - 1; i >= 0; i--) {
+        const fh = this.foxholes[i];
+        if (dist(fh.x, fh.y, x, y) <= radius + 22) {
+          if (fh.hp === undefined) fh.hp = fh.reinforced ? 240 : 160;
+          fh.hp -= dmg * 1.1;
+          if (fh.hp <= 0) {
+            this.foxholes.splice(i, 1);
+            this.postTicker('一段战壕被炮火摧毁！', 'event', '工事');
+          }
+        }
+      }
+
+      // 3-stage building & bunker destruction: intact -> damaged -> rubble
       for (const b of this.map.buildings) {
         if (b.state === 'rubble') continue;
         if (dist(b.x + b.w / 2, b.y + b.h / 2, x, y) <= radius + 34) {
-          b.hp -= dmg * 1.25;
+          b.hp -= dmg * (topAttack ? 1.55 : 1.35);
           if (b.hp <= 0) {
             b.state = 'rubble';
-            this.postTicker(`🏚 「${b.label}」坍塌化为瓦砾堆（不再挡视野，仍可作掩体）`);
+            this.postTicker(`「${b.label}」坍塌化为瓦砾堆（不再挡视野，仍可作掩体）`, 'event', '工事');
             for (const sqId of b.occupants) {
               const sq = this.squads.find((s) => s.id === sqId);
-              if (sq) { sq.garrisonBuildingId = null; sq.order = 'hold'; sq.soldiers.forEach((sol) => { sol.garrisoned = false; }); }
+              if (sq) {
+                sq.garrisonBuildingId = null;
+                sq.order = 'hold';
+                sq.soldiers.forEach((sol) => {
+                  sol.garrisoned = false;
+                  if (sol.state === 'alive') {
+                    sol.hp = Math.max(12, sol.hp - sol.maxHp * 0.35);
+                    sol.suppression = Math.max(sol.suppression, 70);
+                  }
+                });
+              }
             }
             b.occupants = [];
           } else if (b.hp <= b.maxHp * 0.5) {
@@ -5740,6 +6806,8 @@
       this.drawAaMissiles(ctx);
       this.drawCombatObjects(ctx);
       this.drawEffects(ctx);
+      this.drawCommanderPlans(ctx);
+      this.drawTrenchDraft(ctx);
       this.drawFlankDraft(ctx);
       this.drawAirDraft(ctx);
 
@@ -5868,16 +6936,20 @@
 
     drawTunnels(ctx) {
       if (this.tunnels.length === 0) return;
-      const hq = this.map.hqs.blue;
       ctx.save();
       for (const tn of this.tunnels) {
-        ctx.strokeStyle = 'rgba(122,82,34,0.55)'; ctx.lineWidth = 2; ctx.setLineDash([6, 6]);
-        ctx.beginPath(); ctx.moveTo(hq.x, hq.y); ctx.quadraticCurveTo((hq.x + tn.x) / 2, (hq.y + tn.y) / 2 + 40, tn.x, tn.y); ctx.stroke();
+        const team = tn.team || BLUE;
+        const isEnemy = team === RED;
+        if (isEnemy && !(this.cmdViewMode !== 'off' && this.spectateNoFog) && !this.isWorldPointVisibleToBlue(tn.x, tn.y)) continue;
+        const hq = this.map.hqs[team] || this.map.hqs.blue;
+        ctx.strokeStyle = isEnemy ? 'rgba(181,51,40,0.48)' : 'rgba(122,82,34,0.55)';
+        ctx.lineWidth = 2; ctx.setLineDash([6, 6]);
+        ctx.beginPath(); ctx.moveTo(hq.x, hq.y); ctx.quadraticCurveTo((hq.x + tn.x) / 2, (hq.y + tn.y) / 2 + (isEnemy ? -40 : 40), tn.x, tn.y); ctx.stroke();
         ctx.setLineDash([]);
-        ctx.fillStyle = '#5c3c19'; ctx.beginPath(); ctx.arc(tn.x, tn.y, 10, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = isEnemy ? '#7a251d' : '#5c3c19'; ctx.beginPath(); ctx.arc(tn.x, tn.y, 10, 0, Math.PI * 2); ctx.fill();
         ctx.strokeStyle = COLORS.paper; ctx.lineWidth = 1.5; ctx.stroke();
-        ctx.fillStyle = COLORS.rust; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
-        ctx.fillText('地道口/后送', tn.x, tn.y - 14);
+        ctx.fillStyle = isEnemy ? COLORS.red : COLORS.rust; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText(isEnemy ? '敌地道口' : '地道口/后送', tn.x, tn.y - 14);
       }
       ctx.restore();
     }
@@ -5916,21 +6988,52 @@
     }
 
     drawFoxholes(ctx) {
+      // Linked double-ink trench lines between nearby same-owner trench nodes
+      ctx.save();
+      ctx.lineCap = 'round';
+      for (let i = 0; i < this.foxholes.length; i++) {
+        const a = this.foxholes[i];
+        const ownA = a.owner || a.team || BLUE;
+        for (let j = i + 1; j < this.foxholes.length; j++) {
+          const b = this.foxholes[j];
+          const ownB = b.owner || b.team || BLUE;
+          if (ownA !== ownB) continue;
+          if (dist(a.x, a.y, b.x, b.y) <= TRENCH_LINK_DIST) {
+            ctx.strokeStyle = COLORS.trenchEarth;
+            ctx.lineWidth = 10;
+            ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+            ctx.strokeStyle = COLORS.trenchDark;
+            ctx.lineWidth = 5;
+            ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+            ctx.strokeStyle = 'rgba(242, 234, 215, 0.35)';
+            ctx.lineWidth = 1.2;
+            ctx.setLineDash([4, 4]);
+            ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+            ctx.setLineDash([]);
+          }
+        }
+      }
+      ctx.restore();
       for (const fh of this.foxholes) {
+        const own = fh.owner || fh.team || BLUE;
         ctx.save();
         ctx.translate(fh.x, fh.y);
         ctx.rotate(fh.facing);
         ctx.strokeStyle = fh.reinforced ? COLORS.ink : COLORS.trenchDark;
-        ctx.lineWidth = fh.reinforced ? 6 : 4.5;
+        ctx.lineWidth = fh.reinforced ? 6.5 : 5;
         ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.arc(0, 0, 16, -1.25, 1.25);
+        ctx.arc(0, 0, 17, -1.38, 1.38);
         ctx.stroke();
         ctx.strokeStyle = COLORS.trenchEarth;
-        ctx.lineWidth = 2.5;
+        ctx.lineWidth = 2.6;
         ctx.beginPath();
-        ctx.arc(0, 0, 19, -1.2, 1.2);
+        ctx.arc(0, 0, 20, -1.3, 1.3);
         ctx.stroke();
+        ctx.fillStyle = own === BLUE ? COLORS.blue : COLORS.red;
+        ctx.beginPath();
+        ctx.arc(-6, 0, 2.8, 0, Math.PI * 2);
+        ctx.fill();
         ctx.restore();
       }
     }
@@ -5960,10 +7063,44 @@
           ctx.strokeRect(b.x + 2, b.y + 2, b.w - 4, b.h - 4); ctx.setLineDash([]);
           ctx.fillStyle = 'rgba(65,56,44,0.55)';
           for (let i = 0; i < 6; i++) ctx.fillRect(b.x + 8 + ((i * 19) % (b.w - 14)), b.y + 8 + ((i * 13) % (b.h - 14)), 4, 3);
+        } else if (b.kind === 'bunker_perm' || b.kind === 'bunker_field') {
+          const isPerm = b.kind === 'bunker_perm';
+          const cut = isPerm ? 7 : 5;
+          const x = b.x, y = b.y, w = b.w, h = b.h;
+          ctx.fillStyle = isPerm ? (b.state === 'damaged' ? '#a6a29a' : '#b7b3aa') : (b.state === 'damaged' ? '#bfa986' : '#cfb994');
+          ctx.beginPath();
+          ctx.moveTo(x + cut, y); ctx.lineTo(x + w - cut, y);
+          ctx.lineTo(x + w, y + cut); ctx.lineTo(x + w, y + h - cut);
+          ctx.lineTo(x + w - cut, y + h); ctx.lineTo(x + cut, y + h);
+          ctx.lineTo(x, y + h - cut); ctx.lineTo(x, y + cut);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = b.owner === BLUE ? COLORS.blue : (b.owner === RED ? COLORS.red : COLORS.ink);
+          ctx.lineWidth = isPerm ? 3.2 : 2.6;
+          ctx.stroke();
+          // Firing slits
+          ctx.strokeStyle = '#23201b'; ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.moveTo(x + w * 0.25, y + 6); ctx.lineTo(x + w * 0.75, y + 6);
+          ctx.moveTo(x + w * 0.25, y + h - 6); ctx.lineTo(x + w * 0.75, y + h - 6);
+          ctx.stroke();
+          // Label + garrison indicator dots + HP bar when damaged
+          ctx.fillStyle = '#1f1d18'; ctx.font = 'bold 9.5px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText(isPerm ? '碉堡' : '地堡', x + w / 2, y + h / 2 + 3);
+          if (b.occupants.length > 0) {
+            ctx.fillStyle = b.owner === RED ? COLORS.red : COLORS.blue;
+            ctx.beginPath(); ctx.arc(x + w - 7, y + 7, 3.2, 0, Math.PI * 2); ctx.fill();
+          }
+          if (b.hp < b.maxHp) {
+            const pct = clamp(b.hp / Math.max(1, b.maxHp), 0, 1);
+            ctx.fillStyle = 'rgba(20,18,14,0.55)'; ctx.fillRect(x + 3, y - 6, w - 6, 3.5);
+            ctx.fillStyle = pct < 0.35 ? COLORS.red : COLORS.amber; ctx.fillRect(x + 3, y - 6, (w - 6) * pct, 3.5);
+          }
         } else {
           ctx.fillStyle = b.state === 'damaged' ? '#c9bc9f' : '#d4c9af';
           ctx.fillRect(b.x, b.y, b.w, b.h);
-          ctx.strokeStyle = COLORS.ink; ctx.lineWidth = b.state === 'damaged' ? 1.8 : 2.2;
+          ctx.strokeStyle = b.owner === BLUE ? COLORS.blue : (b.owner === RED ? COLORS.red : COLORS.ink);
+          ctx.lineWidth = b.state === 'damaged' ? 1.8 : 2.2;
           ctx.strokeRect(b.x, b.y, b.w, b.h);
           ctx.strokeStyle = b.state === 'damaged' ? 'rgba(181,51,40,0.55)' : 'rgba(35,32,27,0.25)';
           ctx.lineWidth = 1.1;
@@ -5974,7 +7111,7 @@
             ctx.moveTo(b.x + b.w * 0.5, b.y); ctx.lineTo(b.x + b.w * 0.5, b.y + b.h);
           }
           ctx.stroke();
-          ctx.fillStyle = b.occupants.length > 0 ? COLORS.blue : 'rgba(35,32,27,0.65)';
+          ctx.fillStyle = b.occupants.length > 0 ? (b.owner === RED ? COLORS.red : COLORS.blue) : 'rgba(35,32,27,0.65)';
           ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
           ctx.fillText(b.state === 'damaged' ? `${b.label}!` : b.label, b.x + b.w / 2, b.y + b.h / 2 + 3);
         }
@@ -5984,18 +7121,9 @@
 
     drawSupplyTrucks(ctx) {
       for (const tr of this.supplyTrucks) {
-        if (tr.team === RED && !this.isWorldPointVisibleToBlue(tr.x, tr.y)) continue;
+        if (tr.team === RED && !(this.cmdViewMode !== 'off' && this.spectateNoFog) && !this.isWorldPointVisibleToBlue(tr.x, tr.y)) continue;
         const col = tr.team === BLUE ? COLORS.blue : COLORS.red;
-        ctx.save(); ctx.translate(tr.x, tr.y); ctx.rotate(angleTo(tr.x, tr.y, tr.destX, tr.destY));
-        if (tr.manual) {
-          ctx.save();
-          ctx.strokeStyle = tr.team === BLUE ? 'rgba(58, 107, 72, 0.55)' : 'rgba(181, 51, 40, 0.45)';
-          ctx.lineWidth = 1.4;
-          ctx.setLineDash([5, 4]);
-          ctx.beginPath(); ctx.moveTo(tr.x, tr.y); ctx.lineTo(tr.destX, tr.destY); ctx.stroke();
-          ctx.setLineDash([]);
-          ctx.restore();
-        }
+        ctx.save(); ctx.translate(tr.x, tr.y); ctx.rotate(angleTo(tr.x, tr.y, tr.waypoints?.[0]?.x ?? tr.destX, tr.waypoints?.[0]?.y ?? tr.destY));
         ctx.fillStyle = COLORS.paper; ctx.strokeStyle = col; ctx.lineWidth = 1.6;
         ctx.fillRect(-8, -5, 16, 10); ctx.strokeRect(-8, -5, 16, 10);
         ctx.fillStyle = col; ctx.fillRect(3, -4, 4, 8);
@@ -6008,6 +7136,7 @@
     }
 
     drawFogOfWar(ctx) {
+      if (this.cmdViewMode !== 'off' && this.spectateNoFog) return;
       const cw = WORLD_W / VIS_COLS, ch = WORLD_H / VIS_ROWS;
       ctx.fillStyle = 'rgba(58, 50, 36, 0.28)';
       for (let gy = 0; gy < VIS_ROWS; gy++) {
@@ -6286,9 +7415,10 @@
       const thoughtCounts = showThoughts ? new Map() : null;
       const pendingThoughts = showThoughts ? [] : null;
 
+      const showAllFog = this.cmdViewMode !== 'off' && this.spectateNoFog;
       for (const s of this.soldiers) {
         if (s.state === 'dead' || s.embarked) continue;
-        if (s.team === RED && !this.isSoldierSpottedByTeam(s, BLUE)) continue;
+        if (s.team === RED && !showAllFog && !this.isSoldierSpottedByTeam(s, BLUE)) continue;
         const col = s.team === BLUE ? COLORS.blue : COLORS.red;
         const isSel = s.squadId === selSq && s.team === BLUE;
 
@@ -6573,8 +7703,9 @@
       }
 
       // Draw WARNO C2 high-contrast solid unit plates
+      const showAllFog = this.cmdViewMode !== 'off' && this.spectateNoFog;
       for (const sq of this.squads) {
-        if (sq.dead || sq.embarkedVehicleId || (sq.team === RED && !sq.spotted)) continue;
+        if (sq.dead || sq.embarkedVehicleId || (sq.team === RED && !showAllFog && !sq.spotted)) continue;
         const c = this.getSquadCenter(sq);
         const pr = this.getSquadPlateRect(sq, c);
         const plateScale = pr.scale;
@@ -6880,6 +8011,141 @@
       }
     }
 
+    drawTrenchDraft(ctx) {
+      if (!this.trenchDraft || !this.trenchDraft.pts || this.trenchDraft.pts.length === 0) return;
+      const pts = this.trenchDraft.pts;
+      ctx.save();
+      if (pts.length >= 2) {
+        ctx.strokeStyle = '#6d4c2f';
+        ctx.lineWidth = 3.4;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.setLineDash([7, 5]);
+        ctx.beginPath();
+        pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      pts.forEach((p, idx) => {
+        ctx.fillStyle = 'rgba(109, 76, 47, 0.28)';
+        ctx.strokeStyle = '#5a3d24';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#3d2817';
+        ctx.font = 'bold 9px ui-monospace, monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(String(idx + 1), p.x, p.y + 0.5);
+      });
+      ctx.restore();
+    }
+
+    drawCommanderPlans(ctx) {
+      if (this.cmdViewMode === 'off') return;
+      const list = this.cmdViewMode === 'both'
+        ? [this.blueCommander, this.redCommander]
+        : (this.cmdViewMode === 'red' ? [this.redCommander] : [this.blueCommander]);
+      const pulse = 0.8 + 0.2 * Math.sin(this.elapsed * 5);
+
+      for (const cmd of list) {
+        if (!cmd) continue;
+        const isBlue = cmd.team === BLUE;
+        const advisory = isBlue && !this.copilot;
+        const teamCol = isBlue ? COLORS.blue : COLORS.red;
+
+        // Draw commander danger-zone memory markers (✕)
+        for (const z of (cmd.dangerZones || [])) {
+          const r = 13 + Math.min(6, (z.weight || 1) * 1.5);
+          ctx.save();
+          ctx.globalAlpha = clamp((z.t || 10) / 35, 0.28, 0.82) * pulse;
+          ctx.strokeStyle = isBlue ? '#b53328' : '#a84f18';
+          ctx.fillStyle = isBlue ? 'rgba(181, 51, 40, 0.12)' : 'rgba(168, 79, 24, 0.12)';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.arc(z.x, z.y, r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(z.x - 6, z.y - 6); ctx.lineTo(z.x + 6, z.y + 6);
+          ctx.moveTo(z.x + 6, z.y - 6); ctx.lineTo(z.x - 6, z.y + 6);
+          ctx.stroke();
+          ctx.fillStyle = isBlue ? '#8a1e16' : '#7a340b';
+          ctx.font = 'bold 9.5px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'top';
+          ctx.fillText('危', z.x, z.y + r + 2);
+          ctx.restore();
+        }
+
+        // Draw operational arrows (main / flank / raid / fortify)
+        for (const ar of (cmd.thought?.arrows || [])) {
+          if (ar.x1 === undefined || ar.x2 === undefined) continue;
+          const kind = ar.kind || 'main';
+          const hasMid = ar.mx !== undefined && ar.my !== undefined;
+          const mx = hasMid ? ar.mx : (ar.x1 + ar.x2) / 2;
+          const my = hasMid ? ar.my : (ar.y1 + ar.y2) / 2;
+          const strokeCol = kind === 'raid' ? '#b85d19'
+            : ((kind === 'fortify' || kind === 'bunker') ? '#4a6845' : teamCol);
+          ctx.save();
+          ctx.globalAlpha = advisory ? 0.62 : 0.78;
+          ctx.strokeStyle = strokeCol;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          if (kind === 'main') {
+            ctx.lineWidth = 4.0;
+            ctx.setLineDash(advisory ? [10, 6] : []);
+          } else if (kind === 'flank') {
+            ctx.lineWidth = 2.8;
+            ctx.setLineDash([8, 5]);
+          } else if (kind === 'raid') {
+            ctx.lineWidth = 2.6;
+            ctx.setLineDash([4, 4]);
+          } else {
+            ctx.lineWidth = 2.4;
+            ctx.setLineDash([6, 4]);
+          }
+
+          if (kind === 'fortify' || kind === 'bunker') {
+            ctx.beginPath();
+            ctx.arc(ar.x2, ar.y2, 22, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+
+          ctx.beginPath();
+          ctx.moveTo(ar.x1, ar.y1);
+          if (hasMid) ctx.quadraticCurveTo(mx, my, ar.x2, ar.y2);
+          else ctx.lineTo(ar.x2, ar.y2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          drawArrowhead(ctx, hasMid ? mx : ar.x1, hasMid ? my : ar.y1, ar.x2, ar.y2, kind === 'main' ? 13 : 10, strokeCol);
+
+          if (ar.label) {
+            const lx = hasMid ? (0.25 * ar.x1 + 0.5 * mx + 0.25 * ar.x2) : mx;
+            const ly = hasMid ? (0.25 * ar.y1 + 0.5 * my + 0.25 * ar.y2) : my;
+            ctx.font = 'bold 10px sans-serif';
+            const tw = ctx.measureText(ar.label).width;
+            const pw = tw + 10;
+            ctx.fillStyle = 'rgba(248, 243, 230, 0.90)';
+            ctx.strokeStyle = strokeCol;
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.roundRect(lx - pw / 2, ly - 9, pw, 17, 4);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = strokeCol;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(ar.label, lx, ly - 0.2);
+          }
+          ctx.restore();
+        }
+      }
+    }
+
     drawFlankDraft(ctx) {
       if (!this.flankDraft || this.flankDraft.pts.length < 2) return;
       ctx.save();
@@ -6934,8 +8200,9 @@
         m.fillStyle = sec.owner === BLUE ? COLORS.blue : (sec.owner === RED ? COLORS.red : '#8a7c66');
         m.beginPath(); m.arc(sec.x * sx, sec.y * sy, 3.2, 0, Math.PI * 2); m.fill();
       }
+      const showAllFog = this.cmdViewMode !== 'off' && this.spectateNoFog;
       for (const sq of this.squads) {
-        if (sq.dead || (sq.team === RED && !sq.spotted)) continue;
+        if (sq.dead || (sq.team === RED && !showAllFog && !sq.spotted)) continue;
         const c = this.getSquadCenter(sq);
         m.fillStyle = sq.team === BLUE ? COLORS.blue : COLORS.red;
         m.fillRect(c.x * sx - 1.5, c.y * sy - 1.5, 3, 3);
@@ -7072,7 +8339,7 @@
         stEl.textContent = sq.aiStateText;
         stEl.className = `sq-status ${
           (sq.aiStateText === '掩体' || sq.aiStateText === '驻守' || sq.aiStateText === '乘车') ? 'cover'
-          : (sq.aiStateText === '掘坑' || sq.aiStateText === '登车' ? 'dig'
+          : (sq.aiStateText === '掘坑' || sq.aiStateText === '筑堡' || sq.aiStateText === '登车' ? 'dig'
           : (wounded > 0 || flanked || sq.aiStateText === '侧袭!' || sq.aiStateText === '无弹' ? 'alert'
           : (sq.aiStateText === '低弹' ? 'warn' : '')))
         }`;
@@ -7153,13 +8420,17 @@
         btn.classList.toggle('active', this.textMode);
       }
       if (typeof document !== 'undefined') {
-        document.title = this.textMode ? '项目进度备忘 · 实时同步' : 'Defilade · 纸上战线 v1.5.3';
+        document.title = this.textMode ? '项目进度备忘 · 实时同步' : 'Defilade · 纸上战线 v1.5.4';
       }
+      const cmdOpen = this.cmdViewMode !== 'off';
+      document.getElementById('commander-drawer')?.classList.toggle('hidden', this.textMode || !cmdOpen);
+      document.getElementById('ts-commander-card')?.classList.toggle('hidden', !cmdOpen);
       if (this.textMode) {
         this.toggleRadioDrawer(false);
         this.setTool('command');
         this._tsSigs = {};
         if (this.sheetOpen) this.renderReinforceSheet();
+        if (cmdOpen) this.renderCommanderPanels();
         this.renderTextView(true);
         if (announce) {
           this.addRadio('event', '系统', '已切换至纯文字文档模式（按 T 或点右上角「地图」返回）', true);
@@ -7172,6 +8443,7 @@
         this.renderMinimap();
         this.renderRoster();
         this.renderHud();
+        if (cmdOpen) this.renderCommanderPanels();
         if (this.sheetOpen) this.renderReinforceSheet();
         if (announce) this.postTicker('已切换回纸面战术地图视图');
       }
@@ -7265,6 +8537,14 @@
     }
 
     handleTextAction(act, data = {}) {
+      if (act === 'toggle-cmd-view') {
+        this.setCmdViewMode(this.cmdViewMode === 'off' ? 'both' : 'off');
+        return;
+      }
+      if (act === 'set-cmd-view') {
+        this.setCmdViewMode(data.view || 'off');
+        return;
+      }
       if (act === 'toggle-sheet') {
         this.sheetOpen = !this.sheetOpen;
         document.getElementById('reinforce-sheet')?.classList.toggle('hidden', !this.sheetOpen);
@@ -7427,6 +8707,51 @@
           this.postTicker(`${sel.label} 正在前往弹药补给箱 (${crate.grid}) 补弹`);
           this.sfx.play('chirp');
         }
+      } else if (act === 'enter-bunker') {
+        if (sel.spec.armor || sel.spec.role === 'vehicle' || sel.embarkedVehicleId) {
+          this.postTicker(`${sel.label} 无法进入堡垒（需下车步兵小队）`);
+        } else {
+          const allBunkers = (this.map?.buildings || []).filter((b) => (b.kind === 'bunker_perm' || b.kind === 'bunker_field') && b.state !== 'rubble');
+          const sc = this.getSquadCenter(sel);
+          const bldg = (data.id ? allBunkers.find((b) => b.id === Number(data.id)) : null)
+            || allBunkers
+              .filter((b) => !(b.occupants || []).some((id) => this.squads.some((q) => q.id === id && !q.dead && q.team === RED)))
+              .sort((a, b) => dist(sc.x, sc.y, a.x + a.w / 2, a.y + a.h / 2) - dist(sc.x, sc.y, b.x + b.w / 2, b.y + b.h / 2))[0];
+          if (!bldg) {
+            this.postTicker('当前无可进驻堡垒');
+          } else {
+            const enemyOcc = (bldg.occupants || []).map((id) => this.squads.find((q) => q.id === id && !q.dead && q.team !== sel.team)).find(Boolean);
+            if (enemyOcc) {
+              const ec = this.getSquadCenter(enemyOcc);
+              this.issueSquadMove(sel, ec.x, ec.y, 'attack', enemyOcc.id);
+              this.emitFactionRadio('soldier', sel.label, 'attack', `→ ${bldg.label}(${enemyOcc.label})`, 2);
+            } else {
+              this.issueSquadMove(sel, bldg.x + bldg.w / 2, bldg.y + bldg.h / 2, 'garrison', null, bldg.id);
+              if (!bldg.occupants.includes(sel.id)) bldg.occupants.push(sel.id);
+              this.postTicker(`${sel.label} 正前往进驻「${bldg.label}」`);
+              this.sfx.play('pencil');
+            }
+          }
+        }
+      } else if (act === 'build-bunker') {
+        const eng = sel.spec.canRepair && !sel.embarkedVehicleId
+          ? sel
+          : this.squads.find((s) => s.team === BLUE && !s.dead && s.spec.canRepair && !s.embarkedVehicleId);
+        if (!eng) {
+          this.postTicker('需拥有下车工兵小队才能修筑野战地堡');
+        } else {
+          const ec = this.getSquadCenter(eng);
+          const offsets = [[0, 0], [38, 0], [-38, 0], [0, 38], [0, -38]];
+          let px = ec.x, py = ec.y;
+          for (const [ox, oy] of offsets) {
+            const cx = clamp(ec.x + ox, 85, WORLD_W - 85);
+            const cy = clamp(ec.y + oy, 75, WORLD_H - 75);
+            if (!this.map.buildings.some((b) => b.state !== 'rubble' && dist(b.x + b.w / 2, b.y + b.h / 2, cx, cy) < 48)) {
+              px = cx; py = cy; break;
+            }
+          }
+          this.orderFieldBunker(eng, px, py, true);
+        }
       } else if (act === 'retreat-hq') {
         const hq = this.map.hqs.blue;
         this.issueSquadMove(sel, clamp(hq.x + 70, 60, WORLD_W - 60), hq.y, 'move');
@@ -7509,10 +8834,30 @@
           <span class="ts-sub num">→ ${escapeHtml(tr.grid || worldToGridCode(tr.destX, tr.destY))}</span>
         </div>
       </div>`);
+      const bunkers = (this.map?.buildings || []).filter((b) => (b.kind === 'bunker_perm' || b.kind === 'bunker_field') && b.state !== 'rubble');
+      const bunkerRows = bunkers.map((b) => {
+        const ownTxt = b.owner === BLUE ? '我方' : (b.owner === RED ? '敌方' : '中立');
+        const ownCls = b.owner === BLUE ? 'own-blue' : (b.owner === RED ? 'own-red' : '');
+        const hpPct = clamp(Math.round((b.hp / Math.max(1, b.maxHp)) * 100), 0, 100);
+        const kindTxt = b.kind === 'bunker_perm' ? '永备堡垒' : '野战地堡';
+        const occTxt = (b.occupants || []).length > 0 ? '有人驻守' : '空置';
+        return `<div class="ts-row">
+          <div class="ts-row-main">
+            <span class="ts-tag bunker">${kindTxt}</span>
+            <strong>${escapeHtml(b.label || kindTxt)}</strong>
+            <span class="ts-sub num">(${worldToGridCode(b.x + b.w / 2, b.y + b.h / 2)})</span>
+            <span class="ts-tag ${ownCls}">${ownTxt}</span>
+            <span class="ts-sub num">HP${hpPct}% · ${occTxt}</span>
+          </div>
+          <div class="ts-row-acts">
+            <button class="ts-btn" type="button" data-act="enter-bunker" data-id="${b.id}">进堡垒</button>
+          </div>
+        </div>`;
+      });
       const secSumEl = document.getElementById('ts-sec-summary');
-      const secSumTxt = `我方 ${blueSec} / 中立 ${neuSec} / 敌方 ${redSec}${drops.length ? ` · 空投 ${drops.length}` : ''}${crates.length ? ` · 弹药箱 ${crates.length}` : ''}`;
+      const secSumTxt = `我方 ${blueSec} / 中立 ${neuSec} / 敌方 ${redSec}${bunkers.length ? ` · 堡垒 ${bunkers.length}` : ''}${drops.length ? ` · 空投 ${drops.length}` : ''}${crates.length ? ` · 弹药箱 ${crates.length}` : ''}`;
       if (secSumEl && secSumEl.textContent !== secSumTxt) secSumEl.textContent = secSumTxt;
-      this.setTextHtmlIfChanged('sectors', 'ts-sectors', [...dropRows, ...crateRows, ...truckRows, ...secRows].join('') || '<div class="ts-empty">暂无节点数据</div>', force);
+      this.setTextHtmlIfChanged('sectors', 'ts-sectors', [...dropRows, ...crateRows, ...truckRows, ...bunkerRows, ...secRows].join('') || '<div class="ts-empty">暂无节点数据</div>', force);
 
       // 2. Enemies & Contacts
       const spotted = this.squads
@@ -7599,13 +8944,26 @@
         } else if (sel.passengerSquadId) {
           buttons.push(`<button class="ts-btn" type="button" data-act="context-action">步兵下车</button>`);
         } else if (!sel.spec.armor && sel.spec.role !== 'vehicle' && !sel.embarkedVehicleId) {
-          buttons.push(`<button class="ts-btn" type="button" data-act="context-action">挖散兵坑</button>`);
+          buttons.push(`<button class="ts-btn" type="button" data-act="context-action">挖战壕</button>`);
+          const openBunkers = bunkers.filter((b) => !(b.occupants || []).some((id) => this.squads.some((q) => q.id === id && !q.dead && q.team === RED)));
+          const nearBunker = openBunkers
+            .filter((b) => dist(sc.x, sc.y, b.x + b.w / 2, b.y + b.h / 2) <= 220)
+            .sort((a, b) => dist(sc.x, sc.y, a.x + a.w / 2, a.y + a.h / 2) - dist(sc.x, sc.y, b.x + b.w / 2, b.y + b.h / 2))[0]
+            || openBunkers.find((b) => (b.occupants || []).length === 0);
+          if (nearBunker) {
+            buttons.push(`<button class="ts-btn" type="button" data-act="enter-bunker" data-id="${nearBunker.id}">进堡垒</button>`);
+          }
           if (blueSquads.some((s) => s.spec.canCarry && !s.passengerSquadId && s.id !== sel.id)) {
             buttons.push(`<button class="ts-btn" type="button" data-act="embark-nearest">登乘载具</button>`);
           }
         }
-        if (sel.spec.canRepair && blueSquads.some((s) => s.spec.role === 'vehicle' && s.soldiers.some((m) => m.state === 'alive' && m.hp < m.maxHp))) {
-          buttons.push(`<button class="ts-btn" type="button" data-act="repair-nearest">抢修载具</button>`);
+        if (sel.spec.canRepair && !sel.embarkedVehicleId) {
+          const blueFieldBunkers = (this.map?.buildings || []).filter((b) => b.kind === 'bunker_field' && b.owner === BLUE && b.state !== 'rubble').length;
+          const buildDis = (this.supply.blue < BUNKER_COST || blueFieldBunkers >= MAX_FIELD_BUNKERS) ? ' disabled' : '';
+          buttons.push(`<button class="ts-btn" type="button" data-act="build-bunker"${buildDis}>建地堡(${BUNKER_COST})</button>`);
+          if (blueSquads.some((s) => s.spec.role === 'vehicle' && s.soldiers.some((m) => m.state === 'alive' && m.hp < m.maxHp))) {
+            buttons.push(`<button class="ts-btn" type="button" data-act="repair-nearest">抢修载具</button>`);
+          }
         }
         cmdHtml = `<span><strong>${escapeHtml(sel.label)}</strong> <span class="num">(${worldToGridCode(sc.x, sc.y)}) · 血${sHpPct}% · 弹${Math.round(sel.ammo)}%</span></span>${buttons.join('')}`;
       }
@@ -7613,7 +8971,8 @@
 
       const sqRows = blueSquads.map((sq, idx) => {
         const c = this.getSquadCenter(sq);
-        const alive = this.getAliveSoldiers(sq).length;
+        const aliveSols = this.getAliveSoldiers(sq);
+        const alive = aliveSols.length;
         const wounded = sq.soldiers.filter((s) => s.state === 'wounded_light' || s.state === 'wounded_critical').length;
         const maxTotalHp = Math.max(1, sq.spec.count * sq.spec.hp);
         let curHp = 0;
@@ -7623,6 +8982,8 @@
           else if (sol.state === 'wounded_critical') curHp += sol.maxHp * 0.1;
         }
         const hpPct = clamp(Math.round((curHp / maxTotalHp) * 100), 0, 100);
+        const minMob = aliveSols.length > 0 ? Math.min(...aliveSols.map((s) => this.getSoldierMobilityFactor(s))) : 1.0;
+        const slowTag = minMob < 0.95 ? `<span class="ts-tag slow">${sq.spec.role === 'vehicle' ? '动力受损' : '负伤减速'}</span>` : '';
         const speechSol = sq.soldiers.find((s) => s.state !== 'dead' && !s.embarked && s.speech && s.speechTimer > 0);
         const thoughtSol = speechSol ? null : sq.soldiers.find((s) => s.state === 'alive' && s.thought && s.thoughtTimer > 0);
         const thoughtHtml = speechSol
@@ -7637,7 +8998,7 @@
             <span class="ts-sub num">#${idx + 1}</span>
             <strong>${escapeHtml(sq.label)}</strong>
             <span class="ts-sub num">(${worldToGridCode(c.x, c.y)})</span>
-            <span class="ts-tag">${escapeHtml(sq.aiStateText)}</span>
+            <span class="ts-tag">${escapeHtml(sq.aiStateText)}</span>${slowTag}
             <span class="ts-sub num">血${hpPct}% 弹${Math.round(sq.ammo)}% ${countTxt}${wounded > 0 ? ` 伤${wounded}` : ''}</span>
             ${thoughtHtml}
           </div>
@@ -7657,6 +9018,7 @@
         logRows.push(`<div class="ts-log-item"><span class="ts-log-time">${escapeHtml(it.time)}</span><span class="ts-log-spk">${escapeHtml(cleanSpk)}:</span><span>${escapeHtml(cleanTxt)}</span></div>`);
       }
       this.setTextHtmlIfChanged('log', 'ts-log-list', logRows.join('') || '<div class="ts-empty">暂无记录</div>', force);
+      if (this.cmdViewMode !== 'off') this.renderCommanderPanels();
     }
   }
 
