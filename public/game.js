@@ -311,6 +311,80 @@
     REGROUP_RESUPPLY: '休整补弹'
   };
 
+  const SAVE_PREFIX = 'defilade_paper_save_v1_';
+  const SAVE_SLOTS = [
+    { key: 'auto', name: '自动存档', isAuto: true },
+    { key: 'slot1', name: '手动槽位 1', isAuto: false },
+    { key: 'slot2', name: '手动槽位 2', isAuto: false },
+    { key: 'slot3', name: '手动槽位 3', isAuto: false }
+  ];
+
+  function formatClock(sec) {
+    const s = Math.max(0, Math.floor(sec || 0));
+    const m = Math.floor(s / 60);
+    return `${String(m).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  }
+
+  // Faction-authentic first-person soldier & commander radio chatter
+  const RADIO_LINES = {
+    west: {
+      cmd_EXPAND: ['各班按战术间隔推进，先控关键路口。', 'Bravo、Charlie 分头前压，侦察跟进。'],
+      cmd_ASSAULT: ['火力组压制正面，突击组沿侧翼切入！', '目标确认，准备交替掩护强推。'],
+      cmd_FLANK_CUT: ['派机动组绕侧翼，切断对方补给公路！', '避免正面硬耗，从外环抄他们后路。'],
+      cmd_DEFEND_FORTIFY: ['转入防御，依托建筑窗口和散兵坑卡住通道。', '守住当前连通线，医疗组靠前待命。'],
+      cmd_REGROUP_RESUPPLY: ['弹药偏低，各班有序后撤至连通据点补给。', '暂停推进，等补给车到位后再打！'],
+      move: ['Alpha 收到，正在转移！', '明白，按路线交替推进。'],
+      attack: ['已锁定目标，火力覆盖！', '收到，压制那组敌军！'],
+      flanked: ['侧翼暴露！快转掩体方向！', '侧面来子弹了，重新找掩蔽！'],
+      low_ammo: ['主弹药见底，申请补给车支援！', '快没子弹了，转节约点射！'],
+      empty_ammo: ['卡膛无弹！掩护我后撤装弹！', '打空了！立刻往补给点退！'],
+      smoke: ['烟雾弹出膛，掩护转移！', '放烟断视线，快动起来！'],
+      foxhole: ['工兵铲就绪，原地挖散兵坑！', '正在掘坑加固防御角度。'],
+      rope: ['抓紧绳子！把你拖回掩体！', '别慌，拉你进来包扎！'],
+      evac: ['伤员送抵安全区，申请票数核销！', '担架交接完成，保住兄弟了！'],
+      recon: ['侦察机升空，正在扫描目标扇区。', '空中视角就位，可以校准迫击炮！'],
+      garrison: ['已进楼占领射击窗口！', '窗口架枪完毕，视野良好。']
+    },
+    east: {
+      cmd_EXPAND: ['各排全速展开，抢占高地与交通枢纽！', '先期控制要点，确保补给公路畅通。'],
+      cmd_ASSAULT: ['重机枪压制，步战车前压，全线突破！', '坚决拿下目标据点，不给敌喘息！'],
+      cmd_FLANK_CUT: ['突击组侧翼穿插，截断敌军后勤线！', '迂回包抄敌侧，砸掉他们的补给车！'],
+      cmd_DEFEND_FORTIFY: ['全员就地转守，工兵立刻掘壕加固！', '死守当前防线，炮火随时准备覆盖。'],
+      cmd_REGROUP_RESUPPLY: ['前线弹药告急，后撤补弹整编！', '注意保持补给连通，重机枪控速点射！'],
+      move: ['收到，坚决执行！', '明白，全速向目标开进！'],
+      attack: ['开火压制！打掉他们！', '锁定敌军，集中火力！'],
+      flanked: ['侧翼受敌！立即调整射界！', '被绕后了，向右翼撤掩体！'],
+      low_ammo: ['弹药告急，请求补给车抵近！', '重火力太吃弹了，快送补给！'],
+      empty_ammo: ['弹药耗尽！请求撤回补弹！', '打光了，无法继续压制！'],
+      smoke: ['施放烟雾，遮蔽敌观察哨！', '拉起烟幕，准备换位！'],
+      foxhole: ['工兵抵近掘壕，马上加固完成！', '原地挖坑，架好射击方向！'],
+      rope: ['抓住绳索，老子拉你回来！', '顶住火力，把伤员拖进坑里！'],
+      evac: ['重伤员已后送交接，归队待命！', '救护组完成任务，伤员安全！'],
+      recon: ['侦察机就位，准备引导重炮覆盖！', '空中回传目标坐标，请炮兵校准！'],
+      garrison: ['已占领建筑，依托墙体设防！', '楼内阵地构筑完毕！'],
+      defuse: ['发现路边炸弹，排雷小组上！', 'IED 已安全拆除，道路恢复通行！']
+    },
+    rebels: {
+      cmd_EXPAND: ['弟兄们散开走林子，先摸过去占点！', '动起来，趁对面没站稳先占高地！'],
+      cmd_ASSAULT: ['别管那么多了，绕侧面冲一波！', '压过去！手雷和 RPG 都准备好！'],
+      cmd_FLANK_CUT: ['钻小路抄他们后路，专砸补给卡车！', '爆破组把公路 IED 埋上，等肥羊上门！'],
+      cmd_DEFEND_FORTIFY: ['进屋子躲好，等他们靠近再打冷枪！', '依托废墟卡路口，省着点子弹！'],
+      cmd_REGROUP_RESUPPLY: ['子弹快见底了，退回地道口歇口气！', '先撤下来拿弹药，别白给！'],
+      move: ['行，绕林子摸过去！', '收到，脚步放轻！'],
+      attack: ['开打！打完就换地方！', '瞄准那个家伙，干他！'],
+      flanked: ['糟了，侧面有人摸过来了！', '快滚到墙另一边！'],
+      low_ammo: ['没剩几发了，省着点打！', '快送点弹药过来，要哑火了！'],
+      empty_ammo: ['空枪了！快溜回去拿子弹！', '一颗都不剩了，掩护我撤！'],
+      smoke: ['丢烟！趁乱换个窝！', '烟起来了，赶紧钻过去！'],
+      foxhole: ['快刨个坑趴着，炮火要来了！', '随便挖个掩体先顶着！'],
+      rope: ['快拉老李进来，别丢下人！', '接着绳子，使劲往回爬！'],
+      evac: ['人拉回地道口了，总算保住命！', '送回去了，弟兄安全！'],
+      ied: ['货车快过来了，IED 埋好了！', '公路上埋了份大礼，坐等炸响！'],
+      tunnel: ['地道口通了，等会直接从后面钻出来！', '暗道挖好，随时能偷家！'],
+      garrison: ['钻进这栋破楼里伏击！', '窗台架好 RPG，等车队进来！']
+    }
+  };
+
   // --- Macro-Layer Fair Fog-of-War AI Commander ---
   class StrategicCommander {
     constructor(game, team, factionId, difficulty = 'veteran') {
@@ -471,7 +545,7 @@
           const lbl = POSTURE_LABELS[desired];
           if (lbl !== this.lastPostureAnnounce) {
             this.lastPostureAnnounce = lbl;
-            g.postTicker(`🤖 托管态势切换：【${lbl}】→ 目标「${intel.focusSector.name}」`);
+            g.emitFactionRadio('commander', '指挥部', `cmd_${desired}`, `【${lbl}·${intel.focusSector.name}】`);
           }
         }
       }
@@ -753,12 +827,26 @@
       this.lastSheetRender = 0;
       this.lastTick = performance.now();
 
+      this.radioLog = [];
+      this.radioOpen = false;
+      this.radioFilter = 'all';
+      this.radioUnread = 0;
+      this.radioCooldowns = {};
+      this.autoSaveTimer = 10;
+
       this.resetWorld();
       this.bindUI();
       this.bindInput();
+      this.updateContinueButton();
       this.handleResize();
       window.addEventListener('resize', () => this.handleResize());
       window.addEventListener('keydown', (e) => this.handleKeyDown(e));
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden && this.running && !this.gameOver) this.saveToSlot('auto', true);
+      });
+      window.addEventListener('beforeunload', () => {
+        if (this.running && !this.gameOver) this.saveToSlot('auto', true);
+      });
       requestAnimationFrame((t) => this.loop(t));
     }
 
@@ -777,6 +865,10 @@
       this.supplyTrucks = [];
       this.lastSeen = new Map(); // enemySquadId -> { x, y, nato, label, t, maxT }
       this.soundRipples = [];
+      this.radioLog = [];
+      this.radioUnread = 0;
+      this.radioCooldowns = {};
+      this.autoSaveTimer = 10;
       this.tracers = [];
       this.particles = [];
       this.floatingTexts = [];
@@ -1286,7 +1378,7 @@
         arrived: false
       });
       if (announce) {
-        this.postTicker(`🛸 侦察无人机起飞：前往目标区盘旋 15s 开雾并校准炮火`);
+        this.emitFactionRadio('soldier', sq.label, 'recon', '（盘旋15s校准炮火）', 6);
         this.sfx.play('chirp');
       }
       return true;
@@ -1329,6 +1421,33 @@
         this.sfx.play('chirp');
       });
 
+      document.getElementById('btn-continue-save').addEventListener('click', () => {
+        if (this.loadFromSlot('auto')) {
+          document.getElementById('start-overlay').classList.add('hidden');
+          document.getElementById('result-modal').classList.add('hidden');
+          this.sfx.play('chirp');
+        }
+      });
+
+      document.getElementById('btn-save').addEventListener('click', () => {
+        this.renderSaveModal();
+        document.getElementById('save-modal').classList.remove('hidden');
+      });
+      document.getElementById('btn-close-save').addEventListener('click', () => {
+        document.getElementById('save-modal').classList.add('hidden');
+      });
+
+      document.getElementById('btn-radio-toggle').addEventListener('click', () => this.toggleRadioDrawer());
+      document.getElementById('btn-close-radio').addEventListener('click', () => this.toggleRadioDrawer(false));
+      document.querySelectorAll('.radio-filters .rf-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.radio-filters .rf-btn').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          this.radioFilter = btn.dataset.filter;
+          this.renderRadioDrawer();
+        });
+      });
+
       document.getElementById('btn-speed').addEventListener('click', () => {
         if (!this.running) return;
         if (this.paused) { this.paused = false; this.speed = 1; }
@@ -1356,6 +1475,7 @@
       document.getElementById('btn-restart-from-manual').addEventListener('click', () => {
         document.getElementById('manual-modal').classList.add('hidden');
         this.running = false;
+        this.updateContinueButton();
         document.getElementById('start-overlay').classList.remove('hidden');
       });
 
@@ -1463,7 +1583,7 @@
       const c = this.getSquadCenter(sq);
       sq.anchorX = c.x;
       sq.anchorY = c.y;
-      this.postTicker(`◡ ${sq.label} 开始原地挖掘${sq.spec.role === 'engineer' ? '加固' : ''}散兵坑（预计 ${sq.foxholeTimer.toFixed(1)}s）`);
+      this.emitFactionRadio('soldier', sq.label, 'foxhole', `（${sq.spec.role === 'engineer' ? '加固·' : ''}${sq.foxholeTimer.toFixed(1)}s）`);
       this.sfx.play('pencil');
     }
 
@@ -1599,9 +1719,417 @@
       this.sfx.play('chirp');
     }
 
-    postTicker(text) {
+    // --- Field Radio Log (last 30 entries) ---
+    postTicker(text, cat = 'event', speaker = '电台') {
       const el = document.getElementById('ticker-text');
       if (el) el.textContent = text;
+      this.addRadio(cat, speaker, text, false);
+    }
+
+    emitFactionRadio(cat, speaker, lineKey, suffix = '', cooldownSec = 0) {
+      if (cooldownSec > 0) {
+        const ck = `${speaker}:${lineKey}`;
+        const last = this.radioCooldowns[ck] || -999;
+        if (this.elapsed - last < cooldownSec) return false;
+        this.radioCooldowns[ck] = this.elapsed;
+      }
+      const bank = RADIO_LINES[this.playerFactionId] || RADIO_LINES.west;
+      const lines = bank[lineKey] || RADIO_LINES.west[lineKey];
+      if (!lines || lines.length === 0) return false;
+      const msg = `${pick(lines)}${suffix ? ' ' + suffix : ''}`;
+      const el = document.getElementById('ticker-text');
+      if (el) el.textContent = `${speaker}：${msg}`;
+      this.addRadio(cat, speaker, msg, false);
+      return true;
+    }
+
+    addRadio(cat, speaker, text, quiet = false) {
+      this.radioLog.push({
+        time: formatClock(this.elapsed),
+        cat,
+        speaker,
+        text,
+        fac: this.playerFactionId
+      });
+      if (this.radioLog.length > 30) this.radioLog.shift();
+      if (!this.radioOpen && !quiet) {
+        this.radioUnread = Math.min(99, (this.radioUnread || 0) + 1);
+      }
+      this.updateRadioBadge();
+      if (this.radioOpen) this.renderRadioDrawer();
+    }
+
+    updateRadioBadge() {
+      const badge = document.getElementById('radio-unread');
+      if (!badge) return;
+      if (this.radioUnread > 0 && !this.radioOpen) {
+        badge.textContent = String(this.radioUnread);
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+      const cnt = document.getElementById('radio-count');
+      if (cnt) cnt.textContent = `${this.radioLog.length}/30`;
+    }
+
+    toggleRadioDrawer(forceState = null) {
+      this.radioOpen = forceState !== null ? forceState : !this.radioOpen;
+      const drawer = document.getElementById('radio-drawer');
+      const toggle = document.getElementById('btn-radio-toggle');
+      if (drawer) drawer.classList.toggle('hidden', !this.radioOpen);
+      if (toggle) toggle.setAttribute('aria-expanded', String(this.radioOpen));
+      if (this.radioOpen) {
+        this.radioUnread = 0;
+        this.renderRadioDrawer();
+      }
+      this.updateRadioBadge();
+    }
+
+    renderRadioDrawer() {
+      const listEl = document.getElementById('radio-list');
+      if (!listEl) return;
+      const items = this.radioFilter === 'all'
+        ? this.radioLog
+        : this.radioLog.filter((r) => r.cat === this.radioFilter);
+      const cnt = document.getElementById('radio-count');
+      if (cnt) cnt.textContent = `${this.radioLog.length}/30`;
+      if (items.length === 0) {
+        listEl.innerHTML = '<div class="radio-empty">当前筛选下暂无无线电通讯记录…</div>';
+        return;
+      }
+      listEl.innerHTML = '';
+      for (let i = items.length - 1; i >= 0; i--) {
+        const it = items[i];
+        const row = document.createElement('div');
+        row.className = `radio-entry cat-${it.cat} fac-${it.fac || this.playerFactionId}`;
+        const tEl = document.createElement('span');
+        tEl.className = 're-time';
+        tEl.textContent = it.time;
+        const body = document.createElement('div');
+        body.className = 're-body';
+        const sp = document.createElement('span');
+        sp.className = 're-speaker';
+        sp.textContent = `[${it.speaker}]`;
+        const tx = document.createElement('span');
+        tx.className = 're-msg';
+        tx.textContent = it.text;
+        body.appendChild(sp);
+        body.appendChild(tx);
+        row.appendChild(tEl);
+        row.appendChild(body);
+        listEl.appendChild(row);
+      }
+    }
+
+    // --- Local Browser Save / Load System ---
+    serializeState() {
+      return {
+        version: '1.2',
+        savedAt: Date.now(),
+        mode: this.mode,
+        playerFactionId: this.playerFactionId,
+        enemyFactionId: this.enemyFactionId,
+        difficulty: this.difficulty,
+        copilot: this.copilot,
+        speed: this.speed,
+        elapsed: this.elapsed,
+        nextId: this.nextId,
+        selectedSquadId: this.selectedSquadId,
+        cam: { ...this.cam },
+        supply: { ...this.supply },
+        tickets: { ...this.tickets },
+        supportCd: { ...this.supportCd },
+        blueIncomeRate: this.blueIncomeRate,
+        wave: this.wave,
+        prepTimer: this.prepTimer,
+        waveSpawnQueue: this.waveSpawnQueue,
+        waveCheckTimer: this.waveCheckTimer,
+        supplyTruckTimer: this.supplyTruckTimer,
+        stats: { ...this.stats },
+        mapState: {
+          sectors: this.map.sectors.map((s) => ({
+            id: s.id, owner: s.owner, capture: s.capture, connected: { ...s.connected }
+          })),
+          buildings: this.map.buildings.map((b) => ({
+            id: b.id, hp: b.hp, state: b.state, occupants: b.occupants.slice()
+          })),
+          trees: this.map.trees.map((t) => ({
+            id: t.id, fallen: t.fallen, fallAngle: t.fallAngle
+          }))
+        },
+        squads: this.squads.map((sq) => {
+          const { spec, soldiers, ...rest } = sq;
+          return { ...rest, waypoints: (sq.waypoints || []).map((w) => ({ x: w.x, y: w.y })) };
+        }),
+        soldiers: this.soldiers.map((s) => {
+          const { spec, ...rest } = s;
+          return { ...rest };
+        }),
+        foxholes: this.foxholes.map((f) => ({ ...f })),
+        craters: this.craters.map((c) => ({ ...c })),
+        grenades: this.grenades.map((g) => ({ ...g })),
+        reconDrones: this.reconDrones.map((d) => ({ ...d })),
+        ieds: this.ieds.map((m) => ({ ...m })),
+        tunnels: this.tunnels.map((t) => ({ ...t })),
+        smokes: this.smokes.map((sm) => ({ ...sm })),
+        artillery: this.artillery.map((a) => ({ ...a })),
+        supplyTrucks: this.supplyTrucks.map((tr) => ({ ...tr })),
+        lastSeen: [...this.lastSeen.entries()],
+        radioLog: this.radioLog.slice(-30),
+        redCmd: this.redCommander ? {
+          posture: this.redCommander.posture,
+          postureAge: this.redCommander.postureAge,
+          intelMemory: [...this.redCommander.intelMemory.entries()],
+          lastPostureAnnounce: this.redCommander.lastPostureAnnounce
+        } : null,
+        blueCmd: this.blueCommander ? {
+          posture: this.blueCommander.posture,
+          postureAge: this.blueCommander.postureAge,
+          intelMemory: [...this.blueCommander.intelMemory.entries()],
+          lastPostureAnnounce: this.blueCommander.lastPostureAnnounce
+        } : null
+      };
+    }
+
+    saveToSlot(slotKey, silent = false) {
+      try {
+        if (typeof localStorage === 'undefined') return false;
+        const payload = JSON.stringify(this.serializeState());
+        localStorage.setItem(SAVE_PREFIX + slotKey, payload);
+        this.updateContinueButton();
+        if (!silent) {
+          this.postTicker(`💾 已保存至「${SAVE_SLOTS.find((s) => s.key === slotKey)?.name || slotKey}」`, 'event', '存档');
+          this.sfx.play('chirp');
+        }
+        return true;
+      } catch (e) {
+        if (!silent) this.postTicker('存档失败：浏览器存储空间不足或被禁用', 'event', '存档');
+        return false;
+      }
+    }
+
+    readSlotData(slotKey) {
+      try {
+        if (typeof localStorage === 'undefined') return null;
+        const raw = localStorage.getItem(SAVE_PREFIX + slotKey);
+        if (!raw) return null;
+        const data = JSON.parse(raw);
+        if (!data || !data.version || !Array.isArray(data.squads)) return null;
+        return data;
+      } catch {
+        return null;
+      }
+    }
+
+    deleteSlot(slotKey) {
+      try {
+        if (typeof localStorage !== 'undefined') localStorage.removeItem(SAVE_PREFIX + slotKey);
+      } catch {}
+      this.updateContinueButton();
+      this.renderSaveModal();
+    }
+
+    loadFromSlot(slotKey) {
+      const data = this.readSlotData(slotKey);
+      if (!data) {
+        this.postTicker('该存档槽为空或已损坏', 'event', '存档');
+        return false;
+      }
+      this.map = generateMap();
+      this.mode = data.mode || 'frontlines';
+      this.playerFactionId = data.playerFactionId || 'west';
+      this.enemyFactionId = data.enemyFactionId || (this.playerFactionId === 'west' ? 'east' : 'west');
+      this.difficulty = data.difficulty || 'veteran';
+      this.copilot = !!data.copilot;
+      this.speed = data.speed || 1;
+      this.elapsed = data.elapsed || 0;
+      this.nextId = data.nextId || 1000;
+      this.selectedSquadId = data.selectedSquadId || null;
+      this.supply = { ...(data.supply || { blue: 150, red: 135 }) };
+      this.tickets = { ...(data.tickets || { blue: 120, red: 120 }) };
+      this.supportCd = { ...(data.supportCd || { blue: 0, red: 0 }) };
+      this.blueIncomeRate = data.blueIncomeRate || 5;
+      this.wave = data.wave || 0;
+      this.prepTimer = data.prepTimer || 0;
+      this.waveSpawnQueue = data.waveSpawnQueue || 0;
+      this.waveCheckTimer = data.waveCheckTimer || 0;
+      this.supplyTruckTimer = data.supplyTruckTimer || 6;
+      this.stats = { ...(data.stats || this.stats) };
+      this.gameOver = false;
+      this.running = true;
+      this.paused = true; // Pause on load so player can orient safely
+
+      if (data.cam) Object.assign(this.cam, data.cam);
+
+      // Restore mutable map states
+      if (data.mapState) {
+        for (const savedSec of data.mapState.sectors || []) {
+          const sec = this.map.sectors.find((s) => s.id === savedSec.id);
+          if (sec) { sec.owner = savedSec.owner; sec.capture = savedSec.capture; sec.connected = { ...(savedSec.connected || { blue: false, red: false }) }; }
+        }
+        for (const savedB of data.mapState.buildings || []) {
+          const b = this.map.buildings.find((it) => it.id === savedB.id);
+          if (b) { b.hp = savedB.hp; b.state = savedB.state; b.occupants = (savedB.occupants || []).slice(); }
+        }
+        for (const savedT of data.mapState.trees || []) {
+          const t = this.map.trees.find((it) => it.id === savedT.id);
+          if (t) { t.fallen = savedT.fallen; t.fallAngle = savedT.fallAngle; }
+        }
+      }
+
+      // Restore squads & soldiers with relinked UNIT_SPECS
+      this.squads = (data.squads || []).map((sq) => ({
+        ...sq,
+        spec: UNIT_SPECS[sq.type] || UNIT_SPECS.rifle,
+        soldiers: []
+      }));
+      const sqMap = new Map(this.squads.map((sq) => [sq.id, sq]));
+      this.soldiers = (data.soldiers || []).map((s) => {
+        const sol = { ...s, spec: UNIT_SPECS[s.type] || UNIT_SPECS.rifle };
+        const owner = sqMap.get(sol.squadId);
+        if (owner) owner.soldiers.push(sol);
+        return sol;
+      });
+
+      this.foxholes = (data.foxholes || []).map((f) => ({ ...f }));
+      this.craters = (data.craters || []).map((c) => ({ ...c }));
+      this.grenades = (data.grenades || []).map((g) => ({ ...g }));
+      this.reconDrones = (data.reconDrones || []).map((d) => ({ ...d }));
+      this.ieds = (data.ieds || []).map((m) => ({ ...m }));
+      this.tunnels = (data.tunnels || []).map((t) => ({ ...t }));
+      this.smokes = (data.smokes || []).map((sm) => ({ ...sm }));
+      this.artillery = (data.artillery || []).map((a) => ({ ...a }));
+      this.supplyTrucks = (data.supplyTrucks || []).map((tr) => ({ ...tr }));
+      this.lastSeen = new Map(data.lastSeen || []);
+      this.soundRipples = [];
+      this.tracers = [];
+      this.particles = [];
+      this.floatingTexts = [];
+      this.moveMarkers = [];
+      this.radioLog = (data.radioLog || []).slice(-30);
+      this.radioUnread = 0;
+
+      // Restore StrategicCommanders
+      this.redCommander = new StrategicCommander(this, RED, this.enemyFactionId, this.difficulty);
+      if (data.redCmd) {
+        this.redCommander.posture = data.redCmd.posture || 'EXPAND';
+        this.redCommander.postureAge = data.redCmd.postureAge || 0;
+        this.redCommander.intelMemory = new Map(data.redCmd.intelMemory || []);
+        this.redCommander.lastPostureAnnounce = data.redCmd.lastPostureAnnounce || '';
+      }
+      this.blueCommander = new StrategicCommander(this, BLUE, this.playerFactionId, 'veteran');
+      if (data.blueCmd) {
+        this.blueCommander.posture = data.blueCmd.posture || 'EXPAND';
+        this.blueCommander.postureAge = data.blueCmd.postureAge || 0;
+        this.blueCommander.intelMemory = new Map(data.blueCmd.intelMemory || []);
+        this.blueCommander.lastPostureAnnounce = data.blueCmd.lastPostureAnnounce || '';
+      }
+
+      document.getElementById('btn-copilot')?.classList.toggle('active', this.copilot);
+      this.recomputeSupplyNetwork();
+      this.updateVisionGrid();
+      this.recomputeFrontline();
+      this.updateSpeedBtn();
+      this.updateSpecialButton();
+      this.setTool('command');
+      this.renderReinforceSheet();
+      this.renderRoster();
+      this.renderHud();
+      this.renderRadioDrawer();
+      this.clampCamera();
+      this.postTicker(`📂 已读取存档（${formatClock(this.elapsed)}），点击右上角「暂停」继续指挥`, 'event', '存档');
+      return true;
+    }
+
+    updateContinueButton() {
+      const btn = document.getElementById('btn-continue-save');
+      if (!btn) return;
+      const auto = this.readSlotData('auto');
+      if (auto) {
+        const facName = FACTIONS[auto.playerFactionId]?.name || auto.playerFactionId;
+        btn.textContent = `继续上次作战（${facName} · ${formatClock(auto.elapsed)}）`;
+        btn.classList.remove('hidden');
+      } else {
+        btn.classList.add('hidden');
+      }
+    }
+
+    renderSaveModal() {
+      const list = document.getElementById('save-slots-list');
+      if (!list) return;
+      list.innerHTML = '';
+      for (const slot of SAVE_SLOTS) {
+        const data = this.readSlotData(slot.key);
+        const card = document.createElement('div');
+        card.className = `save-slot${slot.isAuto ? ' auto' : ''}`;
+
+        const info = document.createElement('div');
+        info.className = 'save-slot-info';
+        const title = document.createElement('div');
+        title.className = 'save-slot-title';
+        title.textContent = slot.name;
+        if (slot.isAuto) {
+          const b = document.createElement('span');
+          b.className = 'save-badge';
+          b.textContent = '10s';
+          title.appendChild(b);
+        }
+        const meta = document.createElement('div');
+        meta.className = 'save-slot-meta';
+        if (data) {
+          const facName = FACTIONS[data.playerFactionId]?.name || data.playerFactionId;
+          const dtStr = new Date(data.savedAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+          const modeInfo = data.mode === 'defense' ? `波次${data.wave || 0}/6` : `票${Math.ceil(data.tickets?.blue || 0)}:${Math.ceil(data.tickets?.red || 0)}`;
+          meta.textContent = `${facName} · ${modeInfo} · ${formatClock(data.elapsed)} · ${dtStr}`;
+        } else {
+          meta.textContent = '空槽位';
+        }
+        info.appendChild(title);
+        info.appendChild(meta);
+
+        const actions = document.createElement('div');
+        actions.className = 'save-slot-actions';
+
+        if (!slot.isAuto) {
+          const saveBtn = document.createElement('button');
+          saveBtn.type = 'button';
+          saveBtn.className = 'slot-btn primary';
+          saveBtn.textContent = data ? '覆盖' : '保存';
+          saveBtn.disabled = !this.running || this.gameOver;
+          saveBtn.addEventListener('click', () => {
+            this.saveToSlot(slot.key, false);
+            this.renderSaveModal();
+          });
+          actions.appendChild(saveBtn);
+        }
+
+        const loadBtn = document.createElement('button');
+        loadBtn.type = 'button';
+        loadBtn.className = 'slot-btn';
+        loadBtn.textContent = '读取';
+        loadBtn.disabled = !data;
+        loadBtn.addEventListener('click', () => {
+          if (this.loadFromSlot(slot.key)) {
+            document.getElementById('save-modal').classList.add('hidden');
+            document.getElementById('start-overlay').classList.add('hidden');
+            document.getElementById('result-modal').classList.add('hidden');
+          }
+        });
+        actions.appendChild(loadBtn);
+
+        if (data) {
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'slot-btn danger';
+          delBtn.textContent = '删';
+          delBtn.addEventListener('click', () => this.deleteSlot(slot.key));
+          actions.appendChild(delBtn);
+        }
+
+        card.appendChild(info);
+        card.appendChild(actions);
+        list.appendChild(card);
+      }
     }
 
     // --- Input Handling ---
@@ -1758,7 +2286,7 @@
       }
       this.supply.blue -= 25;
       this.ieds.push({ id: this.nextId++, team: BLUE, x: clamp(wx, 80, WORLD_W - 80), y: clamp(wy, 80, WORLD_H - 80), detected: false });
-      this.postTicker('✹ 已埋设自动引爆 IED：敌补给车/装甲或 2+ 士兵靠近将自动起爆');
+      this.emitFactionRadio('soldier', '爆破工兵', 'ied');
       this.sfx.play('pencil');
       this.setTool('command');
     }
@@ -1768,7 +2296,7 @@
       if (this.supply.blue < 45) { this.postTicker('补给不足：地道出口需 45 补给'); return; }
       this.supply.blue -= 45;
       this.tunnels.push({ id: this.nextId++, x: clamp(wx, 180, WORLD_W - 140), y: clamp(wy, 90, WORLD_H - 90), team: BLUE });
-      this.postTicker('🕳 地道出口已挖通：可从敌后潜行渗透，并兼作重伤员后送点');
+      this.emitFactionRadio('soldier', '工兵组', 'tunnel');
       this.sfx.play('boom');
       this.setTool('command');
     }
@@ -1800,7 +2328,7 @@
       if (enemyHit) {
         const ec = this.getSquadCenter(enemyHit);
         this.issueSquadMove(selected, ec.x, ec.y, 'attack', enemyHit.id);
-        this.postTicker(`指令：${selected.label} 集火攻击 ${enemyHit.label}`);
+        this.emitFactionRadio('soldier', selected.label, 'attack', `→ ${enemyHit.label}`, 3);
         this.sfx.play('chirp');
         return;
       }
@@ -1811,13 +2339,14 @@
         if (bldg) {
           this.issueSquadMove(selected, bldg.x + bldg.w / 2, bldg.y + bldg.h / 2, 'garrison', null, bldg.id);
           if (!bldg.occupants.includes(selected.id)) bldg.occupants.push(selected.id);
-          this.postTicker(`驻守：${selected.label} 进入「${bldg.label}」依托窗口射击`);
+          this.emitFactionRadio('soldier', selected.label, 'garrison', `（「${bldg.label}」）`, 3);
           this.sfx.play('pencil');
           return;
         }
       }
 
       this.issueSquadMove(selected, wx, wy, 'move');
+      this.emitFactionRadio('soldier', selected.label, 'move', '', 6);
     }
 
     // --- Main Loop ---
@@ -1842,6 +2371,12 @@
       this.elapsed += dt;
       this.supportCd.blue = Math.max(0, this.supportCd.blue - dt);
       this.supportCd.red = Math.max(0, this.supportCd.red - dt);
+
+      this.autoSaveTimer -= dt;
+      if (this.autoSaveTimer <= 0) {
+        this.autoSaveTimer = 10;
+        this.saveToSlot('auto', true);
+      }
 
       this.updateSectors(dt);
       this.updateModeFlow(dt);
@@ -2291,8 +2826,10 @@
             s.defuseProg = 0;
             this.ieds = this.ieds.filter((m) => m.id !== ied.id);
             this.supply[s.team] = Math.min(600, this.supply[s.team] + 12);
-            if (s.team === BLUE) this.stats.iedsDefused++;
-            this.postTicker('🔧 突击工兵成功拆除敌方公路 IED！（+12 补给）');
+            if (s.team === BLUE) {
+              this.stats.iedsDefused++;
+              this.emitFactionRadio('soldier', sq.label, 'defuse', '（+12补给）', 4);
+            }
             this.sfx.play('chirp');
           }
           return;
@@ -2305,7 +2842,7 @@
         const foe = this.findNearestEnemySoldier(s.x, s.y, s.team, 300);
         const a = foe ? angleTo(s.x, s.y, foe.x, foe.y) : s.facing;
         this.spawnSmoke(s.x + Math.cos(a) * 32, s.y + Math.sin(a) * 32, 62, 8.5);
-        if (s.team === BLUE) this.postTicker(`💨 自动发烟：${sq.label} 受压制施放烟雾`);
+        if (s.team === BLUE) this.emitFactionRadio('soldier', sq.label, 'smoke', '', 8);
       }
 
       // Dodge enemy grenades & artillery rings
@@ -2403,7 +2940,13 @@
 
       // Combat Engagement (respects Ammo & Elevation Range Bonus!)
       s.fireTimer -= dt; s.atTimer -= dt;
-      if (sq.ammo <= 0) return; // Out of ammo — jammed!
+      if (sq.ammo <= 0) {
+        if (s.team === BLUE) this.emitFactionRadio('soldier', sq.label, 'empty_ammo', '', 14);
+        return; // Out of ammo — jammed!
+      }
+      if (s.team === BLUE && sq.ammo < 20) {
+        this.emitFactionRadio('soldier', sq.label, 'low_ammo', '', 16);
+      }
 
       const elevRangeBonus = this.getElevation(s.x, s.y) >= 124 ? 1.1 : 1.0;
       const foe = this.findNearestEnemySoldier(s.x, s.y, s.team, s.spec.range * elevRangeBonus);
@@ -2469,10 +3012,10 @@
         if (dist(s.x, s.y, wounded.x, wounded.y) <= 22) {
           if (wounded.state === 'wounded_light') {
             wounded.state = 'alive'; wounded.hp = wounded.maxHp * 0.65;
-            if (s.team === BLUE) { this.stats.ropeRescues++; this.stats.lightBandages++; this.postTicker('🪢 绳索拖救：轻伤员已拉回掩体快速包扎归队！'); }
+            if (s.team === BLUE) { this.stats.ropeRescues++; this.stats.lightBandages++; this.emitFactionRadio('soldier', sq.label, 'rope', '（轻伤已归队）', 5); }
             this.floatingTexts.push({ x: wounded.x, y: wounded.y - 12, text: '绳救起立', color: COLORS.olive, t: 1.4 });
           } else {
-            if (s.team === BLUE) { this.stats.ropeRescues++; this.postTicker('🪢 绳索拉离：重伤员脱离火线，等待医疗组后送'); }
+            if (s.team === BLUE) { this.stats.ropeRescues++; this.emitFactionRadio('soldier', sq.label, 'rope', '（重伤待后送）', 5); }
             wounded.underFireTimer = 0;
           }
           s.rescueTargetId = null; s.rescuerMode = null;
@@ -2530,7 +3073,7 @@
           s.rescueTargetId = null; s.rescuerMode = null;
           if (s.team === BLUE) {
             this.stats.evacs++;
-            this.postTicker(`🚑 后送成功：伤员送抵「${dest.label}」，返还 +1 票并奖励 +15 补给！`);
+            this.emitFactionRadio('soldier', sq.label, 'evac', `（${dest.label}·+1票/+15补给）`, 4);
           }
           this.floatingTexts.push({ x: dest.x, y: dest.y - 16, text: '+1票 +15补给', color: COLORS.olive, t: 1.6 });
           this.sfx.play('chirp');
@@ -2559,6 +3102,10 @@
           else mult = 0.68;
         } else {
           target.flankedTimer = 1.8; // FLANKED! Cover bypassed
+          if (target.team === BLUE) {
+            const tsq = this.squads.find((o) => o.id === target.squadId);
+            if (tsq) this.emitFactionRadio('soldier', tsq.label, 'flanked', '', 12);
+          }
         }
       }
       if (heavy) mult = Math.max(mult, 0.72);

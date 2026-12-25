@@ -190,19 +190,35 @@ html, body {
   color: #fff;
 }
 
-/* Telegram Event Ticker */
+/* Telegram / Field Radio Ticker */
 #event-ticker {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 3px 8px;
-  min-height: 24px;
-  background: rgba(248, 243, 230, 0.94);
+  gap: 5px;
+  padding: 2px 6px;
+  min-height: 26px;
+  background: rgba(248, 243, 230, 0.96);
   border-bottom: 1px dashed rgba(35, 32, 27, 0.25);
   font-size: 11px;
   color: var(--ink);
-  z-index: 19;
+  z-index: 23;
   flex-shrink: 0;
+  position: relative;
+}
+.ticker-toggle {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  border: none;
+  background: transparent;
+  padding: 2px 0;
+  color: inherit;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
 }
 .ticker-stamp {
   background: var(--ink);
@@ -213,6 +229,26 @@ html, body {
   border-radius: 2px;
   flex-shrink: 0;
   letter-spacing: 0.06em;
+}
+.radio-unread {
+  background: var(--red);
+  color: #fff;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  padding: 0 4px;
+  border-radius: 8px;
+  flex-shrink: 0;
+  line-height: 14px;
+}
+.radio-caret {
+  font-size: 11px;
+  color: var(--ink-soft);
+  flex-shrink: 0;
+  transition: transform 0.15s ease;
+}
+.ticker-toggle[aria-expanded="true"] .radio-caret {
+  transform: rotate(180deg);
 }
 #ticker-text {
   flex: 1;
@@ -231,6 +267,120 @@ html, body {
   font-weight: 700;
   cursor: pointer;
   flex-shrink: 0;
+}
+
+/* Collapsible Radio Log Drawer */
+.radio-drawer {
+  position: absolute;
+  top: 70px;
+  left: 0;
+  right: 0;
+  max-height: min(260px, 44dvh);
+  display: flex;
+  flex-direction: column;
+  background: rgba(248, 243, 230, 0.97);
+  border-bottom: 1.8px solid var(--ink);
+  box-shadow: 0 8px 20px rgba(18, 16, 12, 0.22);
+  z-index: 22;
+}
+.radio-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 8px;
+  background: var(--paper-warm);
+  border-bottom: 1px dashed rgba(35, 32, 27, 0.25);
+  flex-shrink: 0;
+}
+.radio-filters {
+  display: flex;
+  gap: 4px;
+}
+.rf-btn {
+  border: 1px solid rgba(35, 32, 27, 0.3);
+  background: var(--paper-card);
+  color: var(--ink-soft);
+  border-radius: 3px;
+  padding: 2px 7px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: var(--font-sans);
+}
+.rf-btn.active {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper-card);
+}
+.radio-head-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.radio-head .mini-btn {
+  border-color: rgba(35, 32, 27, 0.35);
+  color: var(--ink);
+}
+.radio-count {
+  font-size: 10px;
+  color: var(--ink-soft);
+}
+.radio-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 5px 8px 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11px;
+}
+.radio-empty {
+  color: var(--ink-soft);
+  text-align: center;
+  padding: 14px 6px;
+  font-size: 11px;
+}
+.radio-entry {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 4px 6px;
+  background: var(--paper);
+  border-left: 3px solid var(--ink-soft);
+  border-radius: 2px;
+  line-height: 1.35;
+}
+.radio-entry.cat-soldier { border-left-color: var(--blue); }
+.radio-entry.cat-soldier.fac-rebels { border-left-color: var(--rust); }
+.radio-entry.cat-soldier.fac-east { border-left-color: var(--red); }
+.radio-entry.cat-commander {
+  border-left-color: var(--olive);
+  background: rgba(58, 107, 72, 0.08);
+}
+.radio-entry.cat-event {
+  border-left-color: var(--amber);
+  background: rgba(199, 139, 32, 0.08);
+}
+.re-time {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--ink-soft);
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+.re-body {
+  min-width: 0;
+  flex: 1;
+}
+.re-speaker {
+  font-weight: 700;
+  color: var(--ink);
+  margin-right: 4px;
+}
+.re-msg {
+  color: var(--ink);
+  word-break: break-word;
 }
 
 /* Map Stage */
@@ -890,6 +1040,94 @@ html, body {
 .stat-box span { font-size: 11px; color: var(--ink-soft); }
 .stat-box strong { font-size: 16px; font-family: var(--font-mono); }
 
+.start-cta-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.save-slots-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.save-slot {
+  background: var(--paper);
+  border: 1.3px solid rgba(35, 32, 27, 0.35);
+  border-radius: 5px;
+  padding: 8px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.save-slot.auto {
+  border-color: var(--blue);
+  background: rgba(30, 90, 150, 0.06);
+}
+.save-slot-info {
+  min-width: 0;
+  flex: 1;
+}
+.save-slot-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.save-badge {
+  font-size: 10px;
+  padding: 0 4px;
+  border-radius: 2px;
+  background: var(--blue);
+  color: #f8f3e6;
+}
+.save-slot-meta {
+  font-size: 11px;
+  color: var(--ink-soft);
+  margin-top: 2px;
+  line-height: 1.3;
+  font-family: var(--font-mono);
+}
+.save-slot-actions {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.slot-btn {
+  border: 1.1px solid rgba(35, 32, 27, 0.4);
+  background: var(--paper-card);
+  color: var(--ink);
+  border-radius: 4px;
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: var(--font-sans);
+  white-space: nowrap;
+}
+.slot-btn.primary {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper-card);
+}
+.slot-btn.danger {
+  border-color: rgba(181, 51, 40, 0.5);
+  color: var(--red);
+}
+.slot-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+.save-foot-note {
+  margin-top: 10px;
+  font-size: 11px;
+  color: var(--ink-soft);
+  text-align: center;
+}
+
 @media (min-width: 720px) {
   .front-bar { width: 96px; }
   .unit-cards { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
@@ -898,11 +1136,17 @@ html, body {
   .action-bar { max-width: 680px; margin: 0 auto; width: 100%; }
   .squad-roster { justify-content: center; }
   .paper-modal { max-width: 520px; padding: 20px; }
+  .radio-drawer { max-width: 540px; left: 8px; right: auto; width: 460px; border-left: 1.5px solid var(--ink); border-right: 1.5px solid var(--ink); }
 }
 
-@media (max-width: 400px) {
-  .front-bar { width: 32px; }
+@media (max-width: 420px) {
+  #top-hud { padding: max(4px, env(safe-area-inset-top)) 5px 4px; gap: 3px; }
+  .hud-left, .hud-right { gap: 3px; }
+  .front-bar { width: 26px; }
+  .score-widget { padding: 2px 4px; gap: 3px; }
+  .supply-pill { padding: 0 4px; }
   .supply-pill .rate { display: none; }
-  .hud-btn { padding: 0 5px; font-size: 11px; }
+  .hud-btn { padding: 0 5px; font-size: 11px; height: 28px; min-width: 26px; }
+  .hud-btn.icon-only { width: 26px; }
   #minimap-canvas { width: 88px; height: 55px; }
 }

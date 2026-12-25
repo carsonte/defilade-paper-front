@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>Defilade · 纸上战线 v1.1</title>
-  <meta name="description" content="俯视角纸面战术地图即时战略：双层战争迷雾、方向遮蔽掩体、交替推进、弹药与可切断公路补给线、分级伤员后送、侦察无人机班与自动引爆公路IED。" />
+  <title>Defilade · 纸上战线 v1.2</title>
+  <meta name="description" content="俯视角纸面战术地图即时战略：宏观AI指挥官、双层迷雾、方向掩体、弹药/补给线、分级后送、本地存档与战地无线电日志。" />
   <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
@@ -39,6 +39,9 @@
         <button id="btn-copilot" class="hud-btn" type="button" title="切换AI托管观察" aria-label="AI托管">
           托管
         </button>
+        <button id="btn-save" class="hud-btn icon-only" type="button" title="存档与读档" aria-label="存档">
+          💾
+        </button>
         <button id="btn-sound" class="hud-btn icon-only" type="button" title="切换音效" aria-label="音效开关">
           🔇
         </button>
@@ -48,13 +51,36 @@
       </div>
     </header>
 
-    <!-- Live Smart-AI Telegram Strip -->
-    <div id="event-ticker" aria-live="polite">
-      <span class="ticker-stamp">电报</span>
-      <span id="ticker-text">等待展开作战地图…</span>
+    <!-- Live Smart-AI Radio / Telegram Strip (click to expand Radio Log) -->
+    <div id="event-ticker" aria-live="polite" title="点击展开战地无线电日志">
+      <button id="btn-radio-toggle" class="ticker-toggle" type="button" aria-expanded="false" aria-controls="radio-drawer">
+        <span class="ticker-stamp">电台</span>
+        <span id="radio-unread" class="radio-unread hidden">0</span>
+        <span id="ticker-text">等待展开作战地图…</span>
+        <span id="radio-caret" class="radio-caret">▾</span>
+      </button>
       <span id="ai-posture-pill" class="posture-pill hidden" title="托管AI指挥官当前战略态势">策略:开局抢点</span>
       <button id="btn-start-wave-now" class="ticker-action hidden" type="button">立即接敌</button>
     </div>
+
+    <!-- Collapsible Field Radio Log Drawer -->
+    <section id="radio-drawer" class="radio-drawer hidden" aria-label="战地无线电日志">
+      <div class="radio-head">
+        <div class="radio-filters" role="tablist" aria-label="日志筛选">
+          <button class="rf-btn active" type="button" data-filter="all">全部</button>
+          <button class="rf-btn" type="button" data-filter="soldier">士兵</button>
+          <button class="rf-btn" type="button" data-filter="commander">指挥</button>
+          <button class="rf-btn" type="button" data-filter="event">战况</button>
+        </div>
+        <div class="radio-head-right">
+          <span id="radio-count" class="radio-count num">0/30</span>
+          <button id="btn-close-radio" class="mini-btn" type="button">收起</button>
+        </div>
+      </div>
+      <div id="radio-list" class="radio-list">
+        <div class="radio-empty">暂无无线电通讯记录…</div>
+      </div>
+    </section>
 
     <!-- Main Paper Map Stage -->
     <main id="map-stage">
@@ -130,9 +156,9 @@
     <!-- Start / Mission Briefing Overlay -->
     <div id="start-overlay" class="overlay">
       <div class="paper-modal start-modal">
-        <div class="modal-stamp">战略AI · v1.1</div>
+        <div class="modal-stamp">电台存档 · v1.2</div>
         <h1>Defilade · 纸上战线</h1>
-        <p class="modal-sub">宏观 AI 指挥官与微观智能步兵协同：双层迷雾 · 方向掩体 · 补给断线 · 分级后送 · 侦察机与自动 IED。</p>
+        <p class="modal-sub">宏观 AI 指挥官 + 微观智能步兵：双层迷雾 · 方向掩体 · 补给断线 · 分级后送 · 本地存档与阵营无线电台词。</p>
 
         <div class="picker-group">
           <span class="picker-label">作战模式</span>
@@ -179,12 +205,28 @@
         </div>
 
         <div class="gesture-hint">
-          <span>单指点令 / 排查 ?</span>
-          <span>切「画包抄」拖绘折线</span>
+          <span>点顶栏「电台」看对话</span>
+          <span>点「💾」本地存/读档</span>
           <span>点「托管」观 AI 对弈</span>
         </div>
 
-        <button id="btn-launch" class="primary-cta" type="button">展开作战地图</button>
+        <div class="start-cta-row">
+          <button id="btn-continue-save" class="secondary-cta hidden" type="button">继续上次作战</button>
+          <button id="btn-launch" class="primary-cta" type="button">展开作战地图</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Save / Load Modal -->
+    <div id="save-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="save-title">
+      <div class="paper-modal save-modal">
+        <div class="modal-head">
+          <h2 id="save-title">作战存档（本地浏览器）</h2>
+          <button id="btn-close-save" class="mini-btn" type="button">关闭</button>
+        </div>
+        <p class="modal-sub">无需登录，每 10 秒及切出页面时自动保存当前残局；也可手动保存到 3 个独立存档槽。</p>
+        <div id="save-slots-list" class="save-slots-list"></div>
+        <div class="save-foot-note">提示：读取存档后会自动暂停，点击右上角「暂停」即可恢复推进。</div>
       </div>
     </div>
 
@@ -192,7 +234,7 @@
     <div id="manual-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="manual-title">
       <div class="paper-modal manual-modal">
         <div class="modal-head">
-          <h2 id="manual-title">v1.1 战术图例与操作说明</h2>
+          <h2 id="manual-title">v1.2 战术图例与操作说明</h2>
           <button id="btn-close-manual" class="mini-btn" type="button">关闭</button>
         </div>
         <div class="legend-grid">
@@ -205,9 +247,9 @@
           <div class="legend-item"><span class="lg-chip lg-ied"></span><span>叛军「埋IED」=公路隐蔽<strong>自动引爆</strong>（东方工兵靠近排雷）</span></div>
         </div>
         <ul class="manual-tips">
-          <li><strong>AI 指挥官（公平迷雾）</strong>：敌军与顶栏「托管」共用五阶段战略大脑（开局抢点/集结突破/迂回断补/固守反击/休整补弹），仅依据自身视野与记忆决策，会反制征兵、侧翼包抄并先侦察再砸炮。</li>
-          <li><strong>侦察无人机班（占编制）</strong>：增援招募后，选中该班轻点目标即可派出无武装侦察机盘旋 15s，开雾并校准己方炮火。</li>
-          <li><strong>画包抄 / 弹药</strong>：拖出折线迂回接敌自动交替推进；卡片弹药条低于 20% 降速，0% 哑火，靠公路补给车回满。</li>
+          <li><strong>战地无线电日志</strong>：点击顶栏「电台」条展开最近 30 条记录，支持筛选士兵呼救、AI 指挥官态势命令与战况事件；三大阵营各有专属说话风格。</li>
+          <li><strong>本地存档</strong>：顶栏「💾」支持自动存档与 3 个手动槽位，随时保存/续玩残局（零登录）。</li>
+          <li><strong>AI 指挥官（公平迷雾）</strong>：敌军与「托管」共用五阶段战略大脑，仅依据自身视野与记忆决策，会反制征兵、侧翼包抄并先侦察再砸炮。</li>
           <li><strong>快捷键（桌面）</strong>：右键强制下令，滚轮缩放，<code>Space</code> 暂停/继续，<code>1–9</code> 切换小队。</li>
         </ul>
         <div class="manual-actions">
