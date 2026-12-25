@@ -2411,6 +2411,3 @@ body.text-mode .tac-orders-dock {
 .sound-samples button { min-height: 38px; padding: 5px; background: var(--paper-warm); color: var(--ink); }
 .sound-samples button:active { color: var(--paper-card); background: var(--blue); }
 #audio-status { margin: 12px 0 0; color: var(--ink-soft); font-size: 11px; line-height: 1.6; min-height: 36px; }
-.voice-samples { border-top: 1px dashed var(--ink-faint); padding-top: 12px; grid-template-columns: repeat(6, minmax(0, 1fr)); }
-.voice-samples button { grid-column: span 2; background: var(--paper-card); color: var(--blue); }
-.voice-samples button:nth-last-child(-n+2) { grid-column: span 3; }
