@@ -9,6 +9,8 @@
   let VIS_ROWS = 20;
   const BLUE = 'blue';
   const RED = 'red';
+  const OP_MAX_SECONDS = 14;
+  const ASSAULT_ROLES = new Set(['vanguard', 'flank', 'overwatch', 'mech', 'armor_support', 'support_tail']);
 
   const MAP_SIZES = {
     small:    { id: 'small',    name: '小型', w: 1280, h: 820,  gridCols: 16, gridRows: 10, visCols: 32, visRows: 20, sectorCount: 3, tickets: 120, airdropInterval: 40, hillCount: 4, extraBldgs: 2, treeClusters: 6 },
@@ -1501,7 +1503,7 @@
         const hq = g.map.hqs[this.team];
         const spawnX = this.team === BLUE ? hq.x + rand(35, 85) : hq.x - rand(35, 85);
         const sq = g.spawnSquad(this.team, item.type, spawnX, clamp(hq.y + rand(-WORLD_H * 0.18, WORLD_H * 0.18), 80, WORLD_H - 80));
-        g.issueSquadMove(sq, intel.focusSector.x + rand(-40, 40), intel.focusSector.y + rand(-40, 40));
+        g.moveSquad(sq, intel.focusSector.x + rand(-40, 40), intel.focusSector.y + rand(-40, 40));
         pool.push(sq);
         if (this.team === BLUE && g.copilot) {
           g.postTicker(`托管反制征兵：${sq.label} 投入前线`);
@@ -1552,12 +1554,13 @@
         }
       }
 
+      const available = (sq) => !g.isManuallyDirected(sq) && !g.isInOperation(sq);
       // Pick up to 2 nearest mobile squads to contest supply airdrops
       const airdropTargets = new Map();
       if (intel.activeAirdrops && intel.activeAirdrops.length > 0) {
         const drop = intel.activeAirdrops[0];
         const candidates = intel.mySquads
-          .filter((sq) => !sq.embarkedVehicleId && sq.ammo > 15 && ['technical', 'ifv', 'bmp', 'guerrilla', 'rifle'].includes(sq.type))
+          .filter((sq) => available(sq) && !sq.embarkedVehicleId && sq.ammo > 15 && ['technical', 'ifv', 'bmp', 'guerrilla', 'rifle'].includes(sq.type))
           .map((sq) => ({ sq, d: dist(g.getSquadCenter(sq).x, g.getSquadCenter(sq).y, drop.x, drop.y) }))
           .sort((a, b) => a.d - b.d)
           .slice(0, 2);
@@ -1573,7 +1576,7 @@
           return dist(ma.x, ma.y, home.x, home.y) - dist(mb.x, mb.y, home.x, home.y);
         });
         const raidCandidates = intel.mySquads.filter((sq) =>
-          !sq.embarkedVehicleId && !sq.passengerSquadId && sq.ammo > 30 &&
+          available(sq) && !sq.embarkedVehicleId && !sq.passengerSquadId && sq.ammo > 30 &&
           ['technical', 'guerrilla', 'sapper', 'rifle'].includes(sq.type)
         );
         const fmtNode = (id) => {
@@ -1611,6 +1614,10 @@
         if (sq.embarkedVehicleId) continue;
         const c = g.getSquadCenter(sq);
 
+        if (g.isManuallyDirected(sq)) {
+          plan.deployment.push({ label: sq.label, role: '手动指令', target: worldToGridCode(sq.anchorX, sq.anchorY) });
+          continue;
+        }
         // Keep active retreat_rescue squads focused on extracting wounded
         if (sq.order === 'retreat_rescue') {
           plan.deployment.push({ label: sq.label, role: '掩护撤救', target: '安全区' });
@@ -1630,11 +1637,17 @@
           }
         }
 
+        if (g.isInOperation(sq)) {
+          const op = g.coordinatedOps[this.team];
+          plan.deployment.push({ label: sq.label, role: op.phase === 'staging' ? '集结' : '协同突击', target: worldToGridCode(op.tx, op.ty) });
+          continue;
+        }
+
         // Hard ammo discipline
         if (sq.ammo <= (sq.spec.isTank ? 15 : 6) || (this.posture === 'REGROUP_RESUPPLY' && sq.ammo < 42 && sq.spec.role !== 'medic' && sq.spec.role !== 'aa')) {
           const safe = g.findNearestEvacPoint(this.team, c.x, c.y);
           if (dist(c.x, c.y, safe.x, safe.y) > 85) {
-            g.issueSquadMove(sq, safe.x + rand(-25, 25), safe.y + rand(-25, 25));
+            g.moveSquad(sq, safe.x + rand(-25, 25), safe.y + rand(-25, 25));
           }
           plan.deployment.push({ label: sq.label, role: '补弹回撤', target: safe.label || '补给点' });
           continue;
@@ -1648,7 +1661,7 @@
             g.disembarkSquad(sq, false);
           } else {
             const wps = this.buildFlankWaypoints(c.x, c.y, focus.x, focus.y, combatIdx % 2 === 0 ? -1 : 1);
-            g.issueSquadMove(sq, focus.x, focus.y, 'move', null, null, wps);
+            g.moveSquad(sq, focus.x, focus.y, 'move', null, null, wps);
             plan.deployment.push({ label: sq.label, role: '机械化突击', target: focus.name });
             plan.arrows.push({ kind: 'flank', x1: c.x, y1: c.y, x2: focus.x, y2: focus.y, mx: wps[0].x, my: wps[0].y, label: '运兵突击' });
             continue;
@@ -1658,13 +1671,13 @@
         // Mechanized Carrier embark nearby idle infantry when far from objective (!recruit)
         if (this.difficulty !== 'recruit' && sq.spec.canCarry && !sq.passengerSquadId && dist(c.x, c.y, focus.x, focus.y) > 290) {
           const pass = intel.mySquads.find((m) =>
-            !m.spec.armor && m.spec.role !== 'vehicle' && m.spec.role !== 'medic' && m.spec.role !== 'recon' &&
+            available(m) && !m.spec.armor && m.spec.role !== 'vehicle' && m.spec.role !== 'medic' && m.spec.role !== 'recon' &&
             !m.embarkedVehicleId && m.order !== 'garrison' && m.order !== 'dig_foxhole' && m.order !== 'build_bunker' &&
             dist(c.x, c.y, g.getSquadCenter(m).x, g.getSquadCenter(m).y) < 200
           );
           if (pass) {
             const vc = g.getSquadCenter(sq);
-            g.issueSquadMove(pass, vc.x, vc.y, 'embark');
+            g.moveSquad(pass, vc.x, vc.y, 'embark');
             pass.embarkTargetId = sq.id;
             plan.deployment.push({ label: pass.label, role: '登车机动', target: sq.label });
           }
@@ -1674,7 +1687,7 @@
         const dropTarget = airdropTargets.get(sq.id);
         if (dropTarget) {
           if (dist(c.x, c.y, dropTarget.x, dropTarget.y) > 36) {
-            g.issueSquadMove(sq, dropTarget.x + rand(-18, 18), dropTarget.y + rand(-18, 18));
+            g.moveSquad(sq, dropTarget.x + rand(-18, 18), dropTarget.y + rand(-18, 18));
           }
           plan.deployment.push({ label: sq.label, role: '争抢空投', target: dropTarget.grid || '空投点' });
           continue;
@@ -1685,13 +1698,13 @@
         if (raidTarget && sq.order !== 'dig_foxhole' && sq.order !== 'build_bunker') {
           const truckSeen = g.supplyTrucks.find((tr) => tr.team === this.enemyTeam && g.isWorldPointVisibleToTeam(tr.x, tr.y, this.team) && dist(c.x, c.y, tr.x, tr.y) < 280);
           if (truckSeen) {
-            g.issueSquadMove(sq, truckSeen.x, truckSeen.y, 'move');
+            g.moveSquad(sq, truckSeen.x, truckSeen.y, 'move');
             plan.deployment.push({ label: sq.label, role: '截击补给车', target: worldToGridCode(truckSeen.x, truckSeen.y) });
             plan.arrows.push({ kind: 'raid', x1: c.x, y1: c.y, x2: truckSeen.x, y2: truckSeen.y, label: '断补截击' });
           } else {
             const wps = this.buildFlankWaypoints(c.x, c.y, raidTarget.x, raidTarget.y, this.attackSide);
             if (dist(c.x, c.y, raidTarget.x, raidTarget.y) > 48) {
-              g.issueSquadMove(sq, raidTarget.x, raidTarget.y, 'move', null, null, wps);
+              g.moveSquad(sq, raidTarget.x, raidTarget.y, 'move', null, null, wps);
             }
             plan.deployment.push({ label: sq.label, role: '断补潜伏', target: raidTarget.edgeLabel });
             plan.arrows.push({ kind: 'raid', x1: c.x, y1: c.y, x2: raidTarget.x, y2: raidTarget.y, mx: wps[0].x, my: wps[0].y, label: '伏击公路' });
@@ -1724,7 +1737,7 @@
           }
           const safeX = lerp(home.x, focus.x, 0.45);
           const safeY = clamp(focus.y + (this.team === BLUE ? 90 : -90), 110, WORLD_H - 110);
-          if (dist(c.x, c.y, safeX, safeY) > 95) g.issueSquadMove(sq, safeX, safeY);
+          if (dist(c.x, c.y, safeX, safeY) > 95) g.moveSquad(sq, safeX, safeY);
           plan.deployment.push({ label: sq.label, role: '侦察校炮', target: focus.name });
           continue;
         }
@@ -1734,7 +1747,7 @@
           const myTank = g.soldiers.find((s) => s.team === this.team && s.state === 'alive' && s.spec.isTank);
           const ax = myTank ? lerp(myTank.x, home.x, 0.18) : lerp(focus.x, home.x, 0.25);
           const ay = myTank ? clamp(myTank.y + 38, 95, WORLD_H - 95) : clamp(focus.y - 45, 95, WORLD_H - 95);
-          if (dist(c.x, c.y, ax, ay) > 90) g.issueSquadMove(sq, ax, ay);
+          if (dist(c.x, c.y, ax, ay) > 90) g.moveSquad(sq, ax, ay);
           plan.deployment.push({ label: sq.label, role: '防空掩护', target: myTank ? '主力坦克' : focus.name });
           continue;
         }
@@ -1745,7 +1758,7 @@
           if (!hasJob) {
             const backX = lerp(focus.x, home.x, 0.28);
             const backY = clamp(focus.y + 40, 100, WORLD_H - 100);
-            if (dist(c.x, c.y, backX, backY) > 90) g.issueSquadMove(sq, backX, backY);
+            if (dist(c.x, c.y, backX, backY) > 90) g.moveSquad(sq, backX, backY);
           }
           plan.deployment.push({ label: sq.label, role: '随军救护', target: hasJob ? '抢救伤员' : '前线后方' });
           continue;
@@ -1759,7 +1772,7 @@
           }
           const damaged = g.soldiers.find((v) => v.team === this.team && v.state === 'alive' && v.spec.role === 'vehicle' && v.hp < v.maxHp * 0.85);
           if (damaged && dist(c.x, c.y, damaged.x, damaged.y) > 45 && dist(c.x, c.y, damaged.x, damaged.y) < 360) {
-            g.issueSquadMove(sq, damaged.x, damaged.y);
+            g.moveSquad(sq, damaged.x, damaged.y);
             plan.deployment.push({ label: sq.label, role: '抢修载具', target: worldToGridCode(damaged.x, damaged.y) });
             continue;
           }
@@ -1790,7 +1803,7 @@
               .filter((b) => b.state !== 'rubble' && b.occupants.length === 0 && dist(b.x + b.w / 2, b.y + b.h / 2, holdSec.x, holdSec.y) < 165)
               .sort((a, b) => ((b.kind === 'bunker_perm' ? 3 : (b.kind === 'bunker_field' ? 2 : 1)) - (a.kind === 'bunker_perm' ? 3 : (a.kind === 'bunker_field' ? 2 : 1))))[0];
             if (bldg && Math.random() < this.profile.fortifyBias) {
-              g.issueSquadMove(sq, bldg.x + bldg.w / 2, bldg.y + bldg.h / 2, 'garrison', null, bldg.id);
+              g.moveSquad(sq, bldg.x + bldg.w / 2, bldg.y + bldg.h / 2, 'garrison', null, bldg.id);
               bldg.occupants.push(sq.id);
               bldg.owner = this.team;
               plan.deployment.push({ label: sq.label, role: bldg.kind?.startsWith('bunker') ? '进驻堡垒' : '进楼固守', target: bldg.label });
@@ -1809,7 +1822,7 @@
             }
           }
           if (dist(c.x, c.y, holdSec.x, holdSec.y) > 125) {
-            g.issueSquadMove(sq, holdSec.x + rand(-40, 40), holdSec.y + rand(-40, 40));
+            g.moveSquad(sq, holdSec.x + rand(-40, 40), holdSec.y + rand(-40, 40));
           }
           plan.deployment.push({ label: sq.label, role: '固守据点', target: holdSec.name });
           combatIdx++;
@@ -1824,7 +1837,7 @@
             const angBack = angleTo(focus.x, focus.y, leadInfCenter.x, leadInfCenter.y);
             const sx = clamp(leadInfCenter.x + Math.cos(angBack) * 82, 80, WORLD_W - 80);
             const sy = clamp(leadInfCenter.y + Math.sin(angBack) * 82, 80, WORLD_H - 80);
-            g.issueSquadMove(sq, sx, sy, 'move');
+            g.moveSquad(sq, sx, sy, 'move');
             plan.deployment.push({ label: sq.label, role: '步坦协同', target: '跟进先导步兵' });
             plan.arrows.push({ kind: 'main', x1: c.x, y1: c.y, x2: sx, y2: sy, label: '压阵' });
             combatIdx++;
@@ -1843,11 +1856,11 @@
           if (shouldFlank) {
             const side = combatIdx % 4 === 1 ? -1 : 1;
             const wps = this.buildFlankWaypoints(c.x, c.y, targetSec.x, targetSec.y, side);
-            g.issueSquadMove(sq, targetSec.x, targetSec.y, 'move', null, null, wps);
+            g.moveSquad(sq, targetSec.x, targetSec.y, 'move', null, null, wps);
             plan.deployment.push({ label: sq.label, role: '侧翼包抄', target: targetSec.name });
             plan.arrows.push({ kind: 'flank', x1: c.x, y1: c.y, x2: targetSec.x, y2: targetSec.y, mx: wps[0].x, my: wps[0].y, label: '包抄' });
           } else {
-            g.issueSquadMove(sq, targetSec.x + rand(-45, 45), targetSec.y + rand(-45, 45));
+            g.moveSquad(sq, targetSec.x + rand(-45, 45), targetSec.y + rand(-45, 45));
             plan.deployment.push({ label: sq.label, role: sq.spec.isTank ? '装甲主攻' : '正面推进', target: targetSec.name });
             plan.arrows.push({ kind: 'main', x1: c.x, y1: c.y, x2: targetSec.x, y2: targetSec.y, label: '主攻' });
           }
@@ -2052,6 +2065,8 @@
       this.spectateNoFog = false;
       this.miniDragging = false;
       this.lastRosterRender = 0;
+      this.rosterOpen = false;
+      this.rosterFilter = 'all';
       this.lastHudRender = 0;
       this.lastSheetRender = 0;
       this.lastTextRender = 0;
@@ -2060,12 +2075,7 @@
       this.textLogFilter = 'all';
       this.lastTick = performance.now();
 
-      this.radioLog = [];
       this.radioOpen = false;
-      this.radioFilter = 'all';
-      this.radioUnread = 0;
-      this.radioCooldowns = {};
-      this.autoSaveTimer = 10;
 
       this.resetWorld();
       this.bindUI();
@@ -2150,8 +2160,11 @@
       this.lastSeen = new Map(); // enemySquadId -> { x, y, nato, label, t, maxT }
       this.soundRipples = [];
       this.radioLog = [];
+      this.radioFilter = 'all';
       this.radioUnread = 0;
       this.radioCooldowns = {};
+      this.tickerUntil = 0;
+      this.tickerPriority = 0;
       this.pendingDialogues = [];
       this._dlgLastIdx = {};
       this._dlgCd = {};
@@ -2237,9 +2250,9 @@
         const sq = this.spawnSquad(BLUE, uType, spawnBaseX + (row % 2) * 38 + col * 68, y);
         if (this.isTicketMode()) {
           const targetSec = this.map.sectors[idx % this.map.sectors.length] || secB;
-          this.issueSquadMove(sq, lerp(hqB.x, targetSec.x, 0.72) + (row % 2) * 45 + col * 24, clamp(lerp(hqB.y, targetSec.y, 0.75) + (row - 1.5) * 42, 95, WORLD_H - 95));
+          this.moveSquad(sq, lerp(hqB.x, targetSec.x, 0.72) + (row % 2) * 45 + col * 24, clamp(lerp(hqB.y, targetSec.y, 0.75) + (row - 1.5) * 42, 95, WORLD_H - 95));
         } else {
-          this.issueSquadMove(sq, clamp(secB.x - 135, 120, WORLD_W - 120), clamp(secB.y + (idx - 1.5) * 82, 95, WORLD_H - 95));
+          this.moveSquad(sq, clamp(secB.x - 135, 120, WORLD_W - 120), clamp(secB.y + (idx - 1.5) * 82, 95, WORLD_H - 95));
         }
       });
 
@@ -2252,7 +2265,7 @@
           const y = clamp(hqR.y - 165 + row * 108 + (col * 36 - (grand ? 18 : 0)), 110, WORLD_H - 110);
           const sq = this.spawnSquad(RED, uType, hqR.x - 125 - (row % 2) * 38 - col * 68, y);
           const targetSec = this.map.sectors[this.map.sectors.length - 1 - (idx % this.map.sectors.length)] || secB;
-          this.issueSquadMove(sq, lerp(hqR.x, targetSec.x, 0.72) - (row % 2) * 45 - col * 24, clamp(lerp(hqR.y, targetSec.y, 0.75) + (row - 1.5) * 42, 95, WORLD_H - 95));
+          this.moveSquad(sq, lerp(hqR.x, targetSec.x, 0.72) - (row % 2) * 45 - col * 24, clamp(lerp(hqR.y, targetSec.y, 0.75) + (row - 1.5) * 42, 95, WORLD_H - 95));
         });
       } else {
         this.spawnSquad(RED, 'rifle', hqR.x - 135, hqR.y);
@@ -2811,9 +2824,7 @@
       if (toRadio && s.team === BLUE) {
         const sq = this.squads.find((o) => o.id === s.squadId);
         const speaker = `${sq ? sq.label : '前线'}·${s.fullName || s.name || '士兵'}`;
-        const el = document.getElementById('ticker-text');
-        if (el) el.textContent = `${speaker}：${text}`;
-        this.addRadio('soldier', speaker, text, false);
+        this.addRadio('soldier', speaker, text, { urgent: key === 'fpv_warning' || key === 'bunker_evac' });
       }
       return text;
     }
@@ -2941,7 +2952,31 @@
       return true;
     }
 
-    issueSquadMove(sq, tx, ty, order = 'move', targetSquadId = null, buildingId = null, waypoints = []) {
+    // Only a new independent order removes a squad from its current operation.
+    overrideSquadOrder(sq, fromPlayer = true) {
+      const op = this.coordinatedOps[sq.team];
+      if (op) {
+        op.squadIds = op.squadIds.filter((id) => id !== sq.id);
+        if (!op.squadIds.length) this.coordinatedOps[sq.team] = null;
+      }
+      sq.tacRole = null;
+      if (fromPlayer && sq.team === BLUE) sq.manualUntil = this.elapsed + OP_MAX_SECONDS;
+    }
+
+    isManuallyDirected(sq) {
+      return sq.team === BLUE && sq.manualUntil > this.elapsed;
+    }
+
+    isInOperation(sq) {
+      return !!this.coordinatedOps[sq.team]?.squadIds.includes(sq.id);
+    }
+
+    issueSquadMove(sq, ...args) {
+      this.overrideSquadOrder(sq);
+      this.moveSquad(sq, ...args);
+    }
+
+    moveSquad(sq, tx, ty, order = 'move', targetSquadId = null, buildingId = null, waypoints = []) {
       if (sq.embarkedVehicleId) {
         const carrier = this.squads.find((v) => v.id === sq.embarkedVehicleId);
         if (carrier) this.disembarkSquad(carrier, false);
@@ -3265,9 +3300,8 @@
       document.getElementById('btn-close-radio').addEventListener('click', () => this.toggleRadioDrawer(false));
       document.querySelectorAll('.radio-filters .rf-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
-          document.querySelectorAll('.radio-filters .rf-btn').forEach((b) => b.classList.remove('active'));
-          btn.classList.add('active');
           this.radioFilter = btn.dataset.filter;
+          document.getElementById('radio-list').scrollTop = 0;
           this.renderRadioDrawer();
         });
       });
@@ -3442,6 +3476,22 @@
           this.renderReinforceSheet();
         });
       });
+
+      document.getElementById('btn-roster').addEventListener('click', () => this.setRosterOpen(true));
+      document.getElementById('btn-roster-close').addEventListener('click', () => this.setRosterOpen(false));
+      document.getElementById('roster-filters').addEventListener('click', (event) => {
+        const group = event.target.closest('button')?.dataset.group;
+        if (!group) return;
+        this.rosterFilter = group;
+        this.renderRoster();
+        document.getElementById('squad-roster').scrollTop = 0;
+      });
+      document.addEventListener('pointerdown', (event) => {
+        if (!this.rosterOpen || event.target.closest('#roster-strip')) return;
+        this.setRosterOpen(false);
+        // A tap dismissing the panel must never send a move order to the map underneath.
+        if (event.target === this.canvas) event.stopPropagation();
+      }, true);
 
       document.getElementById('act-reinforce').addEventListener('click', () => {
         this.sheetOpen = !this.sheetOpen;
@@ -3683,7 +3733,8 @@
       const candidates = this.squads.filter((sq) =>
         sq.team === team && !sq.dead && !sq.embarkedVehicleId &&
         sq.order !== 'dig_foxhole' && sq.order !== 'build_bunker' && sq.order !== 'retreat_rescue' &&
-        sq.ammo > 10
+        (fromPlayer || !this.isManuallyDirected(sq)) && sq.ammo > 10 &&
+        sq.soldiers.some((s) => s.state === 'alive')
       );
       if (candidates.length === 0) {
         if (fromPlayer) this.postTicker('当前无可用参战小队发动协同进攻');
@@ -3704,32 +3755,33 @@
       const stageY = clamp(targetY - Math.sin(angToTarget) * stageDist, 85, WORLD_H - 85);
       const perp = angToTarget + Math.PI / 2;
 
-      let infIdx = 0;
+      let infIdx = 0, overwatchIdx = 0;
       const squadIds = [];
       for (const sq of candidates) {
         squadIds.push(sq.id);
+        if (fromPlayer) sq.manualUntil = 0;
         this.ungarrisonSquad(sq);
         if (sq.type === 'mg' || sq.spec.role === 'at' || sq.spec.role === 'recon') {
           sq.tacRole = 'overwatch';
-          const side = (infIdx++ % 2 === 0) ? -1 : 1;
+          const side = (overwatchIdx++ % 2 === 0) ? -1 : 1;
           const ox = clamp(targetX - Math.cos(angToTarget) * 165 + Math.cos(perp) * 78 * side, 70, WORLD_W - 70);
           const oy = clamp(targetY - Math.sin(angToTarget) * 165 + Math.sin(perp) * 78 * side, 70, WORLD_H - 70);
-          this.issueSquadMove(sq, ox, oy, 'move');
+          this.moveSquad(sq, ox, oy, 'move');
         } else if (sq.spec.isTank) {
           sq.tacRole = 'armor_support';
           const ax = clamp(stageX - Math.cos(angToTarget) * 58, 70, WORLD_W - 70);
           const ay = clamp(stageY - Math.sin(angToTarget) * 58, 70, WORLD_H - 70);
-          this.issueSquadMove(sq, ax, ay, 'move');
+          this.moveSquad(sq, ax, ay, 'move');
         } else if (sq.spec.canCarry) {
           sq.tacRole = 'mech';
           const mx = clamp(stageX + Math.cos(perp) * 65, 70, WORLD_W - 70);
           const my = clamp(stageY + Math.sin(perp) * 65, 70, WORLD_H - 70);
-          this.issueSquadMove(sq, mx, my, 'move');
+          this.moveSquad(sq, mx, my, 'move');
         } else if (sq.spec.role === 'medic' || sq.spec.role === 'aa') {
           sq.tacRole = 'support_tail';
           const sx = clamp(stageX - Math.cos(angToTarget) * 115, 70, WORLD_W - 70);
           const sy = clamp(stageY - Math.sin(angToTarget) * 115, 70, WORLD_H - 70);
-          this.issueSquadMove(sq, sx, sy, 'move');
+          this.moveSquad(sq, sx, sy, 'move');
         } else {
           const isFlank = (infIdx % 2 === 1);
           sq.tacRole = isFlank ? 'flank' : 'vanguard';
@@ -3737,7 +3789,7 @@
           infIdx++;
           const sx = clamp(stageX + Math.cos(perp) * (isFlank ? 68 * side : 18 * side), 70, WORLD_W - 70);
           const sy = clamp(stageY + Math.sin(perp) * (isFlank ? 68 * side : 18 * side), 70, WORLD_H - 70);
-          this.issueSquadMove(sq, sx, sy, 'move');
+          this.moveSquad(sq, sx, sy, 'move');
         }
       }
 
@@ -3747,11 +3799,26 @@
         phase: 'staging', timer: 3.2, elapsed: 0, squadIds
       };
       if (fromPlayer) {
-        this.postTicker(`协同进攻：${candidates.length} 支小队正在 (${worldToGridCode(stageX, stageY)}) 集结，准备发烟突击 (${worldToGridCode(targetX, targetY)})！`, 'commander', '指挥部');
+        this.postTicker(`协同进攻：${candidates.length} 支小队正在 (${worldToGridCode(stageX, stageY)}) 集结，准备突击 (${worldToGridCode(targetX, targetY)})！`, 'commander', '指挥部');
         this.setTool('command');
         this.sfx.play('chirp');
       }
       return true;
+    }
+
+    isOperationParticipant(sq, team) {
+      return sq && sq.team === team && !sq.dead && !sq.embarkedVehicleId &&
+        sq.order === 'move' && ASSAULT_ROLES.has(sq.tacRole) && !this.isManuallyDirected(sq) &&
+        sq.soldiers.some((s) => s.state === 'alive');
+    }
+
+    restoreOperation(team, op, sqMap) {
+      if (!op || op.team !== team || !Array.isArray(op.squadIds) ||
+          !['staging', 'assaulting'].includes(op.phase) ||
+          ![op.tx, op.ty, op.stageX, op.stageY, op.ang, op.timer, op.elapsed].every(Number.isFinite) ||
+          op.timer <= 0 || op.elapsed < 0 || op.elapsed > OP_MAX_SECONDS) return null;
+      const squadIds = [...new Set(op.squadIds)].filter((id) => this.isOperationParticipant(sqMap.get(id), team));
+      return squadIds.length ? { ...op, squadIds } : null;
     }
 
     updateCoordinatedOps(dt) {
@@ -3760,8 +3827,10 @@
         const op = this.coordinatedOps[team];
         if (!op) continue;
         op.elapsed = (op.elapsed || 0) + dt;
-        const aliveList = op.squadIds.map((id) => this.squads.find((s) => s.id === id && !s.dead && !s.embarkedVehicleId && s.order !== 'retreat_rescue')).filter(Boolean);
-        if (aliveList.length === 0 || op.elapsed > 14) {
+        const aliveList = op.squadIds.map((id) => this.squads.find((s) => s.id === id))
+          .filter((sq) => this.isOperationParticipant(sq, team));
+        if (aliveList.length !== op.squadIds.length) op.squadIds = aliveList.map((sq) => sq.id);
+        if (aliveList.length === 0 || op.elapsed > OP_MAX_SECONDS) {
           this.coordinatedOps[team] = null;
           continue;
         }
@@ -3774,6 +3843,7 @@
             op.phase = 'assaulting';
             op.timer = 10;
             let flankSign = 1;
+            let smokeCount = 0;
             for (const sq of aliveList) {
               if (sq.tacRole === 'vanguard') {
                 const c = this.getSquadCenter(sq);
@@ -3782,29 +3852,31 @@
                   const smX = clamp(lerp(c.x, op.tx, 0.52), 55, WORLD_W - 55);
                   const smY = clamp(lerp(c.y, op.ty, 0.52), 55, WORLD_H - 55);
                   this.spawnSmoke(smX, smY, 64, 9.0);
+                  smokeCount++;
                   const spk = this.getAliveSoldiers(sq)[0];
                   if (spk) this.setThought(spk, '掩护发烟', 1.8);
                 }
-                this.issueSquadMove(sq, op.tx + rand(-24, 24), op.ty + rand(-24, 24), 'move');
+                this.moveSquad(sq, op.tx + rand(-24, 24), op.ty + rand(-24, 24), 'move');
               } else if (sq.tacRole === 'flank' || sq.tacRole === 'mech') {
                 const wp = {
                   x: clamp(lerp(op.stageX, op.tx, 0.55) + Math.cos(perp) * 115 * flankSign, 70, WORLD_W - 70),
                   y: clamp(lerp(op.stageY, op.ty, 0.55) + Math.sin(perp) * 115 * flankSign, 70, WORLD_H - 70)
                 };
                 flankSign = -flankSign;
-                this.issueSquadMove(sq, op.tx + rand(-24, 24), op.ty + rand(-24, 24), 'move', null, null, [wp, { x: op.tx, y: op.ty }]);
+                this.moveSquad(sq, op.tx + rand(-24, 24), op.ty + rand(-24, 24), 'move', null, null, [wp, { x: op.tx, y: op.ty }]);
               } else if (sq.tacRole === 'armor_support') {
                 const txA = clamp(op.tx - Math.cos(op.ang) * 80, 70, WORLD_W - 70);
                 const tyA = clamp(op.ty - Math.sin(op.ang) * 80, 70, WORLD_H - 70);
-                this.issueSquadMove(sq, txA, tyA, 'move');
+                this.moveSquad(sq, txA, tyA, 'move');
               } else if (sq.tacRole === 'support_tail') {
                 const txS = clamp(op.tx - Math.cos(op.ang) * 115, 70, WORLD_W - 70);
                 const tyS = clamp(op.ty - Math.sin(op.ang) * 115, 70, WORLD_H - 70);
-                this.issueSquadMove(sq, txS, tyS, 'move');
+                this.moveSquad(sq, txS, tyS, 'move');
               }
             }
             if (team === BLUE) {
-              this.postTicker(`协同进攻展开！先导发烟压制，两翼与装甲同步突击 (${worldToGridCode(op.tx, op.ty)})`, 'commander', '指挥部');
+              const smoke = smokeCount ? `已投烟 ×${smokeCount}` : '本次未投烟';
+              this.postTicker(`协同进攻展开 · ${smoke} · ${aliveList.length} 队执行突击计划 (${worldToGridCode(op.tx, op.ty)})`, 'commander', '指挥部');
               this.sfx.play('chirp');
             }
           }
@@ -3848,7 +3920,9 @@
         return false;
       }
 
+      let smokeCount = 0;
       for (const sq of targets) {
+        this.overrideSquadOrder(sq, fromPlayer);
         this.ungarrisonSquad(sq);
         const c = this.getSquadCenter(sq);
         const foe = this.findNearestEnemySoldier(c.x, c.y, team, 420);
@@ -3877,14 +3951,17 @@
         sq.anchorY = dest.y;
         sq.aiStateText = '撤救';
         const spk = this.getAliveSoldiers(sq)[0];
+        if (smokeThrown) smokeCount++;
         if (spk) this.setThought(spk, smokeThrown ? '发烟断后' : '掩护撤退', 2.2);
 
         // Dispatch nearest idle friendly medic squad toward sq center for stretcher extraction
         const medicSq = this.squads
-          .filter((m) => m.team === team && !m.dead && !m.embarkedVehicleId && m.spec.role === 'medic' && m.id !== sq.id)
+          .filter((m) => m.team === team && !m.dead && !m.embarkedVehicleId && m.spec.role === 'medic' &&
+            !targets.includes(m) && m.order !== 'retreat_rescue' && !this.isManuallyDirected(m))
           .sort((a, b) => dist(this.getSquadCenter(a).x, this.getSquadCenter(a).y, c.x, c.y) - dist(this.getSquadCenter(b).x, this.getSquadCenter(b).y, c.x, c.y))[0];
         if (medicSq) {
-          this.issueSquadMove(medicSq, c.x, c.y, 'move');
+          this.overrideSquadOrder(medicSq, fromPlayer);
+          this.moveSquad(medicSq, c.x, c.y);
           const ms = this.getAliveSoldiers(medicSq)[0];
           if (ms) this.setThought(ms, '担架接应', 2.2);
         }
@@ -3892,7 +3969,7 @@
 
       if (fromPlayer) {
         const names = targets.map((s) => s.label).slice(0, 3).join('、');
-        this.postTicker(`掩护撤救：${names} 发烟断后、留员压制并拖拽伤员后送！`, 'commander', '指挥部');
+        this.postTicker(`掩护撤救 · ${smokeCount ? `已投烟 ×${smokeCount}` : '本次未投烟'} · ${names} 向安全区撤离`, 'commander', '指挥部');
         this.sfx.play('chirp');
       }
       return true;
@@ -3919,6 +3996,7 @@
         return false;
       }
       this.supply[sq.team] -= BUNKER_COST;
+      this.overrideSquadOrder(sq, fromPlayer);
       this.ungarrisonSquad(sq);
       sq.order = 'build_bunker';
       sq.waypoints = [];
@@ -3940,6 +4018,7 @@
       if (sq.spec.armor || sq.type === 'technical') { this.postTicker(`${sq.label} 为载具，无法挖战壕`); return; }
       if (sq.embarkedVehicleId) { this.postTicker(`${sq.label} 在车内，请先下车再挖战壕`); return; }
       if (this.getAliveSoldiers(sq).length === 0) return;
+      this.overrideSquadOrder(sq);
       this.ungarrisonSquad(sq);
       sq.order = 'dig_foxhole';
       sq.waypoints = [];
@@ -4211,7 +4290,7 @@
       this.selectedSquadId = sq.id;
       const rallyX = clamp(hq.x + WORLD_W * (this.mode === 'defense' ? 0.30 : 0.22), 120, WORLD_W - 120);
       const rallyY = clamp(hq.y + rand(-WORLD_H * 0.26, WORLD_H * 0.26), 90, WORLD_H - 90);
-      this.issueSquadMove(sq, rallyX, rallyY);
+      this.moveSquad(sq, rallyX, rallyY);
       this.postTicker(`增援抵达：${sq.label} 已从 HQ 出发${item.type === 'recon' ? '（点「切FPV」切换侦察/自爆模式）' : (UNIT_SPECS[item.type]?.isTank ? '（正面重甲·注意补给弹药）' : '')}`);
       if (this.isGrandMode()) {
         this.renderReinforceSheet();
@@ -4270,17 +4349,15 @@
       this.sfx.play('chirp');
     }
 
-    // --- Field Radio Log (last 50 entries) ---
-    postTicker(text, cat = 'event', speaker = '电台') {
-      const el = document.getElementById('ticker-text');
-      if (el) el.textContent = text;
-      this.addRadio(cat, speaker, text, false);
+    // Field radio: alerts stay readable during bursts of unit chatter.
+    postTicker(text, cat = 'event', speaker = '电台', urgent = speaker === '预警') {
+      this.addRadio(cat, speaker, text, { urgent, ticker: text });
     }
 
     emitFactionRadio(cat, speaker, lineKey, suffix = '', cooldownSec = 0) {
       if (cooldownSec > 0) {
         const ck = `${speaker}:${lineKey}`;
-        const last = this.radioCooldowns[ck] || -999;
+        const last = this.radioCooldowns[ck] ?? -999;
         if (this.elapsed - last < cooldownSec) return false;
         this.radioCooldowns[ck] = this.elapsed;
       }
@@ -4288,33 +4365,52 @@
       const lines = bank[lineKey] || RADIO_LINES.west[lineKey];
       if (!lines || lines.length === 0) return false;
       const msg = `${pick(lines)}${suffix ? ' ' + suffix : ''}`;
-      const el = document.getElementById('ticker-text');
-      if (el) el.textContent = `${speaker}：${msg}`;
-      this.addRadio(cat, speaker, msg, false);
+      this.addRadio(cat, speaker, msg, { urgent: lineKey === 'airstrike_in' });
       return true;
     }
 
-    addRadio(cat, speaker, text, quiet = false) {
+    addRadio(cat, speaker, text, { quiet = false, urgent = false, ticker = `${speaker}：${text}` } = {}) {
+      const now = this.elapsed;
+      const duplicate = this.radioLog.findIndex((r) => r.cat === cat && r.speaker === speaker &&
+        r.text === text && r.urgent === urgent && now - r.at < 6);
+      const previous = duplicate < 0 ? null : this.radioLog.splice(duplicate, 1)[0];
       this.radioLog.push({
-        time: formatClock(this.elapsed),
-        cat,
-        speaker,
-        text,
-        fac: this.playerFactionId
+        time: formatClock(now), at: now, cat, speaker, text, fac: this.playerFactionId,
+        urgent, unread: urgent && !quiet, count: (previous?.count || 0) + 1
       });
-      if (this.radioLog.length > 50) this.radioLog.shift();
-      if (!this.radioOpen && !quiet) {
-        this.radioUnread = Math.min(99, (this.radioUnread || 0) + 1);
+
+      // Preserve the ten most recent alerts even if the other 40 slots churn.
+      if (this.radioLog.length > 50) {
+        const reserve = this.radioLog.filter((r) => r.urgent).length <= 10;
+        const index = reserve ? this.radioLog.findIndex((r) => !r.urgent) : 0;
+        this.radioLog.splice(index, 1);
+      }
+      const priority = urgent ? 2 : cat === 'soldier' ? 0 : 1;
+      if (!quiet && (now >= this.tickerUntil || priority >= this.tickerPriority)) {
+        document.getElementById('ticker-text').textContent = ticker;
+        document.getElementById('event-ticker').classList.toggle('urgent', urgent);
+        this.tickerPriority = priority;
+        this.tickerUntil = now + (urgent ? 4 : 1.5);
       }
       if (this.textMode && this._tsSigs) this._tsSigs.log = '';
-      this.updateRadioBadge();
       if (this.radioOpen) this.renderRadioDrawer();
+      else this.updateRadioBadge();
+    }
+
+    readRadio(filter) {
+      const items = filter === 'all' ? this.radioLog :
+        this.radioLog.filter((r) => filter === 'urgent' ? r.urgent : r.cat === filter);
+      for (const item of items) item.unread = false;
+      this.updateRadioBadge();
+      return items;
     }
 
     updateRadioBadge() {
+      this.radioUnread = this.radioLog.filter((r) => r.unread).length;
       const badge = document.getElementById('radio-unread');
       if (!badge) return;
-      if (this.radioUnread > 0 && !this.radioOpen) {
+      if (this.radioUnread > 0) {
+        badge.setAttribute('aria-label', `${this.radioUnread} 条未读预警`);
         badge.textContent = String(this.radioUnread);
         badge.classList.remove('hidden');
       } else {
@@ -4331,8 +4427,9 @@
       if (drawer) drawer.classList.toggle('hidden', !this.radioOpen);
       if (toggle) toggle.setAttribute('aria-expanded', String(this.radioOpen));
       if (this.radioOpen) {
-        this.radioUnread = 0;
+        if (this.radioUnread > 0) this.radioFilter = 'urgent';
         this.renderRadioDrawer();
+        document.getElementById('radio-list').scrollTop = 0;
       }
       this.updateRadioBadge();
       if (!this.textMode) this.handleResize();
@@ -4341,11 +4438,10 @@
     renderRadioDrawer() {
       const listEl = document.getElementById('radio-list');
       if (!listEl) return;
-      const items = this.radioFilter === 'all'
-        ? this.radioLog
-        : this.radioLog.filter((r) => r.cat === this.radioFilter);
-      const cnt = document.getElementById('radio-count');
-      if (cnt) cnt.textContent = `${this.radioLog.length}/50`;
+      const items = this.readRadio(this.radioFilter);
+      document.querySelectorAll('.radio-filters .rf-btn').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.filter === this.radioFilter);
+      });
       if (items.length === 0) {
         listEl.innerHTML = '<div class="radio-empty">当前筛选下暂无无线电通讯记录…</div>';
         return;
@@ -4355,6 +4451,7 @@
         const it = items[i];
         const row = document.createElement('div');
         row.className = `radio-entry cat-${it.cat} fac-${it.fac || this.playerFactionId}`;
+        row.classList.toggle('urgent', !!it.urgent);
         const tEl = document.createElement('span');
         tEl.className = 're-time';
         tEl.textContent = it.time;
@@ -4365,7 +4462,7 @@
         sp.textContent = `[${it.speaker}]`;
         const tx = document.createElement('span');
         tx.className = 're-msg';
-        tx.textContent = it.text;
+        tx.textContent = it.count > 1 ? `${it.text} ×${it.count}` : it.text;
         body.appendChild(sp);
         body.appendChild(tx);
         row.appendChild(tEl);
@@ -4377,7 +4474,12 @@
     // --- Local Browser Save / Load System ---
     serializeState() {
       return {
-        version: '1.5.5',
+        version: '1.5.6',
+        coordinatedOps: Object.fromEntries([BLUE, RED].map((team) => {
+          const op = this.coordinatedOps[team];
+          return [team, op ? { ...op, squadIds: op.squadIds.slice() } : null];
+        })),
+        recentExplosions: this.recentExplosions.map((e) => ({ ...e })),
         savedAt: Date.now(),
         mode: this.mode,
         playerFactionId: this.playerFactionId,
@@ -4452,6 +4554,7 @@
         redCmd: this.redCommander ? {
           posture: this.redCommander.posture,
           postureAge: this.redCommander.postureAge,
+          assaultWaveCd: this.redCommander.assaultWaveCd,
           intelMemory: [...this.redCommander.intelMemory.entries()],
           dangerZones: (this.redCommander.dangerZones || []).map((z) => ({ ...z })),
           lastPostureAnnounce: this.redCommander.lastPostureAnnounce
@@ -4459,6 +4562,7 @@
         blueCmd: this.blueCommander ? {
           posture: this.blueCommander.posture,
           postureAge: this.blueCommander.postureAge,
+          assaultWaveCd: this.blueCommander.assaultWaveCd,
           intelMemory: [...this.blueCommander.intelMemory.entries()],
           dangerZones: (this.blueCommander.dangerZones || []).map((z) => ({ ...z })),
           lastPostureAnnounce: this.blueCommander.lastPostureAnnounce
@@ -4613,7 +4717,7 @@
       this.soldiers = (data.soldiers || []).map((s) => {
         const spec = UNIT_SPECS[s.type] || UNIT_SPECS.rifle;
         const facId = s.team === BLUE ? this.playerFactionId : this.enemyFactionId;
-        const fallbackId = (!s.name || !s.fullName) ? assignSoldierIdentity(facId, spec.role === 'vehicle', s.slot || 0) : null;
+        const fallbackId = (!s.name || !s.fullName || s.rank == null) ? assignSoldierIdentity(facId, spec.role === 'vehicle', s.slot || 0) : null;
         const sol = {
           embarked: false,
           aaTimer: 0,
@@ -4630,7 +4734,7 @@
           ...s,
           turretAngle: s.turretAngle !== undefined ? s.turretAngle : (s.facing || 0),
           name: s.name || fallbackId.name,
-          rank: s.rank !== undefined ? s.rank : fallbackId.rank,
+          rank: s.rank ?? fallbackId.rank,
           fullName: s.fullName || fallbackId.fullName,
           spec
         };
@@ -4660,21 +4764,28 @@
       this.supplyCrates = (data.supplyCrates || []).map((c) => ({ ...c }));
       this.airdrops = (data.airdrops || []).map((d) => ({ ...d }));
       this.lastSeen = new Map(data.lastSeen || []);
-      this.recentExplosions = [];
-      this.coordinatedOps = { blue: null, red: null };
+      this.recentExplosions = Array.isArray(data.recentExplosions) ? data.recentExplosions : [];
+      this.coordinatedOps = {
+        blue: this.restoreOperation(BLUE, data.coordinatedOps?.blue, sqMap),
+        red: this.restoreOperation(RED, data.coordinatedOps?.red, sqMap)
+      };
       this.soundRipples = [];
       this.tracers = [];
       this.particles = [];
       this.floatingTexts = [];
       this.moveMarkers = [];
       this.radioLog = (data.radioLog || []).slice(-50);
-      this.radioUnread = 0;
+      this.autoSaveTimer = 10;
+      this.radioCooldowns = {};
+      this.tickerUntil = 0;
+      this.tickerPriority = 0;
 
       // Restore StrategicCommanders
       this.redCommander = new StrategicCommander(this, RED, this.enemyFactionId, this.difficulty);
       if (data.redCmd) {
         this.redCommander.posture = data.redCmd.posture || 'EXPAND';
         this.redCommander.postureAge = data.redCmd.postureAge || 0;
+        this.redCommander.assaultWaveCd = data.redCmd.assaultWaveCd || 0;
         this.redCommander.intelMemory = new Map(data.redCmd.intelMemory || []);
         this.redCommander.dangerZones = (data.redCmd.dangerZones || []).map((z) => ({ ...z }));
         this.redCommander.lastPostureAnnounce = data.redCmd.lastPostureAnnounce || '';
@@ -4683,6 +4794,7 @@
       if (data.blueCmd) {
         this.blueCommander.posture = data.blueCmd.posture || 'EXPAND';
         this.blueCommander.postureAge = data.blueCmd.postureAge || 0;
+        this.blueCommander.assaultWaveCd = data.blueCmd.assaultWaveCd || 0;
         this.blueCommander.intelMemory = new Map(data.blueCmd.intelMemory || []);
         this.blueCommander.dangerZones = (data.blueCmd.dangerZones || []).map((z) => ({ ...z }));
         this.blueCommander.lastPostureAnnounce = data.blueCmd.lastPostureAnnounce || '';
@@ -4703,7 +4815,7 @@
       this.renderReinforceSheet();
       this.renderRoster();
       this.renderHud();
-      this.renderRadioDrawer();
+      if (this.radioOpen) this.renderRadioDrawer();
       this.clampCamera();
       this.postTicker(`已读取存档（${formatClock(this.elapsed)}），点击右上角「暂停」继续指挥`, 'event', '存档');
       if (this.textMode) this.renderTextView(true);
@@ -4843,6 +4955,11 @@
       if (!this.running) return;
       const tag = document.activeElement?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (this.rosterOpen && e.key === 'Escape') {
+        this.setRosterOpen(false);
+        document.getElementById('btn-roster').focus();
+        return;
+      }
       if (e.key === 't' || e.key === 'T') {
         e.preventDefault();
         this.setTextMode(!this.textMode, true);
@@ -5043,7 +5160,9 @@
         const sq = this.squads.find((s) => s.id === this.selectedSquadId && s.team === BLUE && !s.dead);
         const pts = this.trenchDraft.pts.slice();
         if (sq && pts.length > 0 && !sq.spec.armor && sq.type !== 'technical' && !sq.embarkedVehicleId) {
+          this.overrideSquadOrder(sq);
           this.ungarrisonSquad(sq);
+          sq.waypoints = [];
           const first = pts[0];
           sq.trenchQueue = pts.slice(1);
           sq.anchorX = first.x;
@@ -5345,6 +5464,10 @@
 
     update(dt) {
       this.elapsed += dt;
+      if (this.tickerPriority === 2 && this.elapsed >= this.tickerUntil) {
+        this.tickerPriority = 0;
+        document.getElementById('event-ticker').classList.remove('urgent');
+      }
       this.supportCd.blue = Math.max(0, this.supportCd.blue - dt);
       this.supportCd.red = Math.max(0, this.supportCd.red - dt);
       this.airCd.blue = Math.max(0, this.airCd.blue - dt);
@@ -5463,7 +5586,7 @@
         if (prev !== sec.owner && sec.owner !== null) {
           this.recomputeSupplyNetwork();
           const cutWarning = sec.owner === BLUE && !sec.connected.blue ? '（⚠ 公路尚未与 HQ 连通）' : '';
-          this.postTicker(`🚩 据点易主：「${sec.name}」已被${sec.owner === BLUE ? '我军' : '敌军'}占领${cutWarning}`);
+          this.postTicker(`🚩 据点易主：「${sec.name}」已被${sec.owner === BLUE ? '我军' : '敌军'}占领${cutWarning}`, 'event', '战况', sec.owner === RED);
           this.sfx.play('chirp');
         }
         if (sec.owner === BLUE) {
@@ -5514,7 +5637,7 @@
       this.wave++;
       this.waveSpawnQueue = 2 + this.wave;
       this.waveCheckTimer = 0.2;
-      this.postTicker(`⚠️ 警报：敌军第 ${this.wave}/${this.maxWaves} 波攻势发起！`);
+      this.postTicker(`⚠️ 警报：敌军第 ${this.wave}/${this.maxWaves} 波攻势发起！`, 'event', '预警');
       this.sfx.play('boom');
     }
 
@@ -5525,7 +5648,7 @@
       const sq = this.spawnSquad(RED, pick(pool), WORLD_W - 95, rand(WORLD_H * 0.18, WORLD_H * 0.82));
       const blueSecs = this.map.sectors.filter((s) => s.owner !== RED);
       const sec = pick(blueSecs.length > 0 ? blueSecs : this.map.sectors);
-      this.issueSquadMove(sq, sec.x + rand(-40, 40), sec.y + rand(-40, 40));
+      this.moveSquad(sq, sec.x + rand(-40, 40), sec.y + rand(-40, 40));
     }
 
     updateSupplyTrucks(dt) {
@@ -5581,7 +5704,7 @@
             tr.alerted = true;
             const gCode = worldToGridCode(tr.x, tr.y);
             if (tr.team === BLUE) {
-              this.postTicker(`警告：我方补给车在 (${gCode}) 遭敌伏击，请派兵护航！`, 'event', '后勤');
+              this.postTicker(`警告：我方补给车在 (${gCode}) 遭敌伏击，请派兵护航！`, 'event', '后勤', true);
               this.redCommander?.recordDanger(tr.x, tr.y, 0.4);
             } else {
               this.speakSoldier(ambusher, 'supply_ambush', { tone: 'cheer', cooldown: 14 });
@@ -5594,7 +5717,7 @@
           const victimCmd = tr.team === BLUE ? this.blueCommander : this.redCommander;
           victimCmd?.recordDanger(tr.x, tr.y, 1.8);
           if (tr.team === RED) this.stats.trucksDestroyed++;
-          this.postTicker(tr.team === BLUE ? '我方补给卡车半路遭伏击被毁！前线弹药告急' : '成功摧毁敌方补给车，重创敌军后勤！', 'event', '后勤');
+          this.postTicker(tr.team === BLUE ? '我方补给卡车半路遭伏击被毁！前线弹药告急' : '成功摧毁敌方补给车，重创敌军后勤！', 'event', '后勤', tr.team === BLUE);
           this.supplyTrucks.splice(i, 1);
           continue;
         }
@@ -6330,7 +6453,7 @@
         } else if (nearR && !nearB && b.owner !== RED) {
           const prev = b.owner;
           b.owner = RED;
-          if (prev === BLUE && b.kind?.startsWith('bunker')) this.postTicker(`堡垒失守：「${b.label}」已被敌军占领！`, 'event', '工事');
+          if (prev === BLUE && b.kind?.startsWith('bunker')) this.postTicker(`堡垒失守：「${b.label}」已被敌军占领！`, 'event', '工事', true);
         }
       }
 
@@ -8952,9 +9075,31 @@
       this.updateContextActionButtons();
     }
 
+    setRosterOpen(open) {
+      if (open && this.sheetOpen) {
+        this.sheetOpen = false;
+        document.getElementById('reinforce-sheet').classList.add('hidden');
+        document.getElementById('act-reinforce').classList.remove('open');
+      }
+      this.rosterOpen = open;
+      this.rosterFilter = 'all';
+      this.rosterSelection = null;
+      document.getElementById('roster-strip').classList.toggle('expanded', open);
+      document.getElementById('btn-roster').setAttribute('aria-expanded', String(open));
+      this.renderRoster();
+      if (open) document.getElementById('squad-roster').scrollTop = 0;
+    }
+
     renderRoster() {
       const roster = document.getElementById('squad-roster');
       const list = this.squads.filter((s) => s.team === BLUE && !s.dead);
+      const total = document.getElementById('roster-total');
+      const countText = `${list.length} 队`;
+      if (total.textContent !== countText) {
+        total.textContent = countText;
+        document.getElementById('btn-roster').setAttribute('aria-label', `小队总览，${countText}`);
+      }
+      let shown = 0;
       const liveIds = new Set(list.map((s) => String(s.id)));
       for (const child of [...roster.children]) { if (!liveIds.has(child.dataset.squadId)) child.remove(); }
 
@@ -8976,14 +9121,26 @@
           btn.addEventListener('click', () => {
             const cur = this.squads.find((o) => o.id === sq.id && !o.dead);
             if (!cur) return;
-            if (this.selectedSquadId === cur.id) { const c = this.getSquadCenter(cur); this.cam.x = c.x; this.cam.y = c.y; this.clampCamera(); }
+            if (this.rosterOpen || this.selectedSquadId === cur.id) {
+              const c = this.getSquadCenter(cur);
+              this.cam.x = c.x;
+              this.cam.y = c.y;
+              this.clampCamera();
+            }
             this.selectedSquadId = cur.id;
             this.updateContextActionButtons();
-            this.renderRoster();
+            if (this.rosterOpen) this.setRosterOpen(false);
+            else this.renderRoster();
           });
           roster.appendChild(btn);
         }
 
+        const group = roleCat === 'inf' || roleCat === 'armor' ? roleCat : 'support';
+        const urgent = wounded > 0 || flanked || sq.ammo < 20;
+        const visible = !this.rosterOpen || this.rosterFilter === 'all' || this.rosterFilter === group ||
+          (this.rosterFilter === 'alert' && urgent);
+        if (visible) shown++;
+        btn.classList.toggle('hidden', !visible);
         btn.classList.toggle('selected', sq.id === this.selectedSquadId);
         btn.classList.toggle('wounded', wounded > 0);
         btn.classList.toggle('flanked', flanked);
@@ -8992,7 +9149,8 @@
         const roleBar = btn.querySelector('.sq-role-bar');
         roleBar.className = `sq-role-bar role-${roleCat}`;
 
-        btn.querySelector('.sq-name').textContent = sq.label;
+        const nameEl = btn.querySelector('.sq-name');
+        nameEl.textContent = this.rosterOpen && sq.spec.isTank ? sq.label.replace('坦克', '').replace('改装', '') : sq.label;
 
         const stEl = btn.querySelector('.sq-status');
         stEl.textContent = sq.aiStateText;
@@ -9059,11 +9217,29 @@
         const ammoPct = clamp(Math.round(sq.ammo), 0, 100);
         af.style.width = `${ammoPct}%`;
         af.className = `sq-ammo-fill ${ammoPct <= 0 ? 'empty' : (ammoPct < 20 ? 'low' : '')}`;
+        btn.setAttribute('aria-label', `${sq.label}，${sq.aiStateText}，生命 ${hpPct}%，弹药 ${ammoPct}%`);
+      }
+      if (this.rosterOpen) {
+        for (const filter of document.querySelectorAll('#roster-filters button')) {
+          filter.setAttribute('aria-pressed', String(this.rosterFilter === filter.dataset.group));
+        }
+      }
+      document.getElementById('roster-empty').classList.toggle('hidden', !this.rosterOpen || shown > 0);
+      // Reveal a new selection once, without pulling the strip back during a swipe.
+      if (!this.rosterOpen && !this.textMode && this.rosterSelection !== this.selectedSquadId) {
+        const selected = roster.querySelector('.selected');
+        if (selected) {
+          const r = roster.getBoundingClientRect(), b = selected.getBoundingClientRect();
+          if (b.left < r.left) roster.scrollLeft += b.left - r.left;
+          else if (b.right > r.right) roster.scrollLeft += b.right - r.right;
+        }
+        this.rosterSelection = this.selectedSquadId;
       }
     }
 
     // --- v1.5.2 Stealth Pure-Text Document Mode ---
     setTextMode(enabled, announce = true) {
+      if (this.rosterOpen) this.setRosterOpen(false);
       this.textMode = Boolean(enabled);
       try {
         if (typeof localStorage !== 'undefined') {
@@ -9079,7 +9255,7 @@
         btn.classList.toggle('active', this.textMode);
       }
       if (typeof document !== 'undefined') {
-        document.title = this.textMode ? '项目进度备忘 · 实时同步' : 'Defilade · 纸上战线 v1.5.5';
+        document.title = this.textMode ? '项目进度备忘 · 实时同步' : 'Defilade · 纸上战线 v1.5.6';
       }
       const cmdOpen = this.cmdViewMode !== 'off';
       document.getElementById('commander-drawer')?.classList.toggle('hidden', this.textMode || !cmdOpen);
@@ -9092,7 +9268,7 @@
         if (cmdOpen) this.renderCommanderPanels();
         this.renderTextView(true);
         if (announce) {
-          this.addRadio('event', '系统', '已切换至纯文字文档模式（按 T 或点右上角「地图」返回）', true);
+          this.addRadio('event', '系统', '已切换至纯文字文档模式（按 T 或点右上角「地图」返回）', { quiet: true });
           this._tsSigs.log = '';
           this.renderTextView(true);
         }
@@ -9669,15 +9845,14 @@
       this.setTextHtmlIfChanged('squads', 'ts-squad-list', sqRows.join('') || '<div class="ts-empty">暂无存活部队</div>', force);
 
       // 4. Filtered Live War Log (newest on top)
-      const items = this.textLogFilter === 'all'
-        ? this.radioLog
-        : this.radioLog.filter((r) => r.cat === this.textLogFilter);
+      const items = this.readRadio(this.textLogFilter);
       const logRows = [];
       for (let i = items.length - 1; i >= 0; i--) {
         const it = items[i];
         const cleanSpk = stripStealthEmoji(it.speaker || '记录') || '记录';
         const cleanTxt = stripStealthEmoji(it.text || '');
-        logRows.push(`<div class="ts-log-item"><span class="ts-log-time">${escapeHtml(it.time)}</span><span class="ts-log-spk">${escapeHtml(cleanSpk)}:</span><span>${escapeHtml(cleanTxt)}</span></div>`);
+        const repeat = it.count > 1 ? ` ×${Number(it.count)}` : '';
+        logRows.push(`<div class="ts-log-item${it.urgent ? ' urgent' : ''}"><span class="ts-log-time">${escapeHtml(it.time)}</span><span class="ts-log-spk">${escapeHtml(cleanSpk)}:</span><span>${escapeHtml(cleanTxt)}${repeat}</span></div>`);
       }
       this.setTextHtmlIfChanged('log', 'ts-log-list', logRows.join('') || '<div class="ts-empty">暂无记录</div>', force);
       if (this.cmdViewMode !== 'off') this.renderCommanderPanels();

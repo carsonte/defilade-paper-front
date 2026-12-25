@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>Defilade · 纸上战线 v1.5.5</title>
+  <title>Defilade · 纸上战线 v1.5.6</title>
   <meta name="description" content="俯视角纸面战术地图即时战略：修复双指缩放触点与载具侧滑漂移、新增有组织协同进攻与发烟掩护撤救、真实非预判炮击/空袭预警、连线战壕与永备/野战堡垒及双边推演视图。" />
   <link rel="stylesheet" href="./style.css" />
 </head>
@@ -73,6 +73,7 @@
       <div class="radio-head">
         <div class="radio-filters" role="tablist" aria-label="日志筛选">
           <button class="rf-btn active" type="button" data-filter="all">全部</button>
+          <button class="rf-btn" type="button" data-filter="urgent">预警</button>
           <button class="rf-btn" type="button" data-filter="soldier">士兵</button>
           <button class="rf-btn" type="button" data-filter="commander">指挥</button>
           <button class="rf-btn" type="button" data-filter="event">战况</button>
@@ -191,6 +192,7 @@
               <span>实时记录</span>
               <div class="ts-log-filters" id="ts-log-filters">
                 <button class="ts-fbtn active" type="button" data-act="log-filter" data-filter="all">全部</button>
+                <button class="ts-fbtn" type="button" data-act="log-filter" data-filter="urgent">预警</button>
                 <button class="ts-fbtn" type="button" data-act="log-filter" data-filter="soldier">士兵</button>
                 <button class="ts-fbtn" type="button" data-act="log-filter" data-filter="commander">指挥</button>
                 <button class="ts-fbtn" type="button" data-act="log-filter" data-filter="event">战况</button>
@@ -219,7 +221,28 @@
       </section>
 
       <!-- Squad Roster Pills -->
-      <div id="squad-roster" class="squad-roster" role="tablist" aria-label="己方小队"></div>
+      <div id="roster-strip" class="roster-strip">
+        <button id="btn-roster" type="button" aria-controls="roster-panel" aria-expanded="false" title="展开小队总览">
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="currentColor">
+            <path d="M1 1h6v6H1zM9 1h6v6H9zM1 9h6v6H1zM9 9h6v6H9z" />
+          </svg>
+          <span id="roster-total"></span>
+        </button>
+        <section id="roster-panel" aria-label="己方小队">
+          <div class="roster-tools">
+            <div id="roster-filters" role="group" aria-label="筛选小队">
+              <button type="button" data-group="all">全部</button>
+              <button type="button" data-group="inf">步兵</button>
+              <button type="button" data-group="armor">载具</button>
+              <button type="button" data-group="support">支援</button>
+              <button type="button" data-group="alert" title="受伤、被侧袭或弹药不足 20% 的小队">告急</button>
+            </div>
+            <button id="btn-roster-close" type="button">收起</button>
+          </div>
+          <div id="squad-roster" class="squad-roster"></div>
+          <div id="roster-empty" class="hidden">当前没有符合条件的小队</div>
+        </section>
+      </div>
 
       <!-- Primary 5-Button Action Bar -->
       <div id="action-bar" class="action-bar">
@@ -249,9 +272,9 @@
     <!-- Start / Mission Briefing Overlay -->
     <div id="start-overlay" class="overlay">
       <div class="paper-modal start-modal">
-        <div class="modal-stamp">精准触控 · 无漂移载具 · 协同撤救 · 真实预警 · v1.5.5</div>
+        <div class="modal-stamp">前线指挥 · v1.5.6</div>
         <h1>Defilade · 纸上战线</h1>
-        <p class="modal-sub">修复双指缩放触点与载具侧滑漂移（车体转向+独立炮塔+受控倒车）· 新增「协同进攻 / 掩护撤救」有组织编队行动（集结发烟两翼突击 &amp; 断后拖救伤员）· 非预判真实炮击/空袭预警。</p>
+        <p class="modal-sub">用左下角的小队总览定位部队，点地图下令。协同进攻时可单独改派小队，读档后其余部队会继续执行计划。</p>
 
         <div class="picker-group">
           <span class="picker-label">作战模式</span>
@@ -316,7 +339,7 @@
         </div>
 
         <div class="gesture-hint">
-          <span>点顶栏「电台」看对话</span>
+          <span>点「电台」查预警</span>
           <span>点「💾」本地存/读档</span>
           <span>点「托管」观 AI 对弈</span>
         </div>
@@ -348,7 +371,7 @@
     <div id="manual-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="manual-title">
       <div class="paper-modal manual-modal">
         <div class="modal-head">
-          <h2 id="manual-title">v1.5.5 战术图例与操作说明</h2>
+          <h2 id="manual-title">v1.5.6 战术图例与操作说明</h2>
           <button id="btn-close-manual" class="mini-btn" type="button">关闭</button>
         </div>
         <div id="manual-map-info" class="manual-map-info">当前地图：标准 · DF-00000</div>
@@ -363,12 +386,14 @@
           <div class="legend-item"><span class="lg-chip lg-crit"></span><span><strong>真实非预判轰炸预警</strong>：取消敌方精确落点透视！仅炮弹末段呼啸（<code>≤0.65s</code>）、首炸后续齐射或有防空雷达时才触发规避</span></div>
         </div>
         <ul class="manual-tips">
+          <li><strong>小队总览</strong>　点底栏左侧的方格按钮，按兵种或「告急」筛选，点兵牌直接定位。绿条代表生命，橙条代表弹药。受伤、遭侧袭或弹药不足 20% 的小队会列入「告急」。</li>
+          <li><strong>手动改令</strong>　改派的小队会退出当前协同进攻，其余小队继续行动。托管时，AI 在 14 秒内保留你的指令。电台红色数字只计未读预警。</li>
           <li><strong>精准缩放与触点修复（v1.5.5）</strong>：双指缩放锚定初始世界坐标不偏移；抬起单指平滑切回拖动，取消手势不再误下令；触控按屏幕比例换算并附带金环点击反馈。</li>
           <li><strong>无漂移载具运动学</strong>：坦克、步战车、皮卡与补给卡车严格沿车体朝向行驶（无横向侧滑），独立炮塔实时旋转瞄准目标，停稳后才转正车体前装甲，近距撤退支持受控<code>倒车</code>。</li>
           <li><strong>有组织「协同进攻」（<code>A</code>）/「掩护撤救」（<code>R</code>）</strong>：右上角快捷按钮（及纯文字模式、支援页签）可集结多兵种先导发烟、正面/侧翼/坦克/火力基地同步突击；危急时发烟断后、留员压制掩护并由同队步兵/医疗兵拖离重伤员后送保票。</li>
           <li><strong>公平非预判轰炸与空袭预警</strong>：正常迷雾下隐藏敌方未侦测炮击/空袭落点与精准航线；仅末段呼啸（<code>≤0.65s</code>）、首炸落地后的后续齐射或己方有防空兵种（预警 <code>1.55s</code>）时才显现模糊警告与敌机逼近箭头（双边推演「迷雾:关」可观摩全图）。</li>
           <li><strong>连线战壕与永备/野战堡垒</strong>：底栏「战壕」拖动划最多 5 节点连壕或点「原地挖」；工兵耗 <code>50</code> 建野战地堡（<code>HP 280</code>，上限 <code>2</code> 座），受火自动进驻、坍塌前自动撤离。</li>
-          <li><strong>双边推演与纯文字文档模式</strong>：快捷键 <code>C</code> 打开双边沙盘（蓝/红学说、思考链、作战箭头），快捷键 <code>T</code> 切换白底纯文字备忘录；存档升级至 <code>v1.5.5</code>（兼容 <code>v1.2–v1.5.4</code>）。</li>
+          <li><strong>双边推演与纯文字文档模式</strong>：快捷键 <code>C</code> 打开双边沙盘（蓝/红学说、思考链、作战箭头），快捷键 <code>T</code> 切换白底纯文字备忘录；存档升级至 <code>v1.5.6</code>（兼容 <code>v1.2–v1.5.5</code>）。</li>
           <li><strong>快捷键（桌面）</strong>：<code>A</code> 协同进攻，<code>R</code> 掩护撤救，<code>T</code> 文字/地图，<code>C</code> 双边推演，右键强制下令，滚轮缩放，<code>Space</code> 暂停/继续，<code>1–9</code> 切换小队。</li>
         </ul>
         <div class="manual-actions">

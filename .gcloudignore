@@ -1,7 +1,7 @@
 .git/
 .env*
 .next/cache/
-node_modules/.cache/
+node_modules/
 .cache/
 .turbo/
 coverage/
