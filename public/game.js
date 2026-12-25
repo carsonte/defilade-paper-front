@@ -2080,6 +2080,8 @@
     resetWorld() {
       this.sfx.stop();
       this.sfx.textOptIn = false;
+      if (this.rosterOpen) this.setRosterOpen(false);
+      this.rosterSelection = null;
       const preset = applyMapDimensions(this.mapSize);
       this.map = generateMap(this.mapSeed, preset.id);
       this.squads = [];
@@ -3358,6 +3360,8 @@
       document.getElementById('btn-restart-from-manual').addEventListener('click', () => {
         document.getElementById('manual-modal').classList.add('hidden');
         this.running = false;
+        this.gameOver = false;
+        if (this.rosterOpen) this.setRosterOpen(false);
         this.sfx.stop();
         this.updateContinueButton();
         document.getElementById('start-overlay').classList.remove('hidden');
@@ -4617,6 +4621,8 @@
       this.gameOver = false;
       this.running = true;
       this.paused = true; // Pause on load so player can orient safely
+      if (this.rosterOpen) this.setRosterOpen(false);
+      this.rosterSelection = null;
 
       if (data.cam) Object.assign(this.cam, data.cam);
 
@@ -4910,7 +4916,7 @@
     }
 
     handleKeyDown(e) {
-      if (!this.running || document.getElementById('audio-dialog').open) return;
+      if (!this.running || document.getElementById('audio-dialog')?.open) return;
       const tag = document.activeElement?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (this.rosterOpen && e.key === 'Escape') {
@@ -6044,6 +6050,7 @@
         // Priority 2: Approaching enemy CAS airstrikes or Missile salvos
         const st = this.airStrikes.find((a) => {
           if (a.team === s.team || a.phase !== 'approach' || a.aborted) return false;
+          if (!this.isAirStrikeDetectedBy(a, s.team)) return false;
           const ax = a.kind === 'cas' ? (a.sx + a.ex) / 2 : a.x;
           const ay = a.kind === 'cas' ? (a.sy + a.ey) / 2 : a.y;
           return dist(s.x, s.y, ax, ay) <= s.spec.aaRange + 95;

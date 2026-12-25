@@ -144,10 +144,14 @@
       }
     }
 
+    safeStop(node) {
+      try { node?.stop(); } catch {}
+    }
+
     stop() {
       this.audition = null;
       this.cancelVoice();
-      for (const source of this.active) source.stop();
+      for (const source of this.active) this.safeStop(source);
       this.active.clear();
       this.last.clear();
       this.calls.clear();
@@ -221,8 +225,9 @@
         gain.gain.value = config[0] * attenuation / Math.sqrt(1 + count * 0.35);
       }
       source.connect(gain);
+      let panner = null;
       if (pan && ctx.createStereoPanner) {
-        const panner = ctx.createStereoPanner();
+        panner = ctx.createStereoPanner();
         panner.pan.value = pan;
         gain.connect(panner).connect(this.nodes[channel]);
       } else gain.connect(this.nodes[channel]);
@@ -235,6 +240,7 @@
         if (source === this.field) this.field = null;
         source.disconnect();
         gain.disconnect();
+        panner?.disconnect();
       };
       source.start(now);
       if (ui) source.stop(now + 0.115);
@@ -252,7 +258,7 @@
       const call = this.currentCall;
       if (!call) return;
       this.currentCall = null;
-      call.source?.stop();
+      this.safeStop(call.source);
       this.nodes.duck.gain.setTargetAtTime(1, this.ctx.currentTime, 0.15);
     }
 
@@ -368,7 +374,7 @@
         this.audition = null;
         if (!this.playing) { this.stop(); return; }
         if (this.currentCall?.preview) this.cancelVoice();
-        for (const source of this.active) if (source.preview) source.stop();
+        for (const source of this.active) if (source.preview) this.safeStop(source);
       });
       this.refreshButtons();
     }

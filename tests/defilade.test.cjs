@@ -427,3 +427,45 @@ test('浏览器没有 Web Audio 时可正常开局、下令和切换视图', asy
     return g.running && g.coordinatedOps.blue && g.textMode && !g.sfx.ctx;
   }));
 });
+
+test('防空部队不会在探测窗口前拦截未发现的敌方空袭', async (t) => {
+  const page = await battle(t);
+  const result = await page.evaluate(() => {
+    const g = window.__defiladeGame;
+    const aaSq = g.spawnSquad('blue', 'manpads', 360, 300);
+    aaSq.ammo = 100;
+    for (const s of aaSq.soldiers) s.aaTimer = 0;
+    g.supply.red = 999;
+    g.triggerAirSupport('red', 320, 300, 450, 300, false);
+    const st = g.airStrikes[0];
+    st.timer = 1.8;
+    const detectedBefore = g.isAirStrikeDetectedBy(st, 'blue');
+    g.updateAntiAir(0.05);
+    const missilesBefore = g.aaMissiles.length;
+    st.timer = 1.5;
+    const detectedAfter = g.isAirStrikeDetectedBy(st, 'blue');
+    g.updateAntiAir(0.05);
+    const missilesAfter = g.aaMissiles.length;
+    return { detectedBefore, missilesBefore, detectedAfter, missilesAfter };
+  });
+  assert.equal(result.detectedBefore, false);
+  assert.equal(result.missilesBefore, 0);
+  assert.equal(result.detectedAfter, true);
+  assert.ok(result.missilesAfter >= 1);
+});
+
+test('展开小队总览后重置或读档会自动收起', async (t) => {
+  const page = await battle(t);
+  await page.evaluate(() => {
+    const g = window.__defiladeGame;
+    if (!g.saveToSlot('slot1', true)) throw Error('save failed');
+  });
+  await page.tap('#btn-roster');
+  assert.equal(await page.locator('#btn-roster').getAttribute('aria-expanded'), 'true');
+  await page.evaluate(() => window.__defiladeGame.resetWorld());
+  assert.equal(await page.locator('#btn-roster').getAttribute('aria-expanded'), 'false');
+  await page.tap('#btn-roster');
+  assert.equal(await page.locator('#btn-roster').getAttribute('aria-expanded'), 'true');
+  await page.evaluate(() => window.__defiladeGame.loadFromSlot('slot1'));
+  assert.equal(await page.locator('#btn-roster').getAttribute('aria-expanded'), 'false');
+});
