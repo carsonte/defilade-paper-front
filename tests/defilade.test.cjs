@@ -579,3 +579,114 @@ test('协同进攻远距开冲后接近自动补烟，进攻移动中的步兵�
   assert.equal(result.didRescueWhileMoving, false);
 });
 
+test('重做 2×2 模式菜单栏、动态简报条与窄屏无横向溢出', async (t) => {
+  const page = await mobilePage(t);
+  await page.goto(url);
+  const check = async (width, height) => {
+    await page.setViewportSize({ width, height });
+    return page.evaluate(() => ({
+      cards: document.querySelectorAll('#mode-picker .mode-card').length,
+      sw: document.documentElement.scrollWidth,
+      cw: document.documentElement.clientWidth,
+      briefBefore: document.getElementById('mode-brief-bar')?.dataset.mode || '',
+      hasLaneBadge: !!document.querySelector('#mode-picker [data-mode="lane"] .mode-badge.new')
+    }));
+  };
+  const m1 = await check(390, 844);
+  assert.equal(m1.cards, 4);
+  assert.equal(m1.briefBefore, 'frontlines');
+  assert.equal(m1.hasLaneBadge, true);
+  assert.ok(m1.sw <= m1.cw, `390px overflow: ${m1.sw} > ${m1.cw}`);
+
+  await page.tap('#mode-picker [data-mode="lane"]');
+  const afterLane = await page.evaluate(() => ({
+    mode: document.getElementById('mode-brief-bar')?.dataset.mode,
+    brief: document.getElementById('mode-brief-text')?.textContent || '',
+    sizes: [...document.querySelectorAll('#map-size-picker .diff-btn')].map((b) => b.textContent)
+  }));
+  assert.equal(afterLane.mode, 'lane');
+  assert.ok(afterLane.brief.includes('平面直道走廊'));
+  assert.deepEqual(afterLane.sizes, ['短走廊 · 3点', '标准线 · 3点', '长走廊 · 5点']);
+
+  const m2 = await check(320, 568);
+  assert.ok(m2.sw <= m2.cw, `320px overflow: ${m2.sw} > ${m2.cw}`);
+});
+
+test('单线走廊为平面直道且严格逐点解锁、可突破 HQ 获胜并支持存读档', async (t) => {
+  const page = await mobilePage(t);
+  await page.goto(url);
+  await page.tap('#mode-picker [data-mode="lane"]');
+  await page.evaluate(() => {
+    document.querySelector('#map-seed-input').value = 'DF-A7K2M';
+    document.querySelector('#btn-launch').click();
+    const g = window.__defiladeGame;
+    g.paused = true;
+    g.updateSpeedBtn();
+  });
+
+  const res = await page.evaluate(() => {
+    const g = window.__defiladeGame;
+    const secs = g.map.sectors;
+    const initOwners = secs.map((s) => s.owner);
+    const midY = Math.round(g.map.height / 2);
+    const inline = secs.every((s) => s.y === midY);
+    const hills = g.map.hills.length;
+    const mapH = g.map.height;
+
+    // Put all red units far away in safe corner and blue rifle at locked C while B is neutral
+    for (const s of g.soldiers) {
+      if (s.team === 'red') { s.x = 1700; s.y = 80; }
+    }
+    const blueSq = g.squads.find((sq) => sq.team === 'blue' && sq.type === 'rifle');
+    const secB = secs[1], secC = secs[2];
+    for (const s of blueSq.soldiers) { s.x = secC.x; s.y = secC.y; }
+    const capCBefore = secC.capture;
+    for (let i = 0; i < 40; i++) g.updateSectors(0.1);
+    const capCLocked = secC.capture;
+
+    // Now move blue rifle to B and capture B -> unlocks C
+    for (const s of blueSq.soldiers) { s.x = secB.x; s.y = secB.y; }
+    for (let i = 0; i < 120; i++) g.updateSectors(0.1);
+    const bOwnerAfter = secB.owner;
+
+    // Now blue captures unlocked C
+    for (const s of blueSq.soldiers) { s.x = secC.x; s.y = secC.y; }
+    for (let i = 0; i < 120; i++) g.updateSectors(0.1);
+    const cOwnerAfter = secC.owner;
+
+    // Save & reload mid-lane state BEFORE winning to verify persistence
+    g.saveToSlot('slot1', true);
+    const savedOk = g.loadFromSlot('slot1');
+    const loadedMode = g.mode;
+    const loadedH = g.map.height;
+    const loadedOwners = g.map.sectors.map((s) => s.owner);
+
+    // Move blue rifle onto enemy HQ -> triggers HQ breakthrough victory
+    const reloadedBlue = g.squads.find((sq) => sq.team === 'blue' && sq.type === 'rifle');
+    for (const s of reloadedBlue.soldiers) { s.x = g.map.hqs.red.x; s.y = g.map.hqs.red.y; }
+    for (let i = 0; i < 80 && !g.gameOver; i++) g.updateSectors(0.1);
+
+    return {
+      initOwners, inline, hills, mapH,
+      capCBefore, capCLocked, bOwnerAfter, cOwnerAfter,
+      savedOk, loadedMode, loadedH, loadedOwners,
+      gameOver: g.gameOver, hqRedProg: g.hqAssault.red
+    };
+  });
+
+  assert.deepEqual(res.initOwners, ['blue', null, 'red']);
+  assert.equal(res.inline, true);
+  assert.equal(res.hills, 0);
+  assert.ok(res.mapH <= 480);
+  assert.equal(res.capCLocked, res.capCBefore, 'locked sector C must not capture while B is unowned');
+  assert.equal(res.bOwnerAfter, 'blue');
+  assert.equal(res.cOwnerAfter, 'blue');
+  assert.equal(res.savedOk, true);
+  assert.equal(res.loadedMode, 'lane');
+  assert.equal(res.loadedH, res.mapH);
+  assert.deepEqual(res.loadedOwners, ['blue', 'blue', 'blue']);
+  assert.equal(res.gameOver, true);
+  assert.ok(res.hqRedProg >= 100);
+});
+
+

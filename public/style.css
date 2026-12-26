@@ -1013,7 +1013,7 @@ html, body {
 
 .paper-modal {
   width: 100%;
-  max-width: 450px;
+  max-width: 470px;
   max-height: calc(100dvh - 28px);
   overflow-y: auto;
   background: var(--paper-card);
@@ -1081,6 +1081,11 @@ html, body {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 5px;
 }
+.mode-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
 .seg-btn {
   display: flex;
   flex-direction: column;
@@ -1095,12 +1100,87 @@ html, body {
   text-align: left;
   min-width: 0;
 }
+.mode-card {
+  padding: 7px 8px;
+  gap: 2px;
+  position: relative;
+  transition: border-color 0.12s ease, background 0.12s ease, box-shadow 0.12s ease;
+}
+.mode-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 4px;
+  margin-bottom: 2px;
+}
+.mode-svg {
+  width: 34px;
+  height: 20px;
+  flex-shrink: 0;
+  color: var(--ink);
+  opacity: 0.85;
+}
+.mode-badge {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  padding: 1px 4px;
+  border-radius: 3px;
+  border: 1px solid rgba(35, 32, 27, 0.25);
+  background: rgba(35, 32, 27, 0.06);
+  color: var(--ink-soft);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.mode-badge.new {
+  border-color: rgba(181, 51, 40, 0.55);
+  background: rgba(181, 51, 40, 0.12);
+  color: var(--red);
+}
 .seg-btn strong { font-size: 12px; white-space: nowrap; }
 .seg-btn small { font-size: 9.5px; color: var(--ink-soft); margin-top: 2px; line-height: 1.2; }
 .seg-btn.active {
   border-color: var(--ink);
   border-width: 2px;
   background: #fffdf8;
+  box-shadow: 0 2px 6px rgba(35, 32, 27, 0.12);
+}
+.mode-card.active[data-mode="frontlines"] { border-color: var(--blue); }
+.mode-card.active[data-mode="lane"]       { border-color: var(--red); }
+.mode-card.active[data-mode="defense"]    { border-color: var(--olive); }
+.mode-card.active[data-mode="grand"]      { border-color: var(--rust); }
+.mode-card.active .mode-svg               { opacity: 1; }
+.mode-brief-bar {
+  margin-top: 6px;
+  padding: 6px 8px;
+  background: #f7f0df;
+  border: 1px solid rgba(35, 32, 27, 0.22);
+  border-left: 3px solid var(--blue);
+  border-radius: 4px;
+}
+.mode-brief-bar[data-mode="lane"]    { border-left-color: var(--red); }
+.mode-brief-bar[data-mode="defense"] { border-left-color: var(--olive); }
+.mode-brief-bar[data-mode="grand"]   { border-left-color: var(--rust); }
+.mode-brief-text {
+  font-size: 11px;
+  line-height: 1.38;
+  color: var(--ink);
+}
+.mode-brief-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+.mode-brief-chips span {
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: rgba(35, 32, 27, 0.08);
+  color: var(--ink);
+  white-space: nowrap;
 }
 
 .faction-row {
@@ -1435,6 +1515,17 @@ html, body {
   .hud-left .score-widget, .hud-left .supply-pill, .hud-left .wave-widget { padding-inline: 2px; gap: 2px; }
   .front-bar { width: 12px; }
 }
+@media (max-width: 360px) {
+  .mode-grid { gap: 4px; }
+  .mode-card { padding: 6px 5px; }
+  .mode-svg { width: 28px; height: 17px; }
+  .mode-badge { font-size: 8px; padding: 1px 3px; }
+  .seg-btn strong { font-size: 11px; }
+  .seg-btn small { font-size: 9px; }
+  .diff-btn { font-size: 10px; padding: 0 2px; }
+  .mode-brief-bar { padding: 5px 6px; }
+  .mode-brief-text { font-size: 10.5px; }
+}
 @media (min-width: 541px) and (max-width: 575px) {
   .front-bar { width: 30px; }
 }
@@ -1748,6 +1839,28 @@ body.text-mode .diff-btn.active,
 body.text-mode .faction-btn.active {
   background: #f3f4f6;
   border-color: #111827;
+  color: #111827;
+}
+body.text-mode .mode-card.active[data-mode] {
+  border-color: #111827;
+}
+body.text-mode .mode-badge,
+body.text-mode .mode-badge.new {
+  background: #f3f4f6;
+  border-color: #9ca3af;
+  color: #374151;
+}
+body.text-mode .mode-brief-bar,
+body.text-mode .mode-brief-bar[data-mode] {
+  background: #f9fafb;
+  border-color: #d1d5db;
+  border-left-color: #111827;
+}
+body.text-mode .mode-brief-text {
+  color: #1f2937;
+}
+body.text-mode .mode-brief-chips span {
+  background: #e5e7eb;
   color: #111827;
 }
 

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>Defilade · 纸上战线 v1.5.9</title>
+  <title>Defilade · 纸上战线 v1.5.10</title>
   <meta name="description" content="俯视角纸面战术地图即时战略游戏。通过文字电台和立体声枪炮辨认战况，组织协同进攻与掩护撤救。" />
   <link rel="stylesheet" href="./style.css" />
 </head>
@@ -272,25 +272,77 @@
     <!-- Start / Mission Briefing Overlay -->
     <div id="start-overlay" class="overlay">
       <div class="paper-modal start-modal">
-        <div class="modal-stamp">阵营平衡 · 破阵突击 · v1.5.9</div>
+        <div class="modal-stamp">单线走廊 · 模式重做 · v1.5.10</div>
         <h1>Defilade · 纸上战线</h1>
         <p class="modal-sub">点兵牌选择小队，点地图下令。戴上耳机辨别交火方向，留意电台预警。文字模式默认静音。</p>
 
         <div class="picker-group">
           <span class="picker-label">作战模式</span>
-          <div class="seg-row" id="mode-picker">
-            <button class="seg-btn active" type="button" data-mode="frontlines">
+          <div class="mode-grid" id="mode-picker" role="radiogroup" aria-label="作战模式">
+            <button class="mode-card seg-btn active" type="button" data-mode="frontlines">
+              <div class="mode-card-top">
+                <svg class="mode-svg" viewBox="0 0 34 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M4 10 L12 5 L17 10 L22 15 L30 10 M12 5 L30 10 M4 10 L17 10 L22 15" opacity="0.55" />
+                  <circle cx="12" cy="5" r="2.2" fill="currentColor" />
+                  <circle cx="17" cy="10" r="2.4" fill="currentColor" />
+                  <circle cx="22" cy="15" r="2.2" fill="currentColor" />
+                  <line x1="17" y1="2" x2="17" y2="18" stroke-dasharray="2.5 2" opacity="0.7" />
+                </svg>
+                <span class="mode-badge">10编·多路</span>
+              </div>
               <strong>前线争夺</strong>
-              <small>推线抢空投 · 10编</small>
+              <small>多路夺点 · 空投加分</small>
             </button>
-            <button class="seg-btn" type="button" data-mode="defense">
+            <button class="mode-card seg-btn" type="button" data-mode="lane">
+              <div class="mode-card-top">
+                <svg class="mode-svg" viewBox="0 0 34 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="1" y1="4" x2="33" y2="4" opacity="0.5" />
+                  <line x1="1" y1="16" x2="33" y2="16" opacity="0.5" />
+                  <line x1="3" y1="10" x2="31" y2="10" stroke-width="1.2" opacity="0.65" />
+                  <circle cx="9" cy="10" r="2.2" fill="currentColor" />
+                  <circle cx="17" cy="10" r="2.5" />
+                  <circle cx="25" cy="10" r="2.2" fill="currentColor" />
+                  <path d="M3 10 L6 8 M3 10 L6 12 M31 10 L28 8 M31 10 L28 12" stroke-width="1.2" />
+                </svg>
+                <span class="mode-badge new">新 · 逐点推线</span>
+              </div>
+              <strong>单线走廊</strong>
+              <small>平面直道 · 无包抄正推</small>
+            </button>
+            <button class="mode-card seg-btn" type="button" data-mode="defense">
+              <div class="mode-card-top">
+                <svg class="mode-svg" viewBox="0 0 34 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M13 3 C17 6 17 14 13 17" stroke-width="2" />
+                  <path d="M9 5 C12 7 12 13 9 15" stroke-dasharray="2 2" opacity="0.7" />
+                  <path d="M29 5 L20 7 M29 10 L19 10 M29 15 L20 13" />
+                  <path d="M22 5.4 L19.8 7 L22.2 8.2 M21.4 8.6 L19 10 L21.4 11.4 M22.2 11.8 L19.8 13 L22 14.6" stroke-width="1.1" />
+                </svg>
+                <span class="mode-badge">6波·防御</span>
+              </div>
               <strong>阵地死守</strong>
-              <small>布防筹备 · 抵御6波</small>
+              <small>15s布防 · 击退6波</small>
             </button>
-            <button class="seg-btn" type="button" data-mode="grand">
+            <button class="mode-card seg-btn" type="button" data-mode="grand">
+              <div class="mode-card-top">
+                <svg class="mode-svg" viewBox="0 0 34 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M4 6 L13 4 L21 6 L30 5 M4 14 L13 16 L21 14 L30 15 M13 4 L17 10 L13 16 M21 6 L17 10 L21 14" opacity="0.55" />
+                  <circle cx="10" cy="4.8" r="1.8" fill="currentColor" />
+                  <circle cx="10" cy="15.2" r="1.8" fill="currentColor" />
+                  <circle cx="17" cy="10" r="2.2" fill="currentColor" />
+                  <circle cx="24" cy="5.5" r="1.8" fill="currentColor" />
+                  <circle cx="24" cy="14.5" r="1.8" fill="currentColor" />
+                </svg>
+                <span class="mode-badge">30编·2.4×</span>
+              </div>
               <strong>大兵团作战</strong>
-              <small>30编大军 · 高速补给</small>
+              <small>30支大军 · 纵深决战</small>
             </button>
+          </div>
+          <div id="mode-brief-bar" class="mode-brief-bar" data-mode="frontlines" aria-live="polite">
+            <div id="mode-brief-text" class="mode-brief-text">多路立体推线 · 自由争夺 3/5 个据点与空投，占点差持续削减敌方战力票。</div>
+            <div id="mode-brief-chips" class="mode-brief-chips">
+              <span>编制 10</span><span>票数 120–180</span><span>支持迂回包抄</span>
+            </div>
           </div>
         </div>
 
@@ -379,7 +431,7 @@
     <div id="manual-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="manual-title">
       <div class="paper-modal manual-modal">
         <div class="modal-head">
-          <h2 id="manual-title">v1.5.9 战术图例与操作说明</h2>
+          <h2 id="manual-title">v1.5.10 战术图例与操作说明</h2>
           <button id="btn-close-manual" class="mini-btn" type="button">关闭</button>
         </div>
         <div class="sound-row">
@@ -398,6 +450,7 @@
           <div class="legend-item"><span class="lg-chip lg-crit"></span><span><strong>真实非预判轰炸预警</strong>：取消敌方精确落点透视！仅炮弹末段呼啸（<code>≤0.65s</code>）、首炸后续齐射或有防空雷达时才触发规避</span></div>
         </div>
         <ul class="manual-tips">
+          <li><strong>模式菜单重做与「单线走廊」（v1.5.10）</strong>：开局改为 <code>2×2</code> 战术卡片与规则简报条；新增俯视平面 <code>单线走廊</code>（短/标准/长 3 档无高地直道），据点一字排开并严格<strong>逐点解锁推进</strong>（带<code>⚔交战</code>/<code>🔒</code>标识），全夺后可直捣敌方 HQ 获胜（占满全点时敌票加速扣减 <code>1.8×</code>）。</li>
           <li><strong>小队总览</strong>　点底栏左侧的方格按钮，按兵种或「告急」筛选，点兵牌直接定位。绿条代表生命，橙条代表弹药。受伤、遭侧袭或弹药不足 20% 的小队会列入「告急」。</li>
           <li><strong>手动改令</strong>　改派的小队会退出当前协同进攻，其余小队继续行动。托管时，AI 在 14 秒内保留你的指令。电台红色数字只计未读预警。</li>
           <li><strong>三阵营对齐与攻防破局（v1.5.9）</strong>：东方补齐<code>野战救护</code>与<code>RPG反甲</code>，重机枪大幅增强弹药续航；开局可自选<code>敌方阵营</code>（含叛军）；协同进攻延长至 <code>28s</code> 并支持途中自动补烟，堡垒/战壕减伤与移速均回调至易攻易守节奏。</li>
@@ -406,7 +459,7 @@
           <li><strong>有组织「协同进攻」（<code>A</code>）/「掩护撤救」（<code>R</code>）</strong>：右上角快捷按钮（及纯文字模式、支援页签）可集结多兵种先导发烟、正面/侧翼/坦克/火力基地同步突击；危急时发烟断后、留员压制掩护并由同队步兵/医疗兵拖离重伤员后送保票。</li>
           <li><strong>公平非预判轰炸与空袭预警</strong>：正常迷雾下隐藏敌方未侦测炮击/空袭落点与精准航线；仅末段呼啸（<code>≤0.65s</code>）、首炸落地后的后续齐射或己方有防空兵种（预警 <code>1.55s</code>）时才显现模糊警告与敌机逼近箭头（双边推演「迷雾:关」可观摩全图）。</li>
           <li><strong>连线战壕与永备/野战堡垒</strong>：底栏「战壕」拖动划最多 5 节点连壕或点「原地挖」；工兵耗 <code>50</code> 建野战地堡（<code>HP 220</code>，上限 <code>2</code> 座），受火自动进驻、坍塌前自动撤离。</li>
-          <li><strong>双边推演与纯文字文档模式</strong>：快捷键 <code>C</code> 打开双边沙盘（蓝/红学说、思考链、作战箭头），快捷键 <code>T</code> 切换白底纯文字备忘录；存档升级至 <code>v1.5.9</code>（兼容 <code>v1.2–v1.5.8</code>）。</li>
+          <li><strong>双边推演与纯文字文档模式</strong>：快捷键 <code>C</code> 打开双边沙盘（蓝/红学说、思考链、作战箭头），快捷键 <code>T</code> 切换白底纯文字备忘录；存档升级至 <code>v1.5.10</code>（兼容 <code>v1.2–v1.5.9</code>）。</li>
           <li><strong>快捷键（桌面）</strong>：<code>A</code> 协同进攻，<code>R</code> 掩护撤救，<code>T</code> 文字/地图，<code>C</code> 双边推演，右键强制下令，滚轮缩放，<code>Space</code> 暂停/继续，<code>1–9</code> 切换小队。</li>
         </ul>
         <div class="manual-actions">

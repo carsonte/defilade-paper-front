@@ -19,8 +19,46 @@
     large:    { id: 'large',    name: '大型', w: 2160, h: 1320, gridCols: 22, gridRows: 14, visCols: 44, visRows: 28, sectorCount: 5, tickets: 180, airdropInterval: 56, hillCount: 7, extraBldgs: 6, treeClusters: 13 }
   };
 
-  function applyMapDimensions(sizeId = 'standard') {
-    const preset = MAP_SIZES[sizeId] || MAP_SIZES.standard;
+  const LANE_MAP_SIZES = {
+    small:    { id: 'small',    name: '短走廊', w: 1400, h: 420, gridCols: 18, gridRows: 5, visCols: 36, visRows: 10, sectorCount: 3, tickets: 120, airdropInterval: 42, hillCount: 0, extraBldgs: 2, treeClusters: 4 },
+    standard: { id: 'standard', name: '标准线', w: 1800, h: 440, gridCols: 22, gridRows: 6, visCols: 44, visRows: 12, sectorCount: 3, tickets: 150, airdropInterval: 48, hillCount: 0, extraBldgs: 3, treeClusters: 5 },
+    large:    { id: 'large',    name: '长走廊', w: 2240, h: 480, gridCols: 28, gridRows: 6, visCols: 56, visRows: 12, sectorCount: 5, tickets: 180, airdropInterval: 54, hillCount: 0, extraBldgs: 5, treeClusters: 7 }
+  };
+
+  const MODE_BRIEFS = {
+    frontlines: {
+      name: '前线争夺',
+      summary: '多路立体推线 · 自由争夺 3/5 个据点与空投，占点差持续削减敌方战力票。',
+      chips: ['编制 10', '票数 120–180', '支持迂回包抄'],
+      sizeLabels: { small: '小型 · 3点快攻', standard: '标准 · 3点均衡', large: '大型 · 5点纵深' }
+    },
+    lane: {
+      name: '单线走廊',
+      summary: '平面直道走廊 · 据点一字排开逐点解锁推进，夺完所有据点后可直捣敌方 HQ 获胜。',
+      chips: ['编制 10', '逐点解锁', '无高低起伏/无绕后', '全夺敌票1.8×'],
+      sizeLabels: { small: '短走廊 · 3点', standard: '标准线 · 3点', large: '长走廊 · 5点' }
+    },
+    defense: {
+      name: '阵地死守',
+      summary: '阵地防御战 · 开局 15 秒筹备筑壕建堡，依托己方半场据点击退敌方 6 波攻势。',
+      chips: ['编制 10', '筹备 15s', '抵御 6 波', '按敌阵营出兵'],
+      sizeLabels: { small: '小型 · 3点快攻', standard: '标准 · 3点均衡', large: '大型 · 5点纵深' }
+    },
+    grand: {
+      name: '大兵团作战',
+      summary: '大规模纵深决战 · 30 支编制上限与 2.4× 高速补给经济，多线协同坦克与空袭碾压。',
+      chips: ['编制 30', '补给 2.4×', '票数 2.5×', '默认大型图'],
+      sizeLabels: { small: '小型 · 3点快攻', standard: '标准 · 3点均衡', large: '大型 · 5点纵深' }
+    }
+  };
+
+  function getPresetForMode(sizeId = 'standard', mode = 'frontlines') {
+    const table = mode === 'lane' ? LANE_MAP_SIZES : MAP_SIZES;
+    return table[sizeId] || table.standard;
+  }
+
+  function applyMapDimensions(sizeId = 'standard', mode = 'frontlines') {
+    const preset = getPresetForMode(sizeId, mode);
     WORLD_W = preset.w;
     WORLD_H = preset.h;
     GRID_COLS = preset.gridCols;
@@ -574,10 +612,156 @@
     return c;
   }
 
-  // --- Map Generation with Seeded PRNG, 3 Map Sizes & Road Graph ---
-  function generateMap(seed = 'CLASSIC', sizeId = 'standard') {
-    const preset = applyMapDimensions(sizeId);
+  // --- Map Generation with Seeded PRNG, 3 Map Sizes, Flat Lane Corridor & Road Graph ---
+  function generateMap(seed = 'CLASSIC', sizeId = 'standard', mode = 'frontlines') {
+    const preset = applyMapDimensions(sizeId, mode);
     const normSeed = String(seed || 'CLASSIC').trim().toUpperCase() || 'CLASSIC';
+
+    // Flat single-lane corridor map (v1.5.10): no hills, inline sectors, straight central road
+    if (mode === 'lane') {
+      const rng = createRng(`${normSeed}:lane:${preset.id}`);
+      const laneThemes = [
+        { id: 'highway',    name: '直道走廊', sectorNames: ['西哨卡口', '公路桥头', '中央街口', '东段工事', '前线货站'] },
+        { id: 'trenchline', name: '堑壕平线', sectorNames: ['一号防线', '前沿壕沟', '焦土中央', '反斜面阵地', '东翼掩体'] },
+        { id: 'rail',       name: '铁道直廊', sectorNames: ['西信号所', '调车咽喉', '中央站台', '机务段', '东道口'] }
+      ];
+      const theme = rng.pick(laneThemes);
+      const midY = Math.round(WORLD_H / 2);
+      const margin = 46;
+      const hqs = {
+        blue: { id: 'HQ_B', x: 96, y: midY },
+        red:  { id: 'HQ_R', x: WORLD_W - 96, y: midY }
+      };
+
+      const fracs = preset.sectorCount === 5 ? [0.22, 0.36, 0.50, 0.64, 0.78] : [0.28, 0.50, 0.72];
+      const ids = preset.sectorCount === 5 ? ['A', 'B', 'C', 'D', 'E'] : ['A', 'B', 'C'];
+      const greeks = preset.sectorCount === 5 ? ['α', 'β', 'γ', 'δ', 'ε'] : ['α', 'β', 'γ'];
+      const capR = preset.id === 'small' ? 76 : 82;
+      const sectors = fracs.map((fx, i) => ({
+        id: ids[i],
+        name: `${greeks[i]} ${theme.sectorNames[i] || `防线${i + 1}`}`,
+        x: Math.round(WORLD_W * fx),
+        y: midY,
+        radius: capR,
+        owner: null,
+        capture: 0,
+        connected: { blue: false, red: false }
+      }));
+
+      const roadEdges = [];
+      const chainNodes = [
+        { id: 'HQ_B', x: hqs.blue.x, y: midY },
+        ...sectors.map((s) => ({ id: s.id, x: s.x, y: midY })),
+        { id: 'HQ_R', x: hqs.red.x, y: midY }
+      ];
+      for (let i = 0; i < chainNodes.length - 1; i++) {
+        const a = chainNodes[i], b = chainNodes[i + 1];
+        roadEdges.push({
+          id: `${a.id.toLowerCase()}_${b.id.toLowerCase()}`,
+          from: a.id,
+          to: b.id,
+          width: 32,
+          pts: [
+            { x: a.x, y: midY },
+            { x: Math.round((a.x + b.x) / 2), y: midY + Math.round(rng.range(-5, 5)) },
+            { x: b.x, y: midY }
+          ]
+        });
+      }
+
+      const bldgLabels = ['路哨', '值班室', '砖房', '仓库', '门房', '变电站', '修理间', '调度亭', '营房', '车库'];
+      const buildings = [];
+      let bid = 1;
+      const isClear = (x, y, w, h) => {
+        if (x < 170 || x + w > WORLD_W - 170) return false;
+        if (y < margin + 10 || y + h > WORLD_H - margin - 10) return false;
+        // Keep central highway clear for armor & trucks
+        if (y < midY + 34 && y + h > midY - 34) return false;
+        return !buildings.some((b) => !(x + w + 24 < b.x || x > b.x + b.w + 24 || y + h + 18 < b.y || y > b.y + b.h + 18));
+      };
+      const addBldg = (x, y, w, h, hp, kind = 'house', label = null) => {
+        buildings.push({
+          id: bid++, x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h),
+          hp, maxHp: hp, kind, owner: null, label: label || rng.pick(bldgLabels), state: 'intact', occupants: []
+        });
+      };
+
+      // Roadside flank buildings along north & south shoulders of sectors
+      for (const sec of sectors) {
+        const sides = rng.chance(0.5) ? [-1, 1] : [1, -1];
+        for (let k = 0; k < 2; k++) {
+          const w = rng.range(52, 66);
+          const h = rng.range(34, 42);
+          const side = sides[k];
+          const x = sec.x + rng.range(-58, 58) - w / 2;
+          const y = side < 0 ? midY - rng.range(48, 72) - h : midY + rng.range(46, 68);
+          if (isClear(x, y, w, h)) addBldg(x, y, w, h, rng.int(135, 180));
+        }
+      }
+      for (let t = 0; t < preset.extraBldgs * 10; t++) {
+        if (buildings.length >= sectors.length * 2 + preset.extraBldgs) break;
+        const w = rng.range(48, 64), h = rng.range(34, 40);
+        const side = rng.chance(0.5) ? -1 : 1;
+        const x = rng.range(210, WORLD_W - 210) - w / 2;
+        const y = side < 0 ? midY - rng.range(48, 76) - h : midY + rng.range(46, 70);
+        if (isClear(x, y, w, h)) addBldg(x, y, w, h, rng.int(130, 170));
+      }
+
+      // Permanent flank bunkers near key corridor sectors (1 on small, 2 on standard/large)
+      const bunkerTarget = preset.id === 'small' ? 1 : 2;
+      const bunkerLabels = ['1号廊道堡垒', '2号咽喉堡垒'];
+      const bAnchors = preset.sectorCount === 5 ? [sectors[1], sectors[3]] : [sectors[1], sectors[0]];
+      let bp = 0;
+      for (let i = 0; i < bunkerTarget; i++) {
+        const anc = bAnchors[i % bAnchors.length];
+        for (let t = 0; t < 20; t++) {
+          const w = 44, h = 34;
+          const side = (i + t) % 2 === 0 ? -1 : 1;
+          const bx = anc.x + (i % 2 === 0 ? -1 : 1) * rng.range(32, 86) - w / 2;
+          const by = side < 0 ? midY - 42 - h - rng.range(0, 22) : midY + 42 + rng.range(0, 22);
+          if (isClear(bx, by, w, h)) {
+            addBldg(bx, by, w, h, 340, 'bunker_perm', bunkerLabels[bp] || `永备堡垒${bp + 1}`);
+            bp++;
+            break;
+          }
+        }
+      }
+
+      // Transverse frontal cover walls perpendicular to the push axis
+      const walls = [];
+      let wid = 1;
+      for (const sec of sectors) {
+        for (const side of [-1, 1]) {
+          const wx = Math.round(sec.x + rng.range(-78, 78));
+          const len = Math.round(rng.range(44, 62));
+          const y1 = side < 0 ? Math.max(margin + 14, midY - 38 - len) : Math.min(WORLD_H - margin - 14 - len, midY + 38);
+          const y2 = y1 + len;
+          if (buildings.some((b) => wx > b.x - 14 && wx < b.x + b.w + 14 && y2 > b.y - 8 && y1 < b.y + b.h + 8)) continue;
+          walls.push({ id: wid++, x1: wx, y1, x2: wx, y2 });
+        }
+      }
+
+      // Small edge groves hugging top & bottom corridor borders
+      const trees = [];
+      let tid = 1;
+      for (let c = 0; c < preset.treeClusters; c++) {
+        const ax = rng.range(180, WORLD_W - 180);
+        const topEdge = c % 2 === 0;
+        const n = rng.int(3, 5);
+        for (let i = 0; i < n; i++) {
+          const tx = clamp(ax + rng.range(-65, 65), 140, WORLD_W - 140);
+          const ty = topEdge ? rng.range(margin + 14, margin + 46) : rng.range(WORLD_H - margin - 46, WORLD_H - margin - 14);
+          if (buildings.some((b) => tx > b.x - 16 && tx < b.x + b.w + 16 && ty > b.y - 16 && ty < b.y + b.h + 16)) continue;
+          trees.push({ id: tid++, x: Math.round(tx), y: Math.round(ty), r: 10 + (tid % 5), fallen: false, fallAngle: (tid * 1.1) % Math.PI });
+        }
+      }
+
+      return {
+        seed: normSeed, sizeId: preset.id, isLane: true, corridorMargin: margin,
+        themeName: theme.name, width: WORLD_W, height: WORLD_H,
+        hills: [], roadEdges, sectors, buildings, walls, trees, hqs
+      };
+    }
 
     // Preserve exact original classic map for legacy v1.2/v1.3/v1.4 saves
     if (normSeed === 'CLASSIC' && preset.id === 'standard') {
@@ -1269,38 +1453,49 @@
       const critWounded = g.soldiers.filter((s) => s.team === this.team && s.state === 'wounded_critical').length;
       const ticketDiff = g.tickets[this.team] - g.tickets[this.enemyTeam];
 
+      const laneState = g.isLaneMode() ? g.getLaneFrontlineState() : null;
       let bestSec = g.map.sectors[Math.min(1, g.map.sectors.length - 1)] || g.map.sectors[0];
-      let bestScore = -1e9;
-      for (const sec of g.map.sectors) {
-        let score = 0;
-        if (sec.owner === null) score += 42;
-        else if (sec.owner === this.enemyTeam) score += 38;
-        else score += 16;
-
-        if (ticketDiff <= -12 && sec.owner !== this.team) score *= 1.35;
-        if (sec.id === 'B') score += 45;
-        else if (cutOffMine && sec.owner !== this.team) score += 28;
-        else if (enemySectors.length >= 2 && sec.owner === this.enemyTeam) score += 22;
-
-        // Bonus for intact bunkers near sector
-        const nearBunker = (g.map.buildings || []).some((b) =>
-          b.state !== 'rubble' && (b.kind === 'bunker_perm' || b.kind === 'bunker_field') &&
-          dist(b.x + b.w / 2, b.y + b.h / 2, sec.x, sec.y) < sec.radius + 70
-        );
-        if (nearBunker) score += 10;
-
-        let myPower = 0;
-        for (const sq of combatSquads) {
-          const c = g.getSquadCenter(sq);
-          if (dist(c.x, c.y, sec.x, sec.y) < 340) myPower += g.getAliveSoldiers(sq).length * 0.8 + (sq.spec.isTank ? 4.2 : (sq.spec.armor ? 2.5 : 0));
+      if (laneState) {
+        const myTargetIdx = this.team === BLUE ? laneState.blueTargetIdx : laneState.redTargetIdx;
+        if (myTargetIdx === -1) {
+          const ehq = g.map.hqs[this.enemyTeam];
+          bestSec = { id: ehq.id, name: this.enemyTeam === RED ? '敌方HQ' : '我方HQ', x: ehq.x, y: ehq.y, radius: 115, owner: this.enemyTeam, isHqTarget: true };
+        } else {
+          bestSec = g.map.sectors[myTargetIdx];
         }
-        let foePower = 0;
-        for (const pt of intelPoints) {
-          if (dist(pt.x, pt.y, sec.x, sec.y) < 280) foePower += pt.power;
+      } else {
+        let bestScore = -1e9;
+        for (const sec of g.map.sectors) {
+          let score = 0;
+          if (sec.owner === null) score += 42;
+          else if (sec.owner === this.enemyTeam) score += 38;
+          else score += 16;
+
+          if (ticketDiff <= -12 && sec.owner !== this.team) score *= 1.35;
+          if (sec.id === 'B') score += 45;
+          else if (cutOffMine && sec.owner !== this.team) score += 28;
+          else if (enemySectors.length >= 2 && sec.owner === this.enemyTeam) score += 22;
+
+          // Bonus for intact bunkers near sector
+          const nearBunker = (g.map.buildings || []).some((b) =>
+            b.state !== 'rubble' && (b.kind === 'bunker_perm' || b.kind === 'bunker_field') &&
+            dist(b.x + b.w / 2, b.y + b.h / 2, sec.x, sec.y) < sec.radius + 70
+          );
+          if (nearBunker) score += 10;
+
+          let myPower = 0;
+          for (const sq of combatSquads) {
+            const c = g.getSquadCenter(sq);
+            if (dist(c.x, c.y, sec.x, sec.y) < 340) myPower += g.getAliveSoldiers(sq).length * 0.8 + (sq.spec.isTank ? 4.2 : (sq.spec.armor ? 2.5 : 0));
+          }
+          let foePower = 0;
+          for (const pt of intelPoints) {
+            if (dist(pt.x, pt.y, sec.x, sec.y) < 280) foePower += pt.power;
+          }
+          score += clamp((myPower - foePower) * 4, -18, 22);
+          sec._aiScore = score;
+          if (score > bestScore) { bestScore = score; bestSec = sec; }
         }
-        score += clamp((myPower - foePower) * 4, -18, 22);
-        sec._aiScore = score;
-        if (score > bestScore) { bestScore = score; bestSec = sec; }
       }
       this.focusSector = bestSec;
 
@@ -1341,6 +1536,11 @@
         desired = intel.lowAmmoRatio >= 0.45 ? 'REGROUP_RESUPPLY' : (Math.random() < this.profile.flankChance ? 'FLANK_CUT' : 'ASSAULT');
       } else if (intel.lowAmmoRatio >= 0.4 || (intel.avgAmmo < 25 && intel.combatSquads.length > 0)) {
         desired = 'REGROUP_RESUPPLY';
+      } else if (g.isLaneMode()) {
+        if (intel.focusSector?.isHqTarget) desired = 'ASSAULT';
+        else if (this.posture === 'DEFEND_FORTIFY' && this.postureAge >= 28 && intel.combatSquads.length >= 2 && intel.avgAmmo >= 45) desired = 'ASSAULT';
+        else if (intel.ownedSectors.length >= g.map.sectors.length - 1 && intel.ticketDiff >= 18 && !intel.cutOffMine) desired = 'DEFEND_FORTIFY';
+        else desired = 'ASSAULT';
       } else if (g.elapsed < 32 || intel.neutralSectors.length >= 2) {
         desired = 'EXPAND';
       } else if (this.posture === 'DEFEND_FORTIFY' && this.postureAge >= 36 && intel.combatSquads.length >= 3 && intel.avgAmmo >= 50) {
@@ -1449,8 +1649,8 @@
         g.supply[this.team] -= item.cost;
         const hq = g.map.hqs[this.team];
         const spawnX = this.team === BLUE ? hq.x + rand(35, 85) : hq.x - rand(35, 85);
-        const sq = g.spawnSquad(this.team, item.type, spawnX, clamp(hq.y + rand(-WORLD_H * 0.18, WORLD_H * 0.18), 80, WORLD_H - 80));
-        g.moveSquad(sq, intel.focusSector.x + rand(-40, 40), intel.focusSector.y + rand(-40, 40));
+        const sq = g.spawnSquad(this.team, item.type, spawnX, g.clampWorldY(hq.y + rand(-WORLD_H * 0.18, WORLD_H * 0.18), 72));
+        g.moveSquad(sq, intel.focusSector.x + rand(-40, 40), g.clampWorldY(intel.focusSector.y + rand(-40, 40), 72));
         pool.push(sq);
         if (this.team === BLUE && g.copilot) {
           g.postTicker(`托管反制征兵：${sq.label} 投入前线`);
@@ -1460,13 +1660,15 @@
 
     // Build curved flanking polyline waypoints avoiding remembered danger zones
     buildFlankWaypoints(fromX, fromY, targetX, targetY, sideSign) {
+      const g = this.game;
+      const lat = g.isLaneMode() ? 58 : 150;
       const ang = angleTo(fromX, fromY, targetX, targetY);
       let pickSide = sideSign;
       const testMid = (sgn) => {
         const perp = ang + sgn * (Math.PI / 2);
         return {
-          x: clamp(lerp(fromX, targetX, 0.52) + Math.cos(perp) * 165, 110, WORLD_W - 110),
-          y: clamp(lerp(fromY, targetY, 0.52) + Math.sin(perp) * 150, 95, WORLD_H - 95)
+          x: clamp(lerp(fromX, targetX, 0.52) + Math.cos(perp) * (g.isLaneMode() ? 58 : 165), 110, WORLD_W - 110),
+          y: g.clampWorldY(lerp(fromY, targetY, 0.52) + Math.sin(perp) * lat, g.isLaneMode() ? 64 : 95)
         };
       };
       const mA = testMid(sideSign);
@@ -1475,16 +1677,17 @@
       const mid = risk(mB) < risk(mA) ? (pickSide = -sideSign, mB) : mA;
       return [
         mid,
-        { x: clamp(targetX + rand(-35, 35), 90, WORLD_W - 90), y: clamp(targetY + rand(-35, 35), 90, WORLD_H - 90) }
+        { x: clamp(targetX + rand(-35, 35), 90, WORLD_W - 90), y: g.clampWorldY(targetY + rand(-35, 35), g.isLaneMode() ? 64 : 90) }
       ];
     }
 
     // Stage 4: Role-Specialized Squad Tasking (v1.5.4: supply raids, mech assault, tank-infantry pacing, rebel tunnels, bunkers)
     assignSquadOrders(intel) {
       const g = this.game;
+      const isLane = g.isLaneMode();
       const focus = intel.focusSector;
       const home = g.map.hqs[this.team];
-      const flankersAllowed = this.posture === 'FLANK_CUT' || (this.posture === 'ASSAULT' && Math.random() < this.profile.flankChance);
+      const flankersAllowed = !isLane && (this.posture === 'FLANK_CUT' || (this.posture === 'ASSAULT' && Math.random() < this.profile.flankChance));
       const plan = { deployment: [], arrows: [] };
 
       // Rebel AI digs team-owned flank tunnels (max 2)
@@ -1492,7 +1695,8 @@
         const myTunnels = g.tunnels.filter((t) => t.team === this.team);
         if (myTunnels.length < 2) {
           const tx = clamp(lerp(home.x, focus.x, 0.65) + rand(-65, 65), 140, WORLD_W - 140);
-          const ty = clamp(focus.y + (myTunnels.length === 0 ? -160 : 160), 100, WORLD_H - 100);
+          const tOff = isLane ? 92 : 160;
+          const ty = g.clampWorldY(focus.y + (myTunnels.length === 0 ? -tOff : tOff), 66);
           if (!myTunnels.some((t) => dist(t.x, t.y, tx, ty) < 140)) {
             g.supply[this.team] -= 45;
             g.tunnels.push({ id: g.nextId++, team: this.team, x: Math.round(tx), y: Math.round(ty) });
@@ -1514,9 +1718,9 @@
         for (const it of candidates) airdropTargets.set(it.sq.id, drop);
       }
 
-      // Pick supply-line raiders (veteran: 1, elite: 2, rebels +1) — fair FOW via enemy road network
+      // Pick supply-line raiders (veteran: 1, elite: 2, rebels +1) — fair FOW via enemy road network (off in lane mode)
       const raiderMap = new Map();
-      if (this.difficulty !== 'recruit' && intel.enemySupplyEdges.length > 0) {
+      if (!isLane && this.difficulty !== 'recruit' && intel.enemySupplyEdges.length > 0) {
         const desiredRaiders = (this.difficulty === 'elite' ? 2 : 1) + (this.factionId === 'rebels' ? 1 : 0);
         const edgePool = intel.enemySupplyEdges.slice().sort((a, b) => {
           const ma = a.pts[Math.floor(a.pts.length / 2)], mb = b.pts[Math.floor(b.pts.length / 2)];
@@ -1684,7 +1888,7 @@
             }
           }
           const safeX = lerp(home.x, focus.x, 0.45);
-          const safeY = clamp(focus.y + (this.team === BLUE ? 90 : -90), 110, WORLD_H - 110);
+          const safeY = g.clampWorldY(focus.y + (this.team === BLUE ? (isLane ? 56 : 90) : (isLane ? -56 : -90)), isLane ? 66 : 110);
           if (dist(c.x, c.y, safeX, safeY) > 95) g.moveSquad(sq, safeX, safeY);
           plan.deployment.push({ label: sq.label, role: '侦察校炮', target: focus.name });
           continue;
@@ -1694,7 +1898,7 @@
         if (sq.spec.role === 'aa') {
           const myTank = g.soldiers.find((s) => s.team === this.team && s.state === 'alive' && s.spec.isTank);
           const ax = myTank ? lerp(myTank.x, home.x, 0.18) : lerp(focus.x, home.x, 0.25);
-          const ay = myTank ? clamp(myTank.y + 38, 95, WORLD_H - 95) : clamp(focus.y - 45, 95, WORLD_H - 95);
+          const ay = myTank ? g.clampWorldY(myTank.y + 38, isLane ? 66 : 95) : g.clampWorldY(focus.y - 45, isLane ? 66 : 95);
           if (dist(c.x, c.y, ax, ay) > 90) g.moveSquad(sq, ax, ay);
           plan.deployment.push({ label: sq.label, role: '防空掩护', target: myTank ? '主力坦克' : focus.name });
           continue;
@@ -1705,7 +1909,7 @@
           const hasJob = g.soldiers.some((s) => s.team === this.team && (s.state === 'wounded_light' || s.state === 'wounded_critical'));
           if (!hasJob) {
             const backX = lerp(focus.x, home.x, 0.28);
-            const backY = clamp(focus.y + 40, 100, WORLD_H - 100);
+            const backY = g.clampWorldY(focus.y + 40, isLane ? 66 : 100);
             if (dist(c.x, c.y, backX, backY) > 90) g.moveSquad(sq, backX, backY);
           }
           plan.deployment.push({ label: sq.label, role: '随军救护', target: hasJob ? '抢救伤员' : '前线后方' });
@@ -1728,7 +1932,7 @@
           if (this.difficulty !== 'recruit' && (this.posture === 'DEFEND_FORTIFY' || intel.ownedSectors.length > 0) && myBunkers < MAX_FIELD_BUNKERS && g.supply[this.team] >= 95) {
             const holdSec = intel.ownedSectors[0] || focus;
             const bx = clamp(lerp(holdSec.x, this.team === BLUE ? WORLD_W : 0, 0.08) + rand(-35, 35), 110, WORLD_W - 110);
-            const by = clamp(holdSec.y + (myBunkers === 0 ? -42 : 42), 95, WORLD_H - 95);
+            const by = g.clampWorldY(holdSec.y + (myBunkers === 0 ? -52 : 52), 70);
             if (g.orderFieldBunker(sq, bx, by, false)) {
               plan.deployment.push({ label: sq.label, role: '修筑地堡', target: holdSec.name });
               plan.arrows.push({ kind: 'fortify', x1: c.x, y1: c.y, x2: bx, y2: by, label: '建地堡' });
@@ -1745,7 +1949,10 @@
 
         // DEFEND_FORTIFY: prioritize permanent/field bunkers, then buildings, then trenches
         if (this.posture === 'DEFEND_FORTIFY' && intel.ownedSectors.length > 0) {
-          const holdSec = intel.ownedSectors[combatIdx % intel.ownedSectors.length];
+          const laneSt = isLane ? g.getLaneFrontlineState() : null;
+          const holdSec = isLane && laneSt
+            ? (g.map.sectors[this.team === BLUE ? laneSt.blueDefendIdx : laneSt.redDefendIdx] || intel.ownedSectors[0])
+            : intel.ownedSectors[combatIdx % intel.ownedSectors.length];
           if (!sq.spec.armor && sq.type !== 'technical') {
             const bldg = g.map.buildings
               .filter((b) => b.state !== 'rubble' && b.occupants.length === 0 && dist(b.x + b.w / 2, b.y + b.h / 2, holdSec.x, holdSec.y) < 165)
@@ -1770,7 +1977,7 @@
             }
           }
           if (dist(c.x, c.y, holdSec.x, holdSec.y) > 125) {
-            g.moveSquad(sq, holdSec.x + rand(-40, 40), holdSec.y + rand(-40, 40));
+            g.moveSquad(sq, holdSec.x + rand(-40, 40), g.clampWorldY(holdSec.y + rand(-40, 40), 66));
           }
           plan.deployment.push({ label: sq.label, role: '固守据点', target: holdSec.name });
           combatIdx++;
@@ -1784,7 +1991,7 @@
           if (dTankFocus < dInfFocus + 55) {
             const angBack = angleTo(focus.x, focus.y, leadInfCenter.x, leadInfCenter.y);
             const sx = clamp(leadInfCenter.x + Math.cos(angBack) * 82, 80, WORLD_W - 80);
-            const sy = clamp(leadInfCenter.y + Math.sin(angBack) * 82, 80, WORLD_H - 80);
+            const sy = g.clampWorldY(leadInfCenter.y + Math.sin(angBack) * 82, 66);
             g.moveSquad(sq, sx, sy, 'move');
             plan.deployment.push({ label: sq.label, role: '步坦协同', target: '跟进先导步兵' });
             plan.arrows.push({ kind: 'main', x1: c.x, y1: c.y, x2: sx, y2: sy, label: '压阵' });
@@ -1795,7 +2002,7 @@
 
         // EXPAND / ASSAULT / FLANK_CUT assignment
         let targetSec = focus;
-        if (this.posture === 'EXPAND') {
+        if (this.posture === 'EXPAND' && !isLane) {
           const unowned = g.map.sectors.filter((s) => s.owner !== this.team);
           if (unowned.length > 0) targetSec = unowned[combatIdx % unowned.length];
         }
@@ -1979,6 +2186,7 @@
       this.userPickedMapSize = false;
       this.mapSeed = generateRandomSeed();
       this.baseTickets = MAP_SIZES.standard.tickets;
+      this.hqAssault = { blue: 0, red: 0 };
       this.tool = 'command'; // command | flank | ied | tunnel
       this.running = false;
       this.gameOver = false;
@@ -2056,8 +2264,50 @@
       return this.mode === 'grand';
     }
 
+    isLaneMode() {
+      return this.mode === 'lane';
+    }
+
     isTicketMode() {
       return this.mode !== 'defense';
+    }
+
+    getMapPreset(sizeId = this.mapSize, mode = this.mode) {
+      return getPresetForMode(sizeId, mode);
+    }
+
+    clampWorldY(y, pad = 56) {
+      const marginPad = this.isLaneMode() ? Math.max(pad, (this.map?.corridorMargin || 46) + 12) : pad;
+      return clamp(y, marginPad, Math.max(marginPad, WORLD_H - marginPad));
+    }
+
+    getLaneFrontlineState() {
+      if (!this.isLaneMode()) return null;
+      const secs = this.map?.sectors || [];
+      let blueTargetIdx = -1;
+      for (let i = 0; i < secs.length; i++) {
+        if (secs[i].owner !== BLUE) { blueTargetIdx = i; break; }
+      }
+      let redTargetIdx = -1;
+      for (let i = secs.length - 1; i >= 0; i--) {
+        if (secs[i].owner !== RED) { redTargetIdx = i; break; }
+      }
+      let blueDefendIdx = -1;
+      for (let i = secs.length - 1; i >= 0; i--) {
+        if (secs[i].owner === BLUE) { blueDefendIdx = i; break; }
+      }
+      let redDefendIdx = -1;
+      for (let i = 0; i < secs.length; i++) {
+        if (secs[i].owner === RED) { redDefendIdx = i; break; }
+      }
+      return {
+        blueTargetIdx,
+        redTargetIdx,
+        blueDefendIdx,
+        redDefendIdx,
+        blueCanHitHq: secs.length > 0 && blueTargetIdx === -1,
+        redCanHitHq: secs.length > 0 && redTargetIdx === -1
+      };
     }
 
     getMaxSquads(team = BLUE, forAi = false) {
@@ -2070,7 +2320,7 @@
     }
 
     syncMapMetaUI() {
-      const preset = MAP_SIZES[this.mapSize] || MAP_SIZES.standard;
+      const preset = this.getMapPreset();
       const seedEl = document.getElementById('minimap-seed');
       if (seedEl) seedEl.textContent = `${this.mapSeed} · ${preset.name}`;
       const tagEl = document.getElementById('seed-preview-tag');
@@ -2091,8 +2341,9 @@
       this.sfx.textOptIn = false;
       if (this.rosterOpen) this.setRosterOpen(false);
       this.rosterSelection = null;
-      const preset = applyMapDimensions(this.mapSize);
-      this.map = generateMap(this.mapSeed, preset.id);
+      const preset = applyMapDimensions(this.mapSize, this.mode);
+      this.map = generateMap(this.mapSeed, preset.id, this.mode);
+      this.hqAssault = { blue: 0, red: 0 };
       this.squads = [];
       this.soldiers = [];
       this.foxholes = [];
@@ -2189,6 +2440,14 @@
           { id: this.nextId++, team: BLUE, owner: BLUE, x: clamp(secB.x - 110, 120, WORLD_W - 120), y: clamp(secB.y - 35, 90, WORLD_H - 90), facing: 0, reinforced: true, trench: true, hp: 240, maxHp: 240, progress: 1 },
           { id: this.nextId++, team: BLUE, owner: BLUE, x: clamp(secB.x - 110, 120, WORLD_W - 120), y: clamp(secB.y + 35, 90, WORLD_H - 90), facing: 0, reinforced: true, trench: true, hp: 240, maxHp: 240, progress: 1 }
         );
+      } else if (this.isLaneMode()) {
+        const secs = this.map.sectors;
+        const midIdx = Math.floor(secs.length / 2);
+        secs.forEach((sec, idx) => {
+          if (idx < midIdx) { sec.owner = BLUE; sec.capture = 100; }
+          else if (idx > midIdx) { sec.owner = RED; sec.capture = -100; }
+          else { sec.owner = null; sec.capture = 0; }
+        });
       }
 
       const hqB = this.map.hqs.blue;
@@ -2199,9 +2458,14 @@
       blueInit.forEach((uType, idx) => {
         const col = Math.floor(idx / 4);
         const row = idx % 4;
-        const y = clamp(hqB.y - 165 + row * 108 + (col * 36 - (grand ? 18 : 0)), 110, WORLD_H - 110);
+        const y = this.isLaneMode()
+          ? this.clampWorldY(hqB.y + (row - 1.5) * 58, 64)
+          : clamp(hqB.y - 165 + row * 108 + (col * 36 - (grand ? 18 : 0)), 110, WORLD_H - 110);
         const sq = this.spawnSquad(BLUE, uType, spawnBaseX + (row % 2) * 38 + col * 68, y);
-        if (this.isTicketMode()) {
+        if (this.isLaneMode()) {
+          const midSec = this.map.sectors[Math.floor(this.map.sectors.length / 2)] || secB;
+          this.moveSquad(sq, lerp(hqB.x, midSec.x, 0.72) + (row % 2) * 28, this.clampWorldY(midSec.y + (row - 1.5) * 42, 64));
+        } else if (this.isTicketMode()) {
           const targetSec = this.map.sectors[idx % this.map.sectors.length] || secB;
           this.moveSquad(sq, lerp(hqB.x, targetSec.x, 0.72) + (row % 2) * 45 + col * 24, clamp(lerp(hqB.y, targetSec.y, 0.75) + (row - 1.5) * 42, 95, WORLD_H - 95));
         } else {
@@ -2215,10 +2479,17 @@
         redInit.forEach((uType, idx) => {
           const col = Math.floor(idx / 4);
           const row = idx % 4;
-          const y = clamp(hqR.y - 165 + row * 108 + (col * 36 - (grand ? 18 : 0)), 110, WORLD_H - 110);
+          const y = this.isLaneMode()
+            ? this.clampWorldY(hqR.y + (row - 1.5) * 58, 64)
+            : clamp(hqR.y - 165 + row * 108 + (col * 36 - (grand ? 18 : 0)), 110, WORLD_H - 110);
           const sq = this.spawnSquad(RED, uType, hqR.x - 125 - (row % 2) * 38 - col * 68, y);
-          const targetSec = this.map.sectors[this.map.sectors.length - 1 - (idx % this.map.sectors.length)] || secB;
-          this.moveSquad(sq, lerp(hqR.x, targetSec.x, 0.72) - (row % 2) * 45 - col * 24, clamp(lerp(hqR.y, targetSec.y, 0.75) + (row - 1.5) * 42, 95, WORLD_H - 95));
+          if (this.isLaneMode()) {
+            const midSec = this.map.sectors[Math.floor(this.map.sectors.length / 2)] || secB;
+            this.moveSquad(sq, lerp(hqR.x, midSec.x, 0.72) - (row % 2) * 28, this.clampWorldY(midSec.y + (row - 1.5) * 42, 64));
+          } else {
+            const targetSec = this.map.sectors[this.map.sectors.length - 1 - (idx % this.map.sectors.length)] || secB;
+            this.moveSquad(sq, lerp(hqR.x, targetSec.x, 0.72) - (row % 2) * 45 - col * 24, clamp(lerp(hqR.y, targetSec.y, 0.75) + (row - 1.5) * 42, 95, WORLD_H - 95));
+          }
         });
       } else {
         const redLead = FACTIONS[this.enemyFactionId]?.initial?.[0] || 'rifle';
@@ -2241,9 +2512,11 @@
       this.postTicker(
         this.mode === 'defense'
           ? `阵地死守开始（${preset.name}·${this.map.themeName}）：筹备布防并留意随机空投补给！`
-          : (grand
-            ? `大兵团作战开始（${preset.name}·${this.map.themeName}）：编制上限 30 支，种子 ${this.mapSeed}，全线推进抢空投！`
-            : `前线争夺开始（${preset.name}·${this.map.themeName}）：种子 ${this.mapSeed}，夺点压线并争抢空投加分！`)
+          : (this.isLaneMode()
+            ? `单线走廊开始（${preset.name}·${this.map.themeName}）：种子 ${this.mapSeed}，沿单线逐点推进，攻占当前交战点解锁下一防线！`
+            : (grand
+              ? `大兵团作战开始（${preset.name}·${this.map.themeName}）：编制上限 30 支，种子 ${this.mapSeed}，全线推进抢空投！`
+              : `前线争夺开始（${preset.name}·${this.map.themeName}）：种子 ${this.mapSeed}，夺点压线并争抢空投加分！`))
       );
     }
 
@@ -2577,7 +2850,15 @@
       const aspect = this.viewW / Math.max(1, this.viewH);
       const fitFull = Math.min(this.viewW / WORLD_W, this.viewH / WORLD_H);
       this.cam.minZoom = Math.max(0.24, fitFull * 0.92);
-      if (aspect < 0.85) {
+      if (this.isLaneMode()) {
+        const fitH = this.viewH / WORLD_H;
+        const fitW = this.viewW / WORLD_W;
+        this.cam.zoom = aspect < 0.85
+          ? clamp(Math.max(fitH * 0.72, 0.72), this.cam.minZoom, 1.25)
+          : clamp(Math.min(fitW * 1.02, fitH * 0.94), this.cam.minZoom, 1.25);
+        this.cam.x = Math.round(WORLD_W * 0.50);
+        this.cam.y = Math.round(WORLD_H * 0.50);
+      } else if (aspect < 0.85) {
         this.cam.zoom = clamp(Math.max(fitFull * 1.48, 0.54), this.cam.minZoom, 1.2);
         this.cam.x = Math.round(WORLD_W * (this.mode === 'defense' ? 0.38 : 0.34));
         this.cam.y = Math.round(WORLD_H * 0.50);
@@ -2950,10 +3231,10 @@
       sq.waypoints = waypoints.slice();
       if (sq.waypoints.length > 0) {
         sq.anchorX = clamp(sq.waypoints[0].x, 50, WORLD_W - 50);
-        sq.anchorY = clamp(sq.waypoints[0].y, 50, WORLD_H - 50);
+        sq.anchorY = this.clampWorldY(sq.waypoints[0].y, 50);
       } else {
         sq.anchorX = clamp(tx, 50, WORLD_W - 50);
-        sq.anchorY = clamp(ty, 50, WORLD_H - 50);
+        sq.anchorY = this.clampWorldY(ty, 50);
       }
       sq.order = order;
       sq.targetSquadId = targetSquadId;
@@ -3163,6 +3444,23 @@
 
     // --- UI Binding ---
     bindUI() {
+      const syncModeUI = () => {
+        const info = MODE_BRIEFS[this.mode] || MODE_BRIEFS.frontlines;
+        const bar = document.getElementById('mode-brief-bar');
+        const txt = document.getElementById('mode-brief-text');
+        const chips = document.getElementById('mode-brief-chips');
+        if (bar) bar.dataset.mode = this.mode;
+        if (txt) txt.textContent = info.summary;
+        if (chips) {
+          chips.innerHTML = info.chips.map((c) => `<span>${escapeHtml(c)}</span>`).join('');
+        }
+        document.querySelectorAll('#map-size-picker .diff-btn').forEach((b) => {
+          const sz = b.dataset.size;
+          if (sz && info.sizeLabels?.[sz]) b.textContent = info.sizeLabels[sz];
+        });
+        this.syncMapMetaUI();
+      };
+
       document.querySelectorAll('#mode-picker .seg-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
           document.querySelectorAll('#mode-picker .seg-btn').forEach((b) => b.classList.remove('active'));
@@ -3171,10 +3469,14 @@
           if (this.mode === 'grand' && !this.userPickedMapSize) {
             this.mapSize = 'large';
             document.querySelectorAll('#map-size-picker .diff-btn').forEach((b) => b.classList.toggle('active', b.dataset.size === 'large'));
-            this.syncMapMetaUI();
+          } else if (this.mode === 'lane' && !this.userPickedMapSize) {
+            this.mapSize = 'standard';
+            document.querySelectorAll('#map-size-picker .diff-btn').forEach((b) => b.classList.toggle('active', b.dataset.size === 'standard'));
           }
+          syncModeUI();
         });
       });
+      syncModeUI();
 
       document.querySelectorAll('#faction-picker .faction-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -3715,7 +4017,7 @@
         return false;
       }
       const targetX = clamp(tx, 90, WORLD_W - 90);
-      const targetY = clamp(ty, 85, WORLD_H - 85);
+      const targetY = this.clampWorldY(ty, this.isLaneMode() ? 66 : 85);
       let sumX = 0, sumY = 0;
       for (const sq of candidates) {
         const c = this.getSquadCenter(sq);
@@ -3726,8 +4028,9 @@
       const distAvg = dist(avgX, avgY, targetX, targetY);
       const stageDist = Math.min(200, Math.max(95, distAvg * 0.45));
       const stageX = clamp(targetX - Math.cos(angToTarget) * stageDist, 90, WORLD_W - 90);
-      const stageY = clamp(targetY - Math.sin(angToTarget) * stageDist, 85, WORLD_H - 85);
+      const stageY = this.clampWorldY(targetY - Math.sin(angToTarget) * stageDist, this.isLaneMode() ? 66 : 85);
       const perp = angToTarget + Math.PI / 2;
+      const latScale = this.isLaneMode() ? 0.5 : 1;
 
       let infIdx = 0, overwatchIdx = 0;
       const squadIds = [];
@@ -3738,31 +4041,31 @@
         if (sq.type === 'mg' || sq.spec.role === 'at' || sq.spec.role === 'recon') {
           sq.tacRole = 'overwatch';
           const side = (overwatchIdx++ % 2 === 0) ? -1 : 1;
-          const ox = clamp(targetX - Math.cos(angToTarget) * 165 + Math.cos(perp) * 78 * side, 70, WORLD_W - 70);
-          const oy = clamp(targetY - Math.sin(angToTarget) * 165 + Math.sin(perp) * 78 * side, 70, WORLD_H - 70);
+          const ox = clamp(targetX - Math.cos(angToTarget) * 165 + Math.cos(perp) * 78 * latScale * side, 70, WORLD_W - 70);
+          const oy = this.clampWorldY(targetY - Math.sin(angToTarget) * 165 + Math.sin(perp) * 78 * latScale * side, 70);
           this.moveSquad(sq, ox, oy, 'move');
         } else if (sq.spec.isTank) {
           sq.tacRole = 'armor_support';
           const ax = clamp(stageX - Math.cos(angToTarget) * 58, 70, WORLD_W - 70);
-          const ay = clamp(stageY - Math.sin(angToTarget) * 58, 70, WORLD_H - 70);
+          const ay = this.clampWorldY(stageY - Math.sin(angToTarget) * 58, 70);
           this.moveSquad(sq, ax, ay, 'move');
         } else if (sq.spec.canCarry) {
           sq.tacRole = 'mech';
-          const mx = clamp(stageX + Math.cos(perp) * 65, 70, WORLD_W - 70);
-          const my = clamp(stageY + Math.sin(perp) * 65, 70, WORLD_H - 70);
+          const mx = clamp(stageX + Math.cos(perp) * 65 * latScale, 70, WORLD_W - 70);
+          const my = this.clampWorldY(stageY + Math.sin(perp) * 65 * latScale, 70);
           this.moveSquad(sq, mx, my, 'move');
         } else if (sq.spec.role === 'medic' || sq.spec.role === 'aa') {
           sq.tacRole = 'support_tail';
           const sx = clamp(stageX - Math.cos(angToTarget) * 115, 70, WORLD_W - 70);
-          const sy = clamp(stageY - Math.sin(angToTarget) * 115, 70, WORLD_H - 70);
+          const sy = this.clampWorldY(stageY - Math.sin(angToTarget) * 115, 70);
           this.moveSquad(sq, sx, sy, 'move');
         } else {
           const isFlank = (infIdx % 2 === 1);
           sq.tacRole = isFlank ? 'flank' : 'vanguard';
           const side = infIdx % 4 === 1 ? 1 : -1;
           infIdx++;
-          const sx = clamp(stageX + Math.cos(perp) * (isFlank ? 68 * side : 18 * side), 70, WORLD_W - 70);
-          const sy = clamp(stageY + Math.sin(perp) * (isFlank ? 68 * side : 18 * side), 70, WORLD_H - 70);
+          const sx = clamp(stageX + Math.cos(perp) * (isFlank ? 68 * latScale * side : 18 * side), 70, WORLD_W - 70);
+          const sy = this.clampWorldY(stageY + Math.sin(perp) * (isFlank ? 68 * latScale * side : 18 * side), 70);
           this.moveSquad(sq, sx, sy, 'move');
         }
       }
@@ -3827,27 +4130,28 @@
                   sq.smokesLeft--;
                   op.smokedIds.push(sq.id);
                   const smX = clamp(lerp(c.x, op.tx, 0.52), 55, WORLD_W - 55);
-                  const smY = clamp(lerp(c.y, op.ty, 0.52), 55, WORLD_H - 55);
+                  const smY = this.clampWorldY(lerp(c.y, op.ty, 0.52), 55);
                   this.spawnSmoke(smX, smY, 64, 9.0);
                   smokeCount++;
                   const spk = this.getAliveSoldiers(sq)[0];
                   if (spk) this.setThought(spk, '掩护发烟', 1.8);
                 }
-                this.moveSquad(sq, op.tx + rand(-24, 24), op.ty + rand(-24, 24), 'move');
+                this.moveSquad(sq, op.tx + rand(-24, 24), this.clampWorldY(op.ty + rand(-24, 24), 66), 'move');
               } else if (sq.tacRole === 'flank' || sq.tacRole === 'mech') {
+                const latOff = this.isLaneMode() ? 46 : 115;
                 const wp = {
-                  x: clamp(lerp(op.stageX, op.tx, 0.55) + Math.cos(perp) * 115 * flankSign, 70, WORLD_W - 70),
-                  y: clamp(lerp(op.stageY, op.ty, 0.55) + Math.sin(perp) * 115 * flankSign, 70, WORLD_H - 70)
+                  x: clamp(lerp(op.stageX, op.tx, 0.55) + Math.cos(perp) * latOff * flankSign, 70, WORLD_W - 70),
+                  y: this.clampWorldY(lerp(op.stageY, op.ty, 0.55) + Math.sin(perp) * latOff * flankSign, 70)
                 };
                 flankSign = -flankSign;
-                this.moveSquad(sq, op.tx + rand(-24, 24), op.ty + rand(-24, 24), 'move', null, null, [wp, { x: op.tx, y: op.ty }]);
+                this.moveSquad(sq, op.tx + rand(-24, 24), this.clampWorldY(op.ty + rand(-24, 24), 66), 'move', null, null, [wp, { x: op.tx, y: op.ty }]);
               } else if (sq.tacRole === 'armor_support') {
                 const txA = clamp(op.tx - Math.cos(op.ang) * 80, 70, WORLD_W - 70);
-                const tyA = clamp(op.ty - Math.sin(op.ang) * 80, 70, WORLD_H - 70);
+                const tyA = this.clampWorldY(op.ty - Math.sin(op.ang) * 80, 70);
                 this.moveSquad(sq, txA, tyA, 'move');
               } else if (sq.tacRole === 'support_tail') {
                 const txS = clamp(op.tx - Math.cos(op.ang) * 115, 70, WORLD_W - 70);
-                const tyS = clamp(op.ty - Math.sin(op.ang) * 115, 70, WORLD_H - 70);
+                const tyS = this.clampWorldY(op.ty - Math.sin(op.ang) * 115, 70);
                 this.moveSquad(sq, txS, tyS, 'move');
               }
             }
@@ -3983,7 +4287,7 @@
         return false;
       }
       const tx = clamp(wx, 85, WORLD_W - 85);
-      const ty = clamp(wy, 75, WORLD_H - 75);
+      const ty = this.clampWorldY(wy, 75);
       if (this.map.buildings.some((b) => b.state !== 'rubble' && dist(b.x + b.w / 2, b.y + b.h / 2, tx, ty) < 48)) {
         if (fromPlayer) this.postTicker('目标位置过近其他建筑/堡垒，请换处空地');
         return false;
@@ -4468,7 +4772,8 @@
     // --- Local Browser Save / Load System ---
     serializeState() {
       return {
-        version: '1.5.9',
+        version: '1.5.10',
+        hqAssault: { ...(this.hqAssault || { blue: 0, red: 0 }) },
         coordinatedOps: Object.fromEntries([BLUE, RED].map((team) => {
           const op = this.coordinatedOps[team];
           return [team, op ? { ...op, squadIds: op.squadIds.slice(), smokedIds: (op.smokedIds || []).slice() } : null];
@@ -4608,14 +4913,15 @@
         this.postTicker('该存档槽为空或已损坏', 'event', '存档');
         return false;
       }
-      this.mapSize = (data.mapSize && MAP_SIZES[data.mapSize]) ? data.mapSize : 'standard';
+      this.mode = data.mode || 'frontlines';
+      this.mapSize = (data.mapSize && (MAP_SIZES[data.mapSize] || LANE_MAP_SIZES[data.mapSize])) ? data.mapSize : 'standard';
       this.mapSeed = data.mapSeed ? String(data.mapSeed).toUpperCase() : 'CLASSIC';
-      const preset = applyMapDimensions(this.mapSize);
-      this.map = generateMap(this.mapSeed, this.mapSize);
+      const preset = applyMapDimensions(this.mapSize, this.mode);
+      this.map = generateMap(this.mapSeed, this.mapSize, this.mode);
+      this.hqAssault = { blue: Number(data.hqAssault?.blue) || 0, red: Number(data.hqAssault?.red) || 0 };
       this.influenceGrid = new Float32Array(GRID_COLS * GRID_ROWS);
       this.visionGrid = new Uint8Array(VIS_COLS * VIS_ROWS);
       this.baseTickets = data.baseTickets || preset.tickets;
-      this.mode = data.mode || 'frontlines';
       this.playerFactionId = data.playerFactionId || 'west';
       this.enemyFactionId = data.enemyFactionId || (this.playerFactionId === 'west' ? 'east' : 'west');
       this.difficulty = data.difficulty || 'veteran';
@@ -4858,8 +5164,8 @@
           const dtStr = new Date(data.savedAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
           const modeInfo = data.mode === 'defense'
             ? `波次${data.wave || 0}/6`
-            : `${data.mode === 'grand' ? '大兵团·' : ''}票${Math.ceil(data.tickets?.blue || 0)}:${Math.ceil(data.tickets?.red || 0)}`;
-          const mapTag = `${MAP_SIZES[data.mapSize]?.name || '标准'}/${data.mapSeed || 'CLASSIC'}`;
+            : `${data.mode === 'grand' ? '大兵团·' : (data.mode === 'lane' ? '单线·' : '')}票${Math.ceil(data.tickets?.blue || 0)}:${Math.ceil(data.tickets?.red || 0)}`;
+          const mapTag = `${getPresetForMode(data.mapSize, data.mode).name}/${data.mapSeed || 'CLASSIC'}`;
           meta.textContent = `${facName} · ${modeInfo} · ${mapTag} · ${formatClock(data.elapsed)} · ${dtStr}`;
         } else {
           meta.textContent = '空槽位';
@@ -5563,7 +5869,10 @@
 
     updateSectors(dt) {
       let blueHeld = 0, redHeld = 0, blueConnCount = 0;
-      for (const sec of this.map.sectors) {
+      const laneInit = this.getLaneFrontlineState();
+      const totalSecs = this.map.sectors.length;
+      for (let idx = 0; idx < totalSecs; idx++) {
+        const sec = this.map.sectors[idx];
         let bCount = 0, rCount = 0;
         for (const s of this.soldiers) {
           if (s.state !== 'alive' || s.embarked) continue;
@@ -5574,7 +5883,13 @@
         }
         const prev = sec.owner;
         if (bCount !== rCount) {
-          sec.capture = clamp(sec.capture + Math.sign(bCount - rCount) * Math.min(3.5, Math.abs(bCount - rCount)) * 6.5 * dt, -100, 100);
+          const bluePushing = bCount > rCount;
+          const allowCap = !laneInit
+            || (bluePushing && (idx === laneInit.blueTargetIdx || (sec.owner === BLUE && sec.capture < 100)))
+            || (!bluePushing && (idx === laneInit.redTargetIdx || (sec.owner === RED && sec.capture > -100)));
+          if (allowCap) {
+            sec.capture = clamp(sec.capture + Math.sign(bCount - rCount) * Math.min(3.5, Math.abs(bCount - rCount)) * 6.5 * dt, -100, 100);
+          }
         }
         if (sec.capture >= 100) sec.owner = BLUE;
         else if (sec.capture <= -100) sec.owner = RED;
@@ -5585,6 +5900,14 @@
           const cutWarning = sec.owner === BLUE && !sec.connected.blue ? '（⚠ 公路尚未与 HQ 连通）' : '';
           this.postTicker(`🚩 据点易主：「${sec.name}」已被${sec.owner === BLUE ? '我军' : '敌军'}占领${cutWarning}`, 'event', '战况', sec.owner === RED);
           this.sfx.play('pencil');
+          if (laneInit) {
+            const laneNow = this.getLaneFrontlineState();
+            if (sec.owner === BLUE && laneNow.blueCanHitHq) {
+              this.postTicker('⚡ 全线突破！已打通单线走廊，立即冲锋夺取敌方HQ！', 'event', '预警');
+            } else if (sec.owner === RED && laneNow.redCanHitHq) {
+              this.postTicker('⚠️ 危急！敌军打通全部防线，正在直扑我方HQ！', 'event', '预警', true);
+            }
+          }
         }
         if (sec.owner === BLUE) {
           blueHeld++;
@@ -5602,8 +5925,39 @@
       this.supply.red = Math.min(maxSup, this.supply.red + (4.2 + redHeld * 2.2) * redMult * econMult * dt);
 
       if (this.isTicketMode()) {
-        if (blueHeld > redHeld) this.tickets.red = Math.max(0, this.tickets.red - (blueHeld - redHeld) * 0.42 * dt);
-        else if (redHeld > blueHeld) this.tickets.blue = Math.max(0, this.tickets.blue - (redHeld - blueHeld) * 0.38 * dt);
+        const blueFullMult = (laneInit && blueHeld === totalSecs) ? 1.8 : 1.0;
+        const redFullMult = (laneInit && redHeld === totalSecs) ? 1.8 : 1.0;
+        if (blueHeld > redHeld) this.tickets.red = Math.max(0, this.tickets.red - (blueHeld - redHeld) * 0.42 * blueFullMult * dt);
+        else if (redHeld > blueHeld) this.tickets.blue = Math.max(0, this.tickets.blue - (redHeld - blueHeld) * 0.38 * redFullMult * dt);
+      }
+
+      if (laneInit && !this.gameOver) {
+        if (!this.hqAssault) this.hqAssault = { blue: 0, red: 0 };
+        const laneNow = this.getLaneFrontlineState();
+        const checkHq = (hq, attackerTeam, key) => {
+          let att = 0, def = 0;
+          for (const s of this.soldiers) {
+            if (s.state !== 'alive' || s.embarked) continue;
+            if (dist(s.x, s.y, hq.x, hq.y) <= 115) {
+              if (s.team === attackerTeam) att += s.spec.armor ? 2 : 1;
+              else def += s.spec.armor ? 2 : 1;
+            }
+          }
+          if (att > def) this.hqAssault[key] = clamp(this.hqAssault[key] + Math.min(3.5, att - def) * 7.5 * dt, 0, 100);
+          else this.hqAssault[key] = Math.max(0, this.hqAssault[key] - 8 * dt);
+        };
+        if (laneNow.blueCanHitHq) {
+          checkHq(this.map.hqs.red, BLUE, 'red');
+          if (this.hqAssault.red >= 100) this.finishGame(true, '沿单线走廊直捣敌方指挥部，全线击溃！');
+        } else {
+          this.hqAssault.red = Math.max(0, this.hqAssault.red - 10 * dt);
+        }
+        if (laneNow.redCanHitHq && !this.gameOver) {
+          checkHq(this.map.hqs.blue, RED, 'blue');
+          if (this.hqAssault.blue >= 100) this.finishGame(false, '单线防线全面失守，我方指挥部沦陷。');
+        } else {
+          this.hqAssault.blue = Math.max(0, this.hqAssault.blue - 10 * dt);
+        }
       }
     }
 
@@ -5810,11 +6164,17 @@
       let x = forcedX;
       let y = forcedY;
       if (x === null || y === null) {
-        x = WORLD_W * 0.5;
+        const laneSt = this.getLaneFrontlineState();
+        const frontSec = laneSt && laneSt.blueTargetIdx >= 0 ? this.map.sectors[laneSt.blueTargetIdx] : null;
+        x = frontSec ? frontSec.x : WORLD_W * 0.5;
         y = WORLD_H * 0.5;
         for (let attempt = 0; attempt < 15; attempt++) {
-          const cx = rand(WORLD_W * 0.28, WORLD_W * 0.72);
-          const cy = rand(WORLD_H * 0.16, WORLD_H * 0.84);
+          const cx = frontSec
+            ? clamp(frontSec.x + rand(-180, 180), 220, WORLD_W - 220)
+            : rand(WORLD_W * 0.28, WORLD_W * 0.72);
+          const cy = this.isLaneMode()
+            ? this.clampWorldY(WORLD_H * 0.5 + rand(-90, 90), 70)
+            : rand(WORLD_H * 0.16, WORLD_H * 0.84);
           const hitBldg = this.map.buildings.some((b) => cx > b.x - 28 && cx < b.x + b.w + 28 && cy > b.y - 28 && cy < b.y + b.h + 28);
           const nearHq = dist(cx, cy, this.map.hqs.blue.x, this.map.hqs.blue.y) < 160 || dist(cx, cy, this.map.hqs.red.x, this.map.hqs.red.y) < 160;
           const nearDrop = this.airdrops.some((d) => dist(cx, cy, d.x, d.y) < 180);
@@ -5843,7 +6203,7 @@
     }
 
     updateAirdrops(dt) {
-      const preset = MAP_SIZES[this.mapSize] || MAP_SIZES.standard;
+      const preset = this.getMapPreset();
       this.airdropTimer -= dt;
       if (this.airdropTimer <= 0) {
         this.spawnAirdrop();
@@ -6961,6 +7321,10 @@
         }
       }
 
+      if (this.isLaneMode()) {
+        s.y = this.clampWorldY(s.y, 50);
+      }
+
       // Combat Engagement (respects Ammo, Elevation & Bunker Range Bonus!)
       s.fireTimer -= dt; s.atTimer -= dt;
       if (sq.ammo <= 0) {
@@ -7478,7 +7842,7 @@
     finishGame(victory, message) {
       this.gameOver = true; this.running = false;
       this.sfx.stop();
-      const preset = MAP_SIZES[this.mapSize] || MAP_SIZES.standard;
+      const preset = this.getMapPreset();
       document.getElementById('result-stamp').textContent = victory ? '战役胜利' : '防线失守';
       document.getElementById('result-title').textContent = victory ? '作战成功' : '作战失败';
       document.getElementById('result-sub').textContent = `${message}（${preset.name}·${this.map.themeName || ''}·种子 ${this.mapSeed}）`;
@@ -7566,6 +7930,45 @@
     }
 
     drawTopoLayer(ctx) {
+      if (this.map.isLane) {
+        const margin = this.map.corridorMargin || 46;
+        const bands = [[0, margin], [WORLD_H - margin, WORLD_H]];
+        ctx.save();
+        for (const [y0, y1] of bands) {
+          ctx.fillStyle = 'rgba(72, 60, 44, 0.14)';
+          ctx.fillRect(0, y0, WORLD_W, y1 - y0);
+          ctx.strokeStyle = 'rgba(72, 60, 44, 0.22)';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          for (let x = -y1; x < WORLD_W + y1; x += 22) {
+            ctx.moveTo(x, y0);
+            ctx.lineTo(x + (y1 - y0), y1);
+          }
+          ctx.stroke();
+        }
+        ctx.strokeStyle = 'rgba(35, 32, 27, 0.72)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, margin); ctx.lineTo(WORLD_W, margin);
+        ctx.moveTo(0, WORLD_H - margin); ctx.lineTo(WORLD_W, WORLD_H - margin);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(110, 92, 65, 0.45)';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([8, 6]);
+        ctx.beginPath();
+        ctx.moveTo(0, margin + 4); ctx.lineTo(WORLD_W, margin + 4);
+        ctx.moveTo(0, WORLD_H - margin - 4); ctx.lineTo(WORLD_W, WORLD_H - margin - 4);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = 'rgba(65, 53, 38, 0.55)';
+        ctx.font = 'bold 10px sans-serif';
+        ctx.textAlign = 'center';
+        for (let x = 240; x < WORLD_W - 120; x += 420) {
+          ctx.fillText('禁行边界 · 单线平地走廊', x, margin / 2 + 4);
+          ctx.fillText('禁行边界 · 无绕后包抄', x, WORLD_H - margin / 2 + 4);
+        }
+        ctx.restore();
+      }
       ctx.strokeStyle = COLORS.inkGrid; ctx.lineWidth = 1;
       ctx.beginPath();
       for (let x = 160; x < WORLD_W; x += 160) { ctx.moveTo(x, 0); ctx.lineTo(x, WORLD_H); }
@@ -7624,10 +8027,28 @@
         }
         ctx.restore();
       }
+      const laneSt = this.getLaneFrontlineState();
       for (const team of [BLUE, RED]) {
         const hq = this.map.hqs[team];
         const col = team === BLUE ? COLORS.blue : COLORS.red;
         ctx.save();
+        if (laneSt && ((team === RED && laneSt.blueCanHitHq) || (team === BLUE && laneSt.redCanHitHq))) {
+          const pulse = 0.55 + 0.35 * Math.sin(this.elapsed * 7);
+          const prog = clamp((this.hqAssault?.[team] || 0) / 100, 0, 1);
+          ctx.strokeStyle = team === RED ? `rgba(242, 182, 50, ${pulse})` : `rgba(181, 51, 40, ${pulse})`;
+          ctx.lineWidth = 3;
+          ctx.setLineDash([9, 5]);
+          ctx.beginPath(); ctx.arc(hq.x, hq.y, 115, 0, Math.PI * 2); ctx.stroke();
+          ctx.setLineDash([]);
+          if (prog > 0.01) {
+            ctx.strokeStyle = team === RED ? COLORS.blue : COLORS.red;
+            ctx.lineWidth = 5;
+            ctx.beginPath(); ctx.arc(hq.x, hq.y, 119, -Math.PI / 2, -Math.PI / 2 + prog * Math.PI * 2); ctx.stroke();
+          }
+          ctx.fillStyle = team === RED ? COLORS.blue : COLORS.red;
+          ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText(team === RED ? `突破敌HQ ${Math.round(prog * 100)}%` : `HQ告急 ${Math.round(prog * 100)}%`, hq.x, hq.y - 32);
+        }
         ctx.fillStyle = team === BLUE ? 'rgba(30,90,150,0.12)' : 'rgba(181,51,40,0.12)';
         ctx.strokeStyle = col; ctx.lineWidth = 2;
         ctx.fillRect(hq.x - 28, hq.y - 22, 56, 44); ctx.strokeRect(hq.x - 28, hq.y - 22, 56, 44);
@@ -7648,24 +8069,37 @@
     }
 
     drawSectors(ctx) {
-      for (const sec of this.map.sectors) {
+      const laneSt = this.getLaneFrontlineState();
+      this.map.sectors.forEach((sec, idx) => {
         const col = sec.owner === BLUE ? COLORS.blue : (sec.owner === RED ? COLORS.red : COLORS.inkSoft);
+        const isActiveLane = laneSt ? (idx === laneSt.blueTargetIdx || idx === laneSt.redTargetIdx) : false;
+        const isLockedLane = laneSt ? !isActiveLane : false;
         ctx.save();
-        ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.setLineDash([8, 6]);
+        if (isLockedLane) ctx.globalAlpha = 0.68;
+        ctx.strokeStyle = col; ctx.lineWidth = isActiveLane ? 2.6 : 2; ctx.setLineDash([8, 6]);
         ctx.beginPath(); ctx.arc(sec.x, sec.y, sec.radius, 0, Math.PI * 2); ctx.stroke();
         ctx.setLineDash([]);
+        if (isActiveLane) {
+          const pulse = 0.45 + 0.45 * Math.sin(this.elapsed * 6);
+          ctx.strokeStyle = `rgba(242, 182, 50, ${pulse})`;
+          ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.arc(sec.x, sec.y, sec.radius + 9, 0, Math.PI * 2); ctx.stroke();
+        }
         if (Math.abs(sec.capture) > 2) {
           ctx.strokeStyle = sec.capture > 0 ? COLORS.blue : COLORS.red; ctx.lineWidth = 4;
           ctx.beginPath(); ctx.arc(sec.x, sec.y, sec.radius + 4, -Math.PI / 2, -Math.PI / 2 + (Math.abs(sec.capture) / 100) * Math.PI * 2); ctx.stroke();
         }
-        const tag = (sec.owner === BLUE && !sec.connected.blue) ? `${sec.name} 断线` : sec.name;
-        ctx.fillStyle = 'rgba(248, 243, 230, 0.9)'; ctx.strokeStyle = col; ctx.lineWidth = 1.4;
-        const bw = tag.length * 10 + 18;
-        ctx.fillRect(sec.x - bw / 2, sec.y - sec.radius - 20, bw, 18); ctx.strokeRect(sec.x - bw / 2, sec.y - sec.radius - 20, bw, 18);
+        let tag = (sec.owner === BLUE && !sec.connected.blue) ? `${sec.name} 断线` : sec.name;
+        if (isActiveLane) tag = `${tag} ⚔交战`;
+        else if (isLockedLane) tag = `${tag} 🔒`;
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = 'rgba(248, 243, 230, 0.92)'; ctx.strokeStyle = isActiveLane ? '#c78b20' : col; ctx.lineWidth = isActiveLane ? 1.8 : 1.4;
+        const bw = tag.length * 10 + 20;
+        ctx.fillRect(sec.x - bw / 2, sec.y - sec.radius - 22, bw, 19); ctx.strokeRect(sec.x - bw / 2, sec.y - sec.radius - 22, bw, 19);
         ctx.fillStyle = col; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
-        ctx.fillText(tag, sec.x, sec.y - sec.radius - 7);
+        ctx.fillText(tag, sec.x, sec.y - sec.radius - 8);
         ctx.restore();
-      }
+      });
     }
 
     drawTunnels(ctx) {
@@ -9306,7 +9740,7 @@
         btn.classList.toggle('active', this.textMode);
       }
       if (typeof document !== 'undefined') {
-        document.title = this.textMode ? '项目进度备忘 · 实时同步' : 'Defilade · 纸上战线 v1.5.9';
+        document.title = this.textMode ? '项目进度备忘 · 实时同步' : 'Defilade · 纸上战线 v1.5.10';
       }
       const cmdOpen = this.cmdViewMode !== 'off';
       document.getElementById('commander-drawer')?.classList.toggle('hidden', this.textMode || !cmdOpen);
@@ -9466,10 +9900,13 @@
         return;
       }
       if (act === 'coordinated-assault' || act === 'rally-all') {
-        const targetSec = this.map.sectors.find((s) => s.id === 'B' && s.owner !== BLUE)
-          || this.map.sectors.find((s) => s.owner !== BLUE)
-          || this.map.sectors.find((s) => s.id === 'B')
-          || this.map.sectors[0];
+        const laneSt = this.getLaneFrontlineState();
+        const targetSec = laneSt
+          ? (laneSt.blueTargetIdx >= 0 ? this.map.sectors[laneSt.blueTargetIdx] : null)
+          : (this.map.sectors.find((s) => s.id === 'B' && s.owner !== BLUE)
+            || this.map.sectors.find((s) => s.owner !== BLUE)
+            || this.map.sectors.find((s) => s.id === 'B')
+            || this.map.sectors[0]);
         const tx = targetSec ? targetSec.x : this.map.hqs.red.x;
         const ty = targetSec ? targetSec.y : this.map.hqs.red.y;
         this.orderCoordinatedAssault(BLUE, tx, ty, true);
@@ -9495,7 +9932,11 @@
         return;
       }
 
-      if (act === 'move-sector' || act === 'flank-sector') {
+      if (act === 'assault-enemy-hq') {
+        this.issueSquadMove(sel, this.map.hqs.red.x, this.map.hqs.red.y, 'move');
+        this.postTicker(`${sel.label} 正在向敌方 HQ 发起最终突破！`);
+        this.sfx.play('pencil');
+      } else if (act === 'move-sector' || act === 'flank-sector') {
         const sec = this.map.sectors.find((s) => s.id === data.id);
         if (!sec) return;
         if (act === 'flank-sector') {
@@ -9524,7 +9965,7 @@
         }
       } else if (act === 'scout-ghost') {
         const gx = clamp(Number(data.x) || WORLD_W * 0.5, 60, WORLD_W - 60);
-        const gy = clamp(Number(data.y) || WORLD_H * 0.5, 60, WORLD_H - 60);
+        const gy = this.clampWorldY(Number(data.y) || WORLD_H * 0.5, 60);
         this.issueSquadMove(sel, gx, gy, 'move');
         this.postTicker(`${sel.label} 正在前往残影坐标 (${worldToGridCode(gx, gy)}) 侦察`);
       } else if (act === 'context-action') {
@@ -9652,8 +10093,8 @@
       const stage = document.getElementById('text-stage');
       if (!stage) return;
 
-      const preset = MAP_SIZES[this.mapSize] || MAP_SIZES.standard;
-      const modeName = this.mode === 'grand' ? '大兵团' : (this.mode === 'defense' ? '阵地死守' : '前线争夺');
+      const preset = this.getMapPreset();
+      const modeName = this.mode === 'grand' ? '大兵团' : (this.mode === 'defense' ? '阵地死守' : (this.mode === 'lane' ? '单线走廊' : '前线争夺'));
       const themeName = this.map?.themeName || '标准地形';
       const copilotTxt = this.copilot && this.blueCommander
         ? ` · 托管:${POSTURE_LABELS[this.blueCommander.posture] || '开局抢点'}`
@@ -9666,7 +10107,8 @@
 
       // 1. Sectors & Airdrops
       let blueSec = 0, redSec = 0, neuSec = 0;
-      const secRows = (this.map?.sectors || []).map((s) => {
+      const laneSt = this.getLaneFrontlineState();
+      const secRows = (this.map?.sectors || []).map((s, idx) => {
         if (s.owner === BLUE) blueSec++;
         else if (s.owner === RED) redSec++;
         else neuSec++;
@@ -9674,18 +10116,35 @@
         const ownCls = s.owner === BLUE ? 'own-blue' : (s.owner === RED ? 'own-red' : '');
         const capTxt = (s.capture > -99 && s.capture < 99 && Math.abs(s.capture) >= 5) ? ` ${Math.round(s.capture)}%` : '';
         const cutTxt = (s.owner === BLUE && !s.connected?.blue) ? '<span class="ts-tag warn">断补</span>' : '';
+        const isActiveLane = laneSt ? (idx === laneSt.blueTargetIdx || idx === laneSt.redTargetIdx) : false;
+        const laneTag = laneSt ? (isActiveLane ? '<span class="ts-tag drop">交战</span>' : '<span class="ts-tag slow">锁定</span>') : '';
+        const flankBtn = laneSt ? '' : `<button class="ts-btn" type="button" data-act="flank-sector" data-id="${escapeHtml(s.id)}">包抄</button>`;
         return `<div class="ts-row">
           <div class="ts-row-main">
             <strong>[${escapeHtml(s.id)}] ${escapeHtml(s.name)}</strong>
             <span class="ts-sub num">(${worldToGridCode(s.x, s.y)})</span>
-            <span class="ts-tag ${ownCls}">${ownTxt}${capTxt}</span>${cutTxt}
+            <span class="ts-tag ${ownCls}">${ownTxt}${capTxt}</span>${cutTxt}${laneTag}
           </div>
           <div class="ts-row-acts">
             <button class="ts-btn" type="button" data-act="move-sector" data-id="${escapeHtml(s.id)}">推进</button>
-            <button class="ts-btn" type="button" data-act="flank-sector" data-id="${escapeHtml(s.id)}">包抄</button>
+            ${flankBtn}
           </div>
         </div>`;
       });
+      if (laneSt?.blueCanHitHq) {
+        const hqProg = Math.round(this.hqAssault?.red || 0);
+        secRows.push(`<div class="ts-row alert">
+          <div class="ts-row-main">
+            <span class="ts-tag drop">突破敌HQ</span>
+            <strong>[HQ] 敌方指挥部</strong>
+            <span class="ts-sub num">(${worldToGridCode(this.map.hqs.red.x, this.map.hqs.red.y)})</span>
+            <span class="ts-tag own-blue">进度 ${hqProg}%</span>
+          </div>
+          <div class="ts-row-acts">
+            <button class="ts-btn primary" type="button" data-act="assault-enemy-hq">冲锋突破</button>
+          </div>
+        </div>`);
+      }
       const drops = this.airdrops || [];
       const dropRows = drops.map((d) => {
         const stateTxt = d.phase === 'falling'
