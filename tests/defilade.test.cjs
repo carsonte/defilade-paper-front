@@ -490,3 +490,92 @@ test('展开小队总览后重置或读档会自动收起', async (t) => {
   await page.evaluate(() => window.__defiladeGame.loadFromSlot('slot1'));
   assert.equal(await page.locator('#btn-roster').getAttribute('aria-expanded'), 'false');
 });
+
+test('三阵营花名册完整、可选敌方阵营且阵地死守按敌方阵营出兵', async (t) => {
+  const page = await mobilePage(t);
+  await page.goto(url);
+  await page.tap('#faction-picker [data-faction="east"]');
+  await page.tap('#enemy-faction-picker [data-enemy="rebels"]');
+  await page.tap('#mode-picker [data-mode="defense"]');
+  await page.tap('#btn-launch');
+  const result = await page.evaluate(() => {
+    const g = window.__defiladeGame;
+    const eastTypes = [...document.querySelectorAll('#unit-cards .unit-card-name')].map((el) => el.textContent);
+    g.wave = 5;
+    for (let i = 0; i < 12; i++) g.spawnDefenseWaveUnit();
+    const spawned = g.squads.filter((s) => s.team === 'red').map((s) => s.type);
+    return {
+      player: g.playerFactionId,
+      enemy: g.enemyFactionId,
+      eastTypes,
+      spawned
+    };
+  });
+  assert.equal(result.player, 'east');
+  assert.equal(result.enemy, 'rebels');
+  assert.ok(result.eastTypes.includes('野战救护'));
+  assert.ok(result.eastTypes.includes('RPG反甲'));
+  const allowed = new Set(['guerrilla', 'medic', 'sapper', 'rpg', 'recon', 'manpads', 'technical', 't62']);
+  assert.ok(result.spawned.every((type) => allowed.has(type)));
+});
+
+test('重伤回票不会超过初始票数上限', async (t) => {
+  const page = await battle(t);
+  const tickets = await page.evaluate(() => {
+    const g = window.__defiladeGame;
+    g.tickets.blue = g.baseTickets;
+    const medSq = g.squads.find((s) => s.team === 'blue' && s.type === 'medic');
+    const med = medSq.soldiers[0];
+    const hq = g.map.hqs.blue;
+    med.x = hq.x + 12;
+    med.y = hq.y;
+    const wounded = g.squads.find((s) => s.team === 'blue' && s.type === 'rifle').soldiers[0];
+    wounded.state = 'wounded_critical';
+    wounded.bleedTimer = 40;
+    wounded.ticketEscrowed = true;
+    wounded.x = hq.x + 6;
+    wounded.y = hq.y;
+    g.tryRescueBehavior(med, medSq, 0.2);
+    return { cur: g.tickets.blue, base: g.baseTickets, state: wounded.state };
+  });
+  assert.equal(tickets.state, 'alive');
+  assert.equal(tickets.cur, tickets.base);
+});
+
+test('协同进攻远距开冲后接近自动补烟，进攻移动中的步兵不擅自停火拖人', async (t) => {
+  const page = await battle(t);
+  const result = await page.evaluate(() => {
+    const g = window.__defiladeGame;
+    const r1 = g.squads.find((s) => s.team === 'blue' && s.type === 'rifle');
+    const r1c = g.getSquadCenter(r1);
+    const tx = r1c.x + 560, ty = r1c.y;
+    g.orderCoordinatedAssault('blue', tx, ty);
+    g.updateCoordinatedOps(3.3);
+    const smokeAtLaunch = g.smokes.length;
+    const stockAtLaunch = r1.smokesLeft;
+    for (const s of r1.soldiers) { s.x = tx - 190; s.y = ty; }
+    g.updateCoordinatedOps(0.1);
+    const smokeNear = g.smokes.length;
+    const stockNear = r1.smokesLeft;
+    g.saveToSlot('auto', true);
+    g.loadFromSlot('auto');
+    g.updateCoordinatedOps(0.1);
+    const smokeAfterLoad = g.smokes.length;
+
+    const r2 = g.squads.find((s) => s.team === 'blue' && s.type === 'rifle' && s.id !== r1.id);
+    r2.order = 'move';
+    const rescuer = r2.soldiers[0];
+    const crit = r2.soldiers[1];
+    crit.state = 'wounded_critical';
+    crit.x = rescuer.x + 12;
+    crit.y = rescuer.y;
+    const didRescueWhileMoving = g.tryRescueBehavior(rescuer, r2, 0.1);
+    return { smokeAtLaunch, smokeNear, stockAtLaunch, stockNear, smokeAfterLoad, didRescueWhileMoving };
+  });
+  assert.equal(result.smokeAtLaunch, 0);
+  assert.equal(result.smokeNear, 1);
+  assert.equal(result.stockNear, result.stockAtLaunch - 1);
+  assert.equal(result.smokeAfterLoad, 1);
+  assert.equal(result.didRescueWhileMoving, false);
+});
+

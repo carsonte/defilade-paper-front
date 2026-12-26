@@ -9,7 +9,8 @@
   let VIS_ROWS = 20;
   const BLUE = 'blue';
   const RED = 'red';
-  const OP_MAX_SECONDS = 14;
+  const OP_MAX_SECONDS = 28;
+  const MANUAL_OVERRIDE_SECONDS = 14;
   const ASSAULT_ROLES = new Set(['vanguard', 'flank', 'overwatch', 'mech', 'armor_support', 'support_tail']);
 
   const MAP_SIZES = {
@@ -123,8 +124,10 @@
       roster: [
         { type: 'rifle', name: '摩步班', cost: 38, cat: 'infantry', desc: '5人·稳健推进' },
         { type: 'engineer', name: '突击工兵', cost: 42, cat: 'infantry', desc: '3人·抢修装甲/速壕/排IED' },
-        { type: 'mg', name: '重机枪组', cost: 48, cat: 'infantry', desc: '3人·强压制高耗弹' },
+        { type: 'medic', name: '野战救护', cost: 34, cat: 'infantry', desc: '2人·前线担架后送' },
+        { type: 'mg', name: '重机枪组', cost: 48, cat: 'infantry', desc: '3人·持续火力压制' },
         { type: 'recon', name: '无人机班', cost: 45, cat: 'infantry', desc: '2人·双模：开雾校准/FPV自爆' },
+        { type: 'rpg', name: 'RPG反甲', cost: 46, cat: 'infantry', desc: '3人·步兵破甲反坦克' },
         { type: 'manpads', name: '针式防空', cost: 48, cat: 'infantry', desc: '2人·拦截FPV与火箭弹' },
         { type: 'bmp', name: 'BMP步战', cost: 100, cat: 'armor', desc: '步战车·载1支步兵+高爆拆楼' },
         { type: 't90', name: 'T-90M坦克', cost: 160, cat: 'armor', desc: '正面重甲·高爆主炮·高耗弹' }
@@ -135,7 +138,7 @@
       id: 'rebels',
       name: '叛军游击',
       support: { id: 'rebel_mortar', name: '骚扰迫击炮', cost: 48, cooldown: 15, desc: '3发快速压制弹' },
-      airSupport: { id: 'fpv_swarm', name: 'FPV 蜂群突袭', cost: 85, cooldown: 26, desc: '4架自爆FPV扇形猎杀坦克装甲' },
+      airSupport: { id: 'fpv_swarm', name: 'FPV 蜂群突袭', cost: 90, cooldown: 28, desc: '4架自爆FPV扇形猎杀坦克装甲' },
       tunnelAction: { id: 'tunnel', name: '挖地道口', cost: 45, desc: '上限2处·渗透/后送' },
       roster: [
         { type: 'guerrilla', name: '游击小队', cost: 30, cat: 'infantry', desc: '6人·隐蔽/低耗弹' },
@@ -147,27 +150,27 @@
         { type: 'technical', name: '武装皮卡', cost: 68, cat: 'armor', desc: '高速突击车·载1支步兵+车载防空' },
         { type: 't62', name: '改装T-62', cost: 135, cat: 'armor', desc: '老式重坦·正面重甲·高耗弹' }
       ],
-      initial: ['guerrilla', 'sapper', 'rpg', 'medic']
+      initial: ['guerrilla', 'guerrilla', 'sapper', 'medic']
     }
   };
 
   const UNIT_SPECS = {
-    rifle:     { name: '步兵班', nato: '✕', count: 5, hp: 100, speed: 38, range: 175, vision: 245, dmg: 9.5, fireRate: 1.18, supDmg: 11, ammoPerShot: 4.5, role: 'infantry', grenades: 3, smokes: 2, digRate: 1.0 },
-    guerrilla: { name: '游击小队', nato: '╱', count: 6, hp: 82, speed: 44, range: 158, vision: 235, dmg: 8.2, fireRate: 1.12, supDmg: 8, ammoPerShot: 2.6, role: 'infantry', stealth: 0.72, grenades: 3, smokes: 2, digRate: 0.9 },
-    engineer:  { name: '突击工兵', nato: 'E', count: 3, hp: 98, speed: 37, range: 145, vision: 235, dmg: 8, fireRate: 1.28, supDmg: 9, ammoPerShot: 4.0, role: 'engineer', canRepair: true, grenades: 2, smokes: 2, digRate: 2.3 },
-    sapper:    { name: '爆破工兵', nato: 'B', count: 3, hp: 86, speed: 41, range: 145, vision: 240, dmg: 8, fireRate: 1.28, supDmg: 7, ammoPerShot: 3.0, role: 'sapper', canRepair: true, stealth: 0.78, grenades: 2, smokes: 2, ieds: 2, digRate: 1.1 },
-    medic:     { name: '担架医疗', nato: '+', count: 2, hp: 95, speed: 44, range: 115, vision: 225, dmg: 5.5, fireRate: 1.4, supDmg: 4, ammoPerShot: 3.0, role: 'medic', grenades: 0, smokes: 3, digRate: 0.5 },
-    mg:        { name: '重机枪组', nato: 'H', count: 3, hp: 105, speed: 28, range: 235, vision: 255, dmg: 12, fireRate: 0.56, supDmg: 22, ammoPerShot: 7.8, role: 'infantry', grenades: 1, smokes: 1, digRate: 0.7 },
-    at:        { name: '标枪反甲', nato: '△', count: 3, hp: 92, speed: 32, range: 260, vision: 265, dmg: 9, atDmg: 56, topAttack: true, fireRate: 1.65, atCooldown: 5.4, supDmg: 7, ammoPerShot: 5.0, role: 'at', grenades: 1, smokes: 1, digRate: 0.6 },
-    rpg:       { name: 'RPG伏击', nato: '∠', count: 3, hp: 85, speed: 40, range: 195, vision: 240, dmg: 8, atDmg: 45, fireRate: 1.42, atCooldown: 4.2, supDmg: 7, ammoPerShot: 4.2, role: 'at', stealth: 0.78, grenades: 2, smokes: 1, digRate: 0.7 },
-    recon:     { name: '无人机班', nato: '◇', count: 2, hp: 80, speed: 39, range: 140, vision: 300, dmg: 6, fireRate: 1.45, supDmg: 4, ammoPerShot: 3.0, role: 'recon', droneStock: 3, droneCd: 12, digRate: 0.5 },
-    manpads:   { name: '便携防空', nato: '⊥', count: 2, hp: 86, speed: 34, range: 150, vision: 275, dmg: 7, fireRate: 1.45, supDmg: 5, ammoPerShot: 3.5, role: 'aa', aaRange: 340, aaChance: 0.62, aaCooldown: 2.5, smokes: 1, digRate: 0.6 },
-    ifv:       { name: '斯特赖克', nato: '▭', count: 1, hp: 420, speed: 80, range: 255, vision: 280, dmg: 19, atDmg: 28, fireRate: 0.70, supDmg: 18, ammoPerShot: 3.8, role: 'vehicle', armor: true, armorTier: 1, canCarry: true, aaRange: 215, aaChance: 0.28, aaCooldown: 2.8, smokes: 2, radius: 17 },
-    bmp:       { name: 'BMP步战', nato: '▭', count: 1, hp: 460, speed: 70, range: 245, vision: 270, dmg: 22, atDmg: 34, heBlast: 26, fireRate: 0.85, supDmg: 20, ammoPerShot: 4.2, role: 'vehicle', armor: true, armorTier: 1, canCarry: true, aaRange: 205, aaChance: 0.24, aaCooldown: 3.0, radius: 18 },
-    technical: { name: '武装皮卡', nato: 'T', count: 1, hp: 230, speed: 94, range: 210, vision: 255, dmg: 13, atDmg: 30, fireRate: 0.64, atCooldown: 4.5, supDmg: 12, ammoPerShot: 4.0, role: 'vehicle', armor: false, armorTier: 0, canCarry: true, aaRange: 200, aaChance: 0.22, aaCooldown: 2.8, radius: 14 },
-    abrams:    { name: 'M1A2坦克', nato: '⬭', count: 1, hp: 780, speed: 60, range: 295, vision: 290, dmg: 42, atDmg: 88, atCooldown: 4.1, heBlast: 36, fireRate: 1.95, supDmg: 32, ammoPerShot: 11.5, role: 'vehicle', armor: true, armorTier: 2, isTank: true, aaRange: 195, aaChance: 0.22, aaCooldown: 3.2, smokes: 2, radius: 20 },
-    t90:       { name: 'T-90M坦克', nato: '⬭', count: 1, hp: 740, speed: 62, range: 285, vision: 280, dmg: 44, atDmg: 84, atCooldown: 4.0, heBlast: 38, fireRate: 1.90, supDmg: 34, ammoPerShot: 12.0, role: 'vehicle', armor: true, armorTier: 2, isTank: true, aaRange: 195, aaChance: 0.24, aaCooldown: 3.1, smokes: 2, radius: 20 },
-    t62:       { name: '改装T-62', nato: '⬭', count: 1, hp: 620, speed: 54, range: 265, vision: 260, dmg: 38, atDmg: 72, atCooldown: 4.5, heBlast: 34, fireRate: 2.15, supDmg: 30, ammoPerShot: 12.5, role: 'vehicle', armor: true, armorTier: 2, isTank: true, aaRange: 185, aaChance: 0.18, aaCooldown: 3.4, smokes: 1, radius: 19 }
+    rifle:     { name: '步兵班', nato: '✕', count: 5, hp: 100, speed: 44, range: 185, vision: 245, dmg: 9.5, fireRate: 1.18, supDmg: 11, ammoPerShot: 3.4, role: 'infantry', grenades: 3, smokes: 2, digRate: 1.0 },
+    guerrilla: { name: '游击小队', nato: '╱', count: 6, hp: 90, speed: 49, range: 170, vision: 235, dmg: 8.8, fireRate: 1.12, supDmg: 9.5, ammoPerShot: 2.7, role: 'infantry', stealth: 0.72, grenades: 3, smokes: 2, digRate: 0.9 },
+    engineer:  { name: '突击工兵', nato: 'E', count: 3, hp: 98, speed: 43, range: 145, vision: 235, dmg: 8, fireRate: 1.28, supDmg: 9, ammoPerShot: 3.2, role: 'engineer', canRepair: true, grenades: 2, smokes: 2, digRate: 2.3 },
+    sapper:    { name: '爆破工兵', nato: 'B', count: 3, hp: 86, speed: 46, range: 145, vision: 240, dmg: 8, fireRate: 1.28, supDmg: 7, ammoPerShot: 2.8, role: 'sapper', canRepair: true, stealth: 0.78, grenades: 2, smokes: 2, ieds: 2, digRate: 1.1 },
+    medic:     { name: '担架医疗', nato: '+', count: 2, hp: 95, speed: 49, range: 115, vision: 225, dmg: 5.5, fireRate: 1.4, supDmg: 4, ammoPerShot: 3.0, role: 'medic', grenades: 0, smokes: 3, digRate: 0.5 },
+    mg:        { name: '重机枪组', nato: 'H', count: 3, hp: 105, speed: 33, range: 235, vision: 255, dmg: 8.6, fireRate: 0.70, supDmg: 18, ammoPerShot: 4.4, role: 'infantry', grenades: 1, smokes: 1, digRate: 0.7 },
+    at:        { name: '标枪反甲', nato: '△', count: 3, hp: 92, speed: 37, range: 260, vision: 265, dmg: 9, atDmg: 56, topAttack: true, fireRate: 1.65, atCooldown: 5.4, supDmg: 7, ammoPerShot: 4.0, role: 'at', grenades: 1, smokes: 1, digRate: 0.6 },
+    rpg:       { name: 'RPG伏击', nato: '∠', count: 3, hp: 85, speed: 44, range: 195, vision: 240, dmg: 8, atDmg: 45, fireRate: 1.42, atCooldown: 4.2, supDmg: 7, ammoPerShot: 3.6, role: 'at', stealth: 0.78, grenades: 2, smokes: 1, digRate: 0.7 },
+    recon:     { name: '无人机班', nato: '◇', count: 2, hp: 80, speed: 44, range: 140, vision: 300, dmg: 6, fireRate: 1.45, supDmg: 4, ammoPerShot: 3.0, role: 'recon', droneStock: 3, droneCd: 12, digRate: 0.5 },
+    manpads:   { name: '便携防空', nato: '⊥', count: 2, hp: 86, speed: 39, range: 150, vision: 275, dmg: 7, fireRate: 1.45, supDmg: 5, ammoPerShot: 3.5, role: 'aa', aaRange: 340, aaChance: 0.62, aaCooldown: 2.5, smokes: 1, digRate: 0.6 },
+    ifv:       { name: '斯特赖克', nato: '▭', count: 1, hp: 420, speed: 80, range: 255, vision: 280, dmg: 19, atDmg: 28, fireRate: 0.70, supDmg: 18, ammoPerShot: 2.9, role: 'vehicle', armor: true, armorTier: 1, canCarry: true, aaRange: 215, aaChance: 0.28, aaCooldown: 2.8, smokes: 2, radius: 17 },
+    bmp:       { name: 'BMP步战', nato: '▭', count: 1, hp: 460, speed: 70, range: 245, vision: 270, dmg: 22, atDmg: 34, heBlast: 26, fireRate: 0.85, supDmg: 20, ammoPerShot: 3.2, role: 'vehicle', armor: true, armorTier: 1, canCarry: true, aaRange: 205, aaChance: 0.24, aaCooldown: 3.0, radius: 18 },
+    technical: { name: '武装皮卡', nato: 'T', count: 1, hp: 260, speed: 94, range: 210, vision: 255, dmg: 15, atDmg: 30, fireRate: 0.64, atCooldown: 4.5, supDmg: 12, ammoPerShot: 3.1, role: 'vehicle', armor: false, armorTier: 0, canCarry: true, aaRange: 200, aaChance: 0.22, aaCooldown: 2.8, radius: 14 },
+    abrams:    { name: 'M1A2坦克', nato: '⬭', count: 1, hp: 780, speed: 60, range: 295, vision: 290, dmg: 42, atDmg: 88, atCooldown: 4.1, heBlast: 36, fireRate: 1.95, supDmg: 32, ammoPerShot: 8.6, role: 'vehicle', armor: true, armorTier: 2, isTank: true, aaRange: 195, aaChance: 0.22, aaCooldown: 3.2, smokes: 2, radius: 20 },
+    t90:       { name: 'T-90M坦克', nato: '⬭', count: 1, hp: 740, speed: 62, range: 285, vision: 280, dmg: 44, atDmg: 84, atCooldown: 4.0, heBlast: 38, fireRate: 1.90, supDmg: 34, ammoPerShot: 9.0, role: 'vehicle', armor: true, armorTier: 2, isTank: true, aaRange: 195, aaChance: 0.24, aaCooldown: 3.1, smokes: 2, radius: 20 },
+    t62:       { name: '改装T-62', nato: '⬭', count: 1, hp: 620, speed: 54, range: 265, vision: 260, dmg: 38, atDmg: 72, atCooldown: 4.5, heBlast: 34, fireRate: 2.15, supDmg: 30, ammoPerShot: 9.4, role: 'vehicle', armor: true, armorTier: 2, isTank: true, aaRange: 185, aaChance: 0.18, aaCooldown: 3.4, smokes: 1, radius: 19 }
   };
 
   // --- WARNO C2 Role Palette, Short Labels & Dual-Mode Vector Icons (v1.4) ---
@@ -616,8 +619,8 @@
         { id: 10, x: 1190, y: 425, w: 56, h: 38, hp: 150, maxHp: 150, label: '水泵' },
         { id: 11, x: 615, y: 690, w: 54, h: 36, hp: 140, maxHp: 140, label: '工棚' },
         { id: 12, x: 955, y: 270, w: 52, h: 34, hp: 140, maxHp: 140, label: '哨屋' },
-        { id: 13, x: 560, y: 478, w: 44, h: 36, hp: 420, maxHp: 420, kind: 'bunker_perm', label: '1号永备堡垒' },
-        { id: 14, x: 996, y: 478, w: 44, h: 36, hp: 420, maxHp: 420, kind: 'bunker_perm', label: '2号咽喉堡垒' }
+        { id: 13, x: 560, y: 478, w: 44, h: 36, hp: 340, maxHp: 340, kind: 'bunker_perm', label: '1号永备堡垒' },
+        { id: 14, x: 996, y: 478, w: 44, h: 36, hp: 340, maxHp: 340, kind: 'bunker_perm', label: '2号咽喉堡垒' }
       ].map((b) => ({ kind: 'house', owner: null, ...b, state: 'intact', occupants: [] }));
       const walls = [
         { x1: 635, y1: 455, x2: 635, y2: 550 },
@@ -826,7 +829,7 @@
         const bx = anchor.x + Math.cos(ang) * rad - w / 2;
         const by = anchor.y + Math.sin(ang) * rad - h / 2;
         if (isBldgClear(bx, by, w, h)) {
-          addBuilding(bx, by, w, h, 420, 'bunker_perm', bunkerLabels[bunkersPlaced] || `永备堡垒${bunkersPlaced + 1}`);
+          addBuilding(bx, by, w, h, 340, 'bunker_perm', bunkerLabels[bunkersPlaced] || `永备堡垒${bunkersPlaced + 1}`);
           bunkersPlaced++;
           placed = true;
         }
@@ -1340,6 +1343,8 @@
         desired = 'REGROUP_RESUPPLY';
       } else if (g.elapsed < 32 || intel.neutralSectors.length >= 2) {
         desired = 'EXPAND';
+      } else if (this.posture === 'DEFEND_FORTIFY' && this.postureAge >= 36 && intel.combatSquads.length >= 3 && intel.avgAmmo >= 50) {
+        desired = Math.random() < this.profile.flankChance ? 'FLANK_CUT' : 'ASSAULT';
       } else if (intel.ownedSectors.length >= 2 && intel.ticketDiff >= -8 && !intel.cutOffMine) {
         desired = 'DEFEND_FORTIFY';
       } else if (intel.enemySectors.length >= 2 || intel.cutOffMine || (this.factionId === 'rebels' && Math.random() < Math.min(0.85, this.profile.flankChance + 0.25))) {
@@ -1373,9 +1378,10 @@
 
       const sup = fac.support;
       const reserve = (g.supportCd[this.team] <= 4 && intel.intelPoints.length >= 3) ? sup.cost : 0;
-      const maxRecon = grand ? 3 : (this.factionId === 'west' ? 2 : 1);
-      const maxMedic = grand ? 4 : 2;
-      const maxAa = grand ? 4 : 2;
+      const maxRecon = grand ? 2 : 1;
+      const maxMedic = grand ? 3 : 1;
+      const maxAa = grand ? 3 : 1;
+      const maxUtility = grand ? 7 : 3;
       const maxTank = grand ? 6 : (this.factionId === 'east' ? 3 : 2);
       const buys = grand ? 2 : 1;
 
@@ -1391,6 +1397,7 @@
         const aaCount = countType((s) => s.spec.role === 'aa');
         const medicCount = countType((s) => s.spec.role === 'medic');
         const reconCount = countType((s) => s.spec.role === 'recon');
+        const utilityCount = reconCount + medicCount + aaCount;
         const engCount = countType((s) => s.spec.role === 'engineer' || s.spec.role === 'sapper');
         const tankCount = countType((s) => !!s.spec.isTank);
         const carrierCount = countType((s) => !!s.spec.canCarry);
@@ -1401,12 +1408,12 @@
         if (infantryCount < (grand ? 4 : 2)) {
           desiredType = this.factionId === 'rebels' ? 'guerrilla' : 'rifle';
         } else if ((intel.spottedArmor > 0 || intel.spottedTanks > 0) && atCount < (grand ? 4 : 2) && fac.roster.some((r) => r.type === 'at' || r.type === 'rpg')) {
-          desiredType = this.factionId === 'rebels' ? 'rpg' : 'at';
-        } else if (intel.enemyAirActive && aaCount < (grand ? 2 : 1) && fac.roster.some((r) => r.type === 'manpads')) {
+          desiredType = fac.roster.some((r) => r.type === 'at') ? 'at' : 'rpg';
+        } else if (intel.enemyAirActive && aaCount < (grand ? 2 : 1) && utilityCount < maxUtility && fac.roster.some((r) => r.type === 'manpads')) {
           desiredType = 'manpads';
-        } else if ((intel.critWounded > 0 || intel.combatSquads.length >= 3) && medicCount < (grand ? 2 : 1) && fac.roster.some((r) => r.type === 'medic')) {
+        } else if ((intel.critWounded > 0 || intel.combatSquads.length >= 3) && medicCount < (grand ? 2 : 1) && utilityCount < maxUtility && fac.roster.some((r) => r.type === 'medic')) {
           desiredType = 'medic';
-        } else if (reconCount < maxRecon && fac.roster.some((r) => r.type === 'recon') && (intel.spottedCount < 3 || intel.spottedTanks > 0 || this.factionId === 'west')) {
+        } else if (reconCount < maxRecon && utilityCount < maxUtility && fac.roster.some((r) => r.type === 'recon') && (intel.spottedCount < 3 || intel.spottedTanks > 0)) {
           desiredType = 'recon';
         } else if (hasDamagedArmor && engCount < (grand ? 2 : 1) && fac.roster.some((r) => r.type === 'engineer' || r.type === 'sapper')) {
           desiredType = this.factionId === 'rebels' ? 'sapper' : 'engineer';
@@ -1425,6 +1432,7 @@
         } else {
           const affordable = fac.roster.filter((r) => {
             if (r.cost > budget) return false;
+            if ((r.type === 'recon' || r.type === 'medic' || r.type === 'manpads') && utilityCount >= maxUtility) return false;
             if (r.type === 'recon' && reconCount >= maxRecon) return false;
             if (r.type === 'medic' && medicCount >= maxMedic) return false;
             if (r.type === 'manpads' && aaCount >= maxAa) return false;
@@ -1563,13 +1571,14 @@
           continue;
         }
 
-        // Auto Retreat-Rescue when combat infantry has downed wounded under fire or drops below 45% HP
+        // Auto Retreat-Rescue only when squad actually has downed soldiers under fire (26s cooldown)
         if (!sq.spec.armor && sq.spec.role !== 'vehicle' && sq.spec.role !== 'medic') {
           const aliveSols = g.getAliveSoldiers(sq);
-          const hasDownedUnderFire = sq.soldiers.some((s) => (s.state === 'wounded_light' || s.state === 'wounded_critical') && s.underFireTimer > 0.2);
+          const downedUnderFire = sq.soldiers.filter((s) => (s.state === 'wounded_light' || s.state === 'wounded_critical') && s.underFireTimer > 0.2).length;
           const curHp = aliveSols.reduce((acc, s) => acc + s.hp, 0);
           const maxHp = Math.max(1, sq.spec.count * sq.spec.hp);
-          if (aliveSols.length > 0 && (hasDownedUnderFire || (curHp / maxHp < 0.45 && aliveSols.some((s) => s.underFireTimer > 0.2)))) {
+          if (g.elapsed >= (sq.autoRetreatCd || 0) && aliveSols.length > 0 && (downedUnderFire >= 2 || (downedUnderFire >= 1 && curHp / maxHp < 0.36))) {
+            sq.autoRetreatCd = g.elapsed + 26;
             g.orderRetreatRescue(this.team, sq, false);
             plan.deployment.push({ label: sq.label, role: '掩护撤救', target: '后送伤员' });
             continue;
@@ -1768,8 +1777,8 @@
           continue;
         }
 
-        // Tank-Infantry Pacing: hold tanks ~80px behind screening friendly infantry on advance
-        if (sq.spec.isTank && leadInfCenter && dist(c.x, c.y, focus.x, focus.y) > 170) {
+        // Tank-Infantry Pacing: hold tanks ~80px behind screening friendly infantry on long approach (>260px)
+        if (sq.spec.isTank && leadInfCenter && dist(c.x, c.y, focus.x, focus.y) > 260) {
           const dInfFocus = dist(leadInfCenter.x, leadInfCenter.y, focus.x, focus.y);
           const dTankFocus = dist(c.x, c.y, focus.x, focus.y);
           if (dTankFocus < dInfFocus + 55) {
@@ -1964,6 +1973,7 @@
       this.mode = 'frontlines';
       this.playerFactionId = 'west';
       this.enemyFactionId = 'east';
+      this.enemyFactionChoice = 'auto';
       this.difficulty = 'veteran';
       this.mapSize = 'standard';
       this.userPickedMapSize = false;
@@ -2165,7 +2175,7 @@
         enemyAirdropsCaptured: 0
       };
 
-      this.enemyFactionId = this.playerFactionId === 'west' ? 'east' : 'west';
+      this.enemyFactionId = this.resolveEnemyFaction();
       this.redCommander = new StrategicCommander(this, RED, this.enemyFactionId, this.difficulty);
       this.blueCommander = new StrategicCommander(this, BLUE, this.playerFactionId, 'veteran');
 
@@ -2211,7 +2221,8 @@
           this.moveSquad(sq, lerp(hqR.x, targetSec.x, 0.72) - (row % 2) * 45 - col * 24, clamp(lerp(hqR.y, targetSec.y, 0.75) + (row - 1.5) * 42, 95, WORLD_H - 95));
         });
       } else {
-        this.spawnSquad(RED, 'rifle', hqR.x - 135, hqR.y);
+        const redLead = FACTIONS[this.enemyFactionId]?.initial?.[0] || 'rifle';
+        this.spawnSquad(RED, redLead, hqR.x - 135, hqR.y);
       }
 
       if (this.squads.length > 0) this.selectedSquadId = this.squads[0].id;
@@ -2322,14 +2333,21 @@
       return !!this.getSoldierBunker(s);
     }
 
+    resolveEnemyFaction() {
+      if (this.enemyFactionChoice && this.enemyFactionChoice !== 'auto' && FACTIONS[this.enemyFactionChoice]) {
+        return this.enemyFactionChoice;
+      }
+      return this.playerFactionId === 'west' ? 'east' : 'west';
+    }
+
     getSoldierMobilityFactor(s) {
       if (!s) return 1.0;
       const ratio = s.hp / Math.max(1, s.maxHp);
       if (s.spec.role === 'vehicle') {
         return ratio < 0.35 ? 0.75 : 1.0;
       }
-      if (ratio < 0.45) return 0.65;
-      if (ratio < 0.75) return 0.82;
+      if (ratio < 0.45) return 0.74;
+      if (ratio < 0.75) return 0.88;
       return 1.0;
     }
 
@@ -2905,7 +2923,7 @@
         if (!op.squadIds.length) this.coordinatedOps[sq.team] = null;
       }
       sq.tacRole = null;
-      if (fromPlayer && sq.team === BLUE) sq.manualUntil = this.elapsed + OP_MAX_SECONDS;
+      if (fromPlayer && sq.team === BLUE) sq.manualUntil = this.elapsed + MANUAL_OVERRIDE_SECONDS;
     }
 
     isManuallyDirected(sq) {
@@ -3163,6 +3181,14 @@
           document.querySelectorAll('#faction-picker .faction-btn').forEach((b) => b.classList.remove('active'));
           btn.classList.add('active');
           this.playerFactionId = btn.dataset.faction;
+        });
+      });
+
+      document.querySelectorAll('#enemy-faction-picker .diff-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('#enemy-faction-picker .diff-btn').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          this.enemyFactionChoice = btn.dataset.enemy || 'auto';
         });
       });
 
@@ -3626,7 +3652,7 @@
         if (extraBtn) { extraBtn.textContent = '原地挖'; extraBtn.classList.remove('hidden'); }
       } else if (next === 'bunker') {
         banner.classList.remove('hidden');
-        txt.textContent = '轻点空地由工兵修筑野战地堡（HP 280）';
+        txt.textContent = '轻点空地由工兵修筑野战地堡（HP 220）';
         cost.textContent = `${BUNKER_COST} 补给`;
       } else if (next === 'ied') {
         banner.classList.remove('hidden');
@@ -3744,7 +3770,7 @@
       if (!this.coordinatedOps) this.coordinatedOps = { blue: null, red: null };
       this.coordinatedOps[team] = {
         team, tx: targetX, ty: targetY, stageX, stageY, ang: angToTarget,
-        phase: 'staging', timer: 3.2, elapsed: 0, squadIds
+        phase: 'staging', timer: 3.2, elapsed: 0, squadIds, smokedIds: []
       };
       if (fromPlayer) {
         this.postTicker(`协同进攻：${candidates.length} 支小队正在 (${worldToGridCode(stageX, stageY)}) 集结，准备突击 (${worldToGridCode(targetX, targetY)})！`, 'commander', '指挥部');
@@ -3766,7 +3792,8 @@
           ![op.tx, op.ty, op.stageX, op.stageY, op.ang, op.timer, op.elapsed].every(Number.isFinite) ||
           op.timer <= 0 || op.elapsed < 0 || op.elapsed > OP_MAX_SECONDS) return null;
       const squadIds = [...new Set(op.squadIds)].filter((id) => this.isOperationParticipant(sqMap.get(id), team));
-      return squadIds.length ? { ...op, squadIds } : null;
+      const smokedIds = Array.isArray(op.smokedIds) ? op.smokedIds.filter((id) => squadIds.includes(id)) : [];
+      return squadIds.length ? { ...op, squadIds, smokedIds } : null;
     }
 
     updateCoordinatedOps(dt) {
@@ -3787,16 +3814,18 @@
           op.timer -= dt;
           const frontSqs = aliveList.filter((s) => s.tacRole === 'vanguard' || s.tacRole === 'flank' || s.tacRole === 'armor_support');
           const arrived = frontSqs.filter((s) => dist(this.getSquadCenter(s).x, this.getSquadCenter(s).y, op.stageX, op.stageY) <= 115).length;
-          if ((frontSqs.length > 0 && arrived / frontSqs.length >= 0.65) || op.timer <= 0) {
+          if ((frontSqs.length > 0 && arrived / frontSqs.length >= 0.60) || op.timer <= 0) {
             op.phase = 'assaulting';
-            op.timer = 10;
+            op.timer = 22;
+            op.smokedIds = op.smokedIds || [];
             let flankSign = 1;
             let smokeCount = 0;
             for (const sq of aliveList) {
               if (sq.tacRole === 'vanguard') {
                 const c = this.getSquadCenter(sq);
-                if (sq.smokesLeft > 0 && dist(c.x, c.y, op.tx, op.ty) <= 270) {
+                if (sq.smokesLeft > 0 && !op.smokedIds.includes(sq.id) && dist(c.x, c.y, op.tx, op.ty) <= 420) {
                   sq.smokesLeft--;
+                  op.smokedIds.push(sq.id);
                   const smX = clamp(lerp(c.x, op.tx, 0.52), 55, WORLD_W - 55);
                   const smY = clamp(lerp(c.y, op.ty, 0.52), 55, WORLD_H - 55);
                   this.spawnSmoke(smX, smY, 64, 9.0);
@@ -3830,6 +3859,21 @@
           }
         } else {
           op.timer -= dt;
+          op.smokedIds = op.smokedIds || [];
+          for (const sq of aliveList) {
+            if (sq.tacRole === 'vanguard' && sq.smokesLeft > 0 && !op.smokedIds.includes(sq.id)) {
+              const c = this.getSquadCenter(sq);
+              if (dist(c.x, c.y, op.tx, op.ty) <= 220) {
+                sq.smokesLeft--;
+                op.smokedIds.push(sq.id);
+                const smX = clamp(lerp(c.x, op.tx, 0.52), 55, WORLD_W - 55);
+                const smY = clamp(lerp(c.y, op.ty, 0.52), 55, WORLD_H - 55);
+                this.spawnSmoke(smX, smY, 64, 9.0);
+                const spk = this.getAliveSoldiers(sq)[0];
+                if (spk) this.setThought(spk, '掩护发烟', 1.8);
+              }
+            }
+          }
           const reached = aliveList.some((s) => (s.tacRole === 'vanguard' || s.tacRole === 'flank') && dist(this.getSquadCenter(s).x, this.getSquadCenter(s).y, op.tx, op.ty) <= 68);
           if (reached || op.timer <= 0) this.coordinatedOps[team] = null;
         }
@@ -3898,6 +3942,7 @@
         sq.anchorX = dest.x;
         sq.anchorY = dest.y;
         sq.aiStateText = '撤救';
+        sq.retreatTimer = 0;
         const spk = this.getAliveSoldiers(sq)[0];
         if (smokeThrown) smokeCount++;
         if (spk) this.setThought(spk, smokeThrown ? '发烟断后' : '掩护撤退', 2.2);
@@ -4135,7 +4180,7 @@
           <span class="unit-card-name">工兵建地堡</span>
           <span class="unit-card-cost">${BUNKER_COST}</span>
         </div>
-        <span class="unit-card-desc">野战地堡 HP280（${blueBunkers}/${MAX_FIELD_BUNKERS}）${engSquad ? '' : '·需工兵'}</span>`;
+        <span class="unit-card-desc">野战地堡 HP220（${blueBunkers}/${MAX_FIELD_BUNKERS}）${engSquad ? '' : '·需工兵'}</span>`;
       bBtn.addEventListener('click', () => {
         this.sheetOpen = false;
         document.getElementById('reinforce-sheet').classList.add('hidden');
@@ -4423,10 +4468,10 @@
     // --- Local Browser Save / Load System ---
     serializeState() {
       return {
-        version: '1.5.8',
+        version: '1.5.9',
         coordinatedOps: Object.fromEntries([BLUE, RED].map((team) => {
           const op = this.coordinatedOps[team];
-          return [team, op ? { ...op, squadIds: op.squadIds.slice() } : null];
+          return [team, op ? { ...op, squadIds: op.squadIds.slice(), smokedIds: (op.smokedIds || []).slice() } : null];
         })),
         recentExplosions: this.recentExplosions.map((e) => ({ ...e })),
         savedAt: Date.now(),
@@ -5551,7 +5596,7 @@
       const econMult = this.isGrandMode() ? 2.4 : 1.0;
       const maxSup = this.getMaxSupply();
       const disconnectedBlue = blueHeld - blueConnCount;
-      this.blueIncomeRate = (4.2 + blueConnCount * 2.4 + disconnectedBlue * 0.8) * econMult;
+      this.blueIncomeRate = (4.2 + blueConnCount * 2.4 + disconnectedBlue * 1.4) * econMult;
       const redMult = (DIFFICULTY_PROFILES[this.difficulty] || DIFFICULTY_PROFILES.veteran).incomeMult;
       this.supply.blue = Math.min(maxSup, this.supply.blue + this.blueIncomeRate * dt);
       this.supply.red = Math.min(maxSup, this.supply.red + (4.2 + redHeld * 2.2) * redMult * econMult * dt);
@@ -5593,9 +5638,23 @@
     }
 
     spawnDefenseWaveUnit() {
-      const pool = this.wave <= 2
-        ? ['rifle', 'rifle', 'guerrilla', 'rpg']
-        : (this.wave <= 4 ? ['rifle', 'mg', 'at', 'manpads', 'ifv', 'bmp', 'technical'] : ['rifle', 'at', 'manpads', 'bmp', 'abrams', 't90']);
+      const roster = (FACTIONS[this.enemyFactionId]?.roster || []).map((r) => r.type);
+      const infPool = roster.filter((t) => {
+        const sp = UNIT_SPECS[t];
+        return sp && sp.role !== 'vehicle' && sp.role !== 'medic' && sp.role !== 'recon' && sp.role !== 'aa';
+      });
+      const carrierPool = roster.filter((t) => UNIT_SPECS[t]?.canCarry);
+      const aaPool = roster.filter((t) => UNIT_SPECS[t]?.role === 'aa');
+      const tankPool = roster.filter((t) => UNIT_SPECS[t]?.isTank);
+      let pool;
+      if (this.wave <= 2) {
+        pool = infPool;
+      } else if (this.wave <= 4) {
+        pool = [...infPool, ...carrierPool, ...aaPool];
+      } else {
+        pool = [...infPool, ...carrierPool, ...tankPool];
+      }
+      if (!pool.length) pool = roster.length ? roster : ['rifle'];
       const sq = this.spawnSquad(RED, pick(pool), WORLD_W - 95, rand(WORLD_H * 0.18, WORLD_H * 0.82));
       const blueSecs = this.map.sectors.filter((s) => s.owner !== RED);
       const sec = pick(blueSecs.length > 0 ? blueSecs : this.map.sectors);
@@ -6161,9 +6220,23 @@
           }
         }
 
+        // Passive ammo resupply near friendly HQ or owned sectors (disconnected sectors trickle at 40%)
+        if (!sq.embarkedVehicleId && sq.ammo < 100) {
+          const cRes = this.getSquadCenter(sq);
+          const hqRes = this.map?.hqs?.[sq.team];
+          if (hqRes && dist(cRes.x, cRes.y, hqRes.x, hqRes.y) <= 125) {
+            sq.ammo = Math.min(100, sq.ammo + 18 * dt);
+          } else {
+            const ownSec = (this.map?.sectors || []).find((sec) => sec.owner === sq.team && dist(cRes.x, cRes.y, sec.x, sec.y) <= sec.radius + 25);
+            if (ownSec) {
+              sq.ammo = Math.min(100, sq.ammo + (ownSec.connected[sq.team] ? 9 : 3.6) * dt);
+            }
+          }
+        }
+
         // Bounding Overwatch swap timer
         sq.boundingTimer += dt;
-        if (sq.boundingTimer >= 2.8) { sq.boundingTimer = 0; sq.boundingPhase = 1 - sq.boundingPhase; }
+        if (sq.boundingTimer >= 2.0) { sq.boundingTimer = 0; sq.boundingPhase = 1 - sq.boundingPhase; }
 
         // Advance flanking polyline waypoints
         if (sq.waypoints.length > 0) {
@@ -6217,7 +6290,7 @@
           }
         }
 
-        // Engineer building field bunker (HP 280)
+        // Engineer building field bunker (HP 220)
         if (sq.order === 'build_bunker' && sq.bunkerTarget) {
           const c = this.getSquadCenter(sq);
           if (dist(c.x, c.y, sq.bunkerTarget.x, sq.bunkerTarget.y) <= 30) {
@@ -6228,7 +6301,7 @@
               const b = {
                 id: this.nextId++,
                 x: Math.round(bx), y: Math.round(by), w: 38, h: 32,
-                hp: 280, maxHp: 280, kind: 'bunker_field',
+                hp: 220, maxHp: 220, kind: 'bunker_field',
                 owner: sq.team, label: `${sq.team === BLUE ? '我方' : '敌方'}野战地堡`,
                 state: 'intact', occupants: [sq.id]
               };
@@ -6242,7 +6315,7 @@
               const spk = this.getAliveSoldiers(sq)[0];
               if (sq.team === BLUE) {
                 if (spk) this.speakSoldier(spk, 'bunker_enter', { tone: 'cheer', cooldown: 8 });
-                this.postTicker(`${sq.label} 修筑野战地堡完毕并进驻（HP 280）！`, 'event', '工事');
+                this.postTicker(`${sq.label} 修筑野战地堡完毕并进驻（HP 220）！`, 'event', '工事');
                 this.sfx.play('pencil');
               }
             }
@@ -6296,10 +6369,12 @@
         const underContact = alive.some((s) => s.underFireTimer > 0.2);
 
         if (sq.order === 'retreat_rescue') {
+          sq.retreatTimer = (sq.retreatTimer || 0) + dt;
           const hasDowned = sq.soldiers.some((s) => s.state === 'wounded_light' || s.state === 'wounded_critical');
           const cNow = this.getSquadCenter(sq);
-          if (!hasDowned && dist(cNow.x, cNow.y, sq.anchorX, sq.anchorY) <= 52) {
+          if ((!hasDowned && (dist(cNow.x, cNow.y, sq.anchorX, sq.anchorY) <= 95 || (!underContact && sq.retreatTimer >= 5.5))) || sq.retreatTimer >= 16) {
             sq.order = 'hold';
+            sq.retreatTimer = 0;
           }
         }
 
@@ -6709,8 +6784,9 @@
       s.coverProtected = !!s.coverType && (!foeThreat || angleDiff(s.coverAngle, angleTo(s.x, s.y, foeThreat.x, foeThreat.y)) <= s.coverArc);
 
       // Autonomous Micro-Decision 1 & 2: Self-Preservation Fallback (后撤) & Flank-Escape Reposition (换位)
-      if (!s.spec.armor && s.state === 'alive' && foeThreat && s.repositionTimer <= 0) {
-        if ((s.hp < s.maxHp * 0.38 || s.suppression >= 82) && !s.coverProtected && s.underFireTimer > 0.2) {
+      const inAssaultOp = this.isInOperation(sq) && this.coordinatedOps[sq.team]?.phase === 'assaulting';
+      if (!s.spec.armor && s.state === 'alive' && foeThreat && s.repositionTimer <= 0 && !inAssaultOp) {
+        if (((s.hp < s.maxHp * 0.25 && s.suppression >= 65) || s.suppression >= 90) && !s.coverProtected && s.underFireTimer > 0.2) {
           const awayAng = angleTo(foeThreat.x, foeThreat.y, s.x, s.y);
           let rx = clamp(s.x + Math.cos(awayAng) * 58, 45, WORLD_W - 45);
           let ry = clamp(s.y + Math.sin(awayAng) * 58, 45, WORLD_H - 45);
@@ -6787,7 +6863,7 @@
         const hullTurnRate = s.spec.isTank ? 1.55 : (s.spec.armor ? 2.15 : 2.85);
         const isTracked = s.spec.isTank || s.type === 'bmp';
         const roadMult = this.isOnRoad(s.x, s.y) ? 1.22 : 1.0;
-        const speedMult = s.suppression >= 65 ? 0.42 : 1.0;
+        const speedMult = s.suppression >= 65 ? 0.58 : 1.0;
         let vehMoved = false;
 
         if (dDest > 6 && !holdForOverwatch && s.repositionTimer <= 0) {
@@ -6849,10 +6925,11 @@
         s.turretAngle += clamp(tDiff, -turretRate * dt, turretRate * dt);
       } else {
         if (!holdForOverwatch && s.repositionTimer <= 0 && (sq.order !== 'dig_foxhole' || movingToDig) && (sq.order !== 'build_bunker' || movingToBuild)) {
-          const speedMult = s.suppression >= 65 ? 0.42 : 1.0;
+          const speedMult = s.suppression >= 65 ? 0.58 : 1.0;
+          const boundMult = (isBoundingMove && !holdForOverwatch) ? 1.15 : 1.0;
           if (dDest > 6) {
             const a = angleTo(s.x, s.y, destX, destY);
-            const step = Math.min(dDest, s.spec.speed * speedMult * mob * dt);
+            const step = Math.min(dDest, s.spec.speed * speedMult * boundMult * mob * dt);
             s.x = clamp(s.x + Math.cos(a) * step, 40, WORLD_W - 40);
             s.y = clamp(s.y + Math.sin(a) * step, 40, WORLD_H - 40);
             if (!foeThreat) s.facing = a;
@@ -6896,7 +6973,7 @@
       }
 
       const elevRangeBonus = this.getElevation(s.x, s.y) >= 124 ? 1.1 : 1.0;
-      const bunkerRangeBonus = this.isSoldierInBunker(s) ? 1.15 : 1.0;
+      const bunkerRangeBonus = this.isSoldierInBunker(s) ? 1.08 : 1.0;
       const foe = this.findNearestEnemySoldier(s.x, s.y, s.team, s.spec.range * elevRangeBonus * bunkerRangeBonus);
       if (foe && this.hasLineOfSight(s.x, s.y, foe.x, foe.y)) {
         s.lastCombatTime = this.elapsed;
@@ -6909,8 +6986,8 @@
         }
 
         // Auto-grenade vs covered enemies
-        if (!s.spec.armor && sq.grenadesLeft > 0 && s.grenadeTimer <= 0 && dFoe >= 46 && dFoe <= 135 && foe.coverProtected) {
-          sq.grenadesLeft--; s.grenadeTimer = 9.5;
+        if (!s.spec.armor && sq.grenadesLeft > 0 && s.grenadeTimer <= 0 && dFoe >= 40 && dFoe <= 155 && foe.coverProtected) {
+          sq.grenadesLeft--; s.grenadeTimer = 7.5;
           this.setThought(s, '投雷!', 1.5);
           this.grenades.push({ team: s.team, sx: s.x, sy: s.y, tx: foe.x + rand(-10, 10), ty: foe.y + rand(-10, 10), t: 0, dur: 1.15 });
         }
@@ -6920,7 +6997,7 @@
         const fireAng = s.spec.role === 'vehicle' ? (s.turretAngle ?? s.facing) : s.facing;
         if (s.spec.atDmg && foe.spec.armor && s.atTimer <= 0) {
           s.atTimer = s.spec.atCooldown || 4.0;
-          sq.ammo = Math.max(0, sq.ammo - (s.spec.isTank ? 12 : 6));
+          sq.ammo = Math.max(0, sq.ammo - (s.spec.isTank ? 9 : 4.5));
           this.applyDamage(foe, s.spec.atDmg, 28, true, s.x, s.y, !!s.spec.topAttack, s);
           this.setThought(s, '反甲!', 1.4);
           if (s.spec.isTank && s.spec.heBlast) this.explode(foe.x, foe.y, s.spec.heBlast * 0.75, 20, s.team);
@@ -6932,7 +7009,7 @@
         }
 
         if (s.fireTimer <= 0) {
-          const lowAmmoMult = sq.ammo < 20 ? 1.82 : 1.0; // -45% ROF when ammo < 20%
+          const lowAmmoMult = sq.ammo < 20 ? 1.33 : 1.0; // -25% ROF when ammo < 20%
           const pronePen = s.suppression >= 65 ? 1.35 : 1.0;
           s.fireTimer = (s.spec.fireRate || 0.85) * pronePen * lowAmmoMult * rand(0.85, 1.15);
           sq.ammo = Math.max(0, sq.ammo - (s.spec.ammoPerShot || 3.5) / Math.max(1, aliveCount));
@@ -6963,9 +7040,14 @@
 
     tryRescueBehavior(s, sq, dt) {
       const isRetreatRescue = sq.order === 'retreat_rescue';
-      if (isRetreatRescue && s.spec.role !== 'medic') {
+      if ((sq.order === 'move' || sq.order === 'attack') && s.spec.role !== 'medic') {
+        s.rescueTargetId = null; s.rescuerMode = null;
+        return false;
+      }
+      if (s.spec.role !== 'medic') {
+        const maxRescuers = isRetreatRescue ? 2 : 1;
         const activeRescuers = this.getAliveSoldiers(sq).filter((m) => m !== s && m.rescueTargetId).length;
-        if (!s.rescueTargetId && activeRescuers >= 2) return false;
+        if (!s.rescueTargetId && activeRescuers >= maxRescuers) return false;
       }
 
       let wounded = null, bestD = s.spec.role === 'medic' ? 300 : (isRetreatRescue ? 170 : 115);
@@ -7077,7 +7159,7 @@
         if (dist(s.x, s.y, dest.x, dest.y) <= 44) {
           wounded.state = 'alive'; wounded.hp = wounded.maxHp * 0.75;
           if (wounded.ticketEscrowed && this.isTicketMode()) {
-            this.tickets[s.team] = Math.min(Math.max(this.baseTickets, this.tickets[s.team]) + 1, this.tickets[s.team] + 1);
+            this.tickets[s.team] = Math.min(this.baseTickets, this.tickets[s.team] + 1);
             wounded.ticketEscrowed = false;
           }
           this.supply[s.team] = Math.min(this.getMaxSupply(), this.supply[s.team] + 15);
@@ -7149,25 +7231,25 @@
         // Directional cover arc check for infantry (v1.5.4 bunkers & linked trenches)
         const garBunker = this.getSoldierBunker(target);
         if (garBunker) {
-          mult = heavy ? (topAttack ? 0.72 : 0.55) : (garBunker.state === 'damaged' ? 0.28 : 0.15);
-          supMult = 0.25;
+          mult = heavy ? (topAttack ? 0.85 : 0.70) : (garBunker.state === 'damaged' ? 0.45 : 0.28);
+          supMult = 0.45;
         } else if (target.coverType) {
           const hitAngle = attackerX !== null ? angleTo(target.x, target.y, attackerX, attackerY) : target.coverAngle;
           const inArc = target.coverArc >= Math.PI - 0.1 || angleDiff(target.coverAngle, hitAngle) <= target.coverArc;
           if (inArc) {
             if (target.coverType === 'bunker') {
               const b = this.map.buildings.find((it) => it.occupants.includes(target.squadId));
-              mult = heavy ? (topAttack ? 0.72 : 0.55) : ((b && b.state === 'damaged') ? 0.28 : 0.15);
-              supMult = 0.25;
+              mult = heavy ? (topAttack ? 0.85 : 0.70) : ((b && b.state === 'damaged') ? 0.45 : 0.28);
+              supMult = 0.45;
             } else if (target.coverType === 'building') {
               const b = this.map.buildings.find((it) => it.occupants.includes(target.squadId));
-              mult = (b && b.state === 'damaged') ? 0.42 : 0.28;
+              mult = (b && b.state === 'damaged') ? 0.52 : 0.36;
             } else if (target.coverType === 'foxhole_r') {
-              mult = heavy ? (topAttack ? 0.90 : 0.55) : 0.30;
-              supMult = 0.55;
+              mult = heavy ? (topAttack ? 0.95 : 0.72) : 0.40;
+              supMult = 0.70;
             } else if (target.coverType === 'foxhole') {
-              mult = heavy ? (topAttack ? 0.95 : 0.62) : 0.36;
-              supMult = 0.65;
+              mult = heavy ? (topAttack ? 0.98 : 0.78) : 0.46;
+              supMult = 0.78;
             } else if (target.coverType === 'wall' || target.coverType === 'rubble') mult = 0.48;
             else if (target.coverType === 'fallen_tree' || target.coverType === 'crater' || target.coverType === 'vehicle') mult = 0.60;
             else mult = 0.68;
@@ -7182,6 +7264,11 @@
         if (heavy && !garBunker && target.coverType !== 'bunker' && target.coverType !== 'foxhole' && target.coverType !== 'foxhole_r') {
           mult = Math.max(mult, 0.72);
         }
+      }
+
+      const assaultOp = this.coordinatedOps?.[target.team];
+      if (assaultOp && assaultOp.phase === 'assaulting' && assaultOp.squadIds.includes(target.squadId)) {
+        supMult *= 0.75;
       }
 
       const prevSup = target.suppression;
@@ -7204,7 +7291,7 @@
             if (this.speakSoldier(target, 'wounded_crit', { tone: 'pain', dur: 4.0, cooldown: 5 })) {
               this.scheduleBuddyReply(target, 'buddy_rescue_reply', { preferRole: 'medic', tone: 'alert' });
             }
-          } else if (Math.random() < 0.72) {
+          } else if (Math.random() < 0.52) {
             target.state = 'wounded_light';
             target.bleedTimer = 42; target.healProg = 0;
             if (this.speakSoldier(target, 'wounded_light', { tone: 'pain', dur: 3.5, cooldown: 6 })) {
@@ -7282,7 +7369,7 @@
       for (const b of this.map.buildings) {
         if (b.state === 'rubble') continue;
         if (dist(b.x + b.w / 2, b.y + b.h / 2, x, y) <= radius + 34) {
-          b.hp -= dmg * (topAttack ? 1.55 : 1.35);
+          b.hp = Math.max(0, b.hp - dmg * (topAttack ? 1.75 : 1.65));
           b.lastHitTime = this.elapsed;
           if (b.hp <= 0) {
             b.state = 'rubble';
@@ -7327,7 +7414,7 @@
       for (let i = this.grenades.length - 1; i >= 0; i--) {
         const g = this.grenades[i];
         g.t += dt;
-        if (g.t >= g.dur) { this.explode(g.tx, g.ty, 46, 54, g.team); this.grenades.splice(i, 1); }
+        if (g.t >= g.dur) { this.explode(g.tx, g.ty, 49, 62, g.team, true); this.grenades.splice(i, 1); }
       }
     }
     updateArtillery(dt) {
@@ -9219,7 +9306,7 @@
         btn.classList.toggle('active', this.textMode);
       }
       if (typeof document !== 'undefined') {
-        document.title = this.textMode ? '项目进度备忘 · 实时同步' : 'Defilade · 纸上战线 v1.5.8';
+        document.title = this.textMode ? '项目进度备忘 · 实时同步' : 'Defilade · 纸上战线 v1.5.9';
       }
       const cmdOpen = this.cmdViewMode !== 'off';
       document.getElementById('commander-drawer')?.classList.toggle('hidden', this.textMode || !cmdOpen);

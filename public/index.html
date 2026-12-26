@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>Defilade · 纸上战线 v1.5.8</title>
+  <title>Defilade · 纸上战线 v1.5.9</title>
   <meta name="description" content="俯视角纸面战术地图即时战略游戏。通过文字电台和立体声枪炮辨认战况，组织协同进攻与掩护撤救。" />
   <link rel="stylesheet" href="./style.css" />
 </head>
@@ -272,7 +272,7 @@
     <!-- Start / Mission Briefing Overlay -->
     <div id="start-overlay" class="overlay">
       <div class="paper-modal start-modal">
-        <div class="modal-stamp">战场声景 · v1.5.8</div>
+        <div class="modal-stamp">阵营平衡 · 破阵突击 · v1.5.9</div>
         <h1>Defilade · 纸上战线</h1>
         <p class="modal-sub">点兵牌选择小队，点地图下令。戴上耳机辨别交火方向，留意电台预警。文字模式默认静音。</p>
 
@@ -319,13 +319,22 @@
             <button class="faction-btn" type="button" data-faction="east">
               <span class="fac-code">E</span>
               <strong>东方重装</strong>
-              <small>T-90M主战·导弹齐射·工兵抢修</small>
+              <small>T-90M主战·重机枪·RPG反甲·导弹</small>
             </button>
             <button class="faction-btn" type="button" data-faction="rebels">
               <span class="fac-code">R</span>
               <strong>叛军游击</strong>
               <small>改装T-62·FPV蜂群·地道IED</small>
             </button>
+          </div>
+          <div class="enemy-picker-row">
+            <span class="picker-label">敌方阵营</span>
+            <div class="diff-row cols-4" id="enemy-faction-picker">
+              <button class="diff-btn active" type="button" data-enemy="auto">自动对手</button>
+              <button class="diff-btn" type="button" data-enemy="west">西方</button>
+              <button class="diff-btn" type="button" data-enemy="east">东方</button>
+              <button class="diff-btn" type="button" data-enemy="rebels">叛军</button>
+            </div>
           </div>
         </div>
 
@@ -370,7 +379,7 @@
     <div id="manual-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="manual-title">
       <div class="paper-modal manual-modal">
         <div class="modal-head">
-          <h2 id="manual-title">v1.5.8 战术图例与操作说明</h2>
+          <h2 id="manual-title">v1.5.9 战术图例与操作说明</h2>
           <button id="btn-close-manual" class="mini-btn" type="button">关闭</button>
         </div>
         <div class="sound-row">
@@ -383,20 +392,21 @@
           <div class="legend-item"><span class="lg-chip lg-blue"></span><span><strong>WARNO C2 兵牌</strong>：蓝/红实心牌 + 左侧职能色带 + 血/弹双条 + 选中金框与射程圈；顶栏一键切换 <strong>剪影 / 北约</strong></span></div>
           <div class="legend-item"><span class="lg-chip lg-fog"></span><span>放大地图可见<strong>单兵圆点、姓名对话气泡</strong>与<strong>自主思考</strong>：<code>卧倒 / 倒车 / 拖离伤员 / 掩护撤退 / 伏击补给车</code></span></div>
           <div class="legend-item"><span class="lg-chip lg-road"></span><span>蓝色实线=补给连通公路（补给车<strong>沿公路平滑转向行驶</strong>，载具/补给车 <strong>+22% 提速</strong>）；红色虚线=断补区；暗纸区=迷雾</span></div>
-          <div class="legend-item"><span class="lg-chip lg-light"></span><span>黄十字=轻伤（<code>42s</code>）；红十字=重伤（<code>48s</code>）；存活步兵掉血 <code>&lt;75%</code> <strong>0.82×</strong> / <code>&lt;45%</code> <strong>0.65×</strong> 减速，载具 <code>&lt;35%</code> <strong>0.75×</strong></span></div>
-          <div class="legend-item"><span class="lg-chip lg-trench"></span><span><strong>战壕与堡垒</strong>：连线战壕（<code>±80°</code>抗轻火/压制）与永备/野战堡垒（<code>HP 420/280</code>，可<strong>轰炸坍塌</strong>、可<strong>易手占领</strong>）</span></div>
+          <div class="legend-item"><span class="lg-chip lg-light"></span><span>黄十字=轻伤（<code>42s</code>）；红十字=重伤（<code>48s</code>）；存活步兵掉血 <code>&lt;75%</code> <strong>0.88×</strong> / <code>&lt;45%</code> <strong>0.74×</strong> 减速，载具 <code>&lt;35%</code> <strong>0.75×</strong></span></div>
+          <div class="legend-item"><span class="lg-chip lg-trench"></span><span><strong>战壕与堡垒</strong>：连线战壕（<code>±80°</code>抗轻火/压制）与永备/野战堡垒（<code>HP 340/220</code>，可<strong>轰炸坍塌</strong>、可<strong>易手占领</strong>）</span></div>
           <div class="legend-item"><span class="lg-chip lg-ied"></span><span><strong>无漂移载具与协同</strong>：车体先转向再前进（履带原地旋回、独立炮塔索敌、受损受控倒车）；步兵可<strong>登车突击</strong>与<strong>拖救重伤员</strong></span></div>
           <div class="legend-item"><span class="lg-chip lg-crit"></span><span><strong>真实非预判轰炸预警</strong>：取消敌方精确落点透视！仅炮弹末段呼啸（<code>≤0.65s</code>）、首炸后续齐射或有防空雷达时才触发规避</span></div>
         </div>
         <ul class="manual-tips">
           <li><strong>小队总览</strong>　点底栏左侧的方格按钮，按兵种或「告急」筛选，点兵牌直接定位。绿条代表生命，橙条代表弹药。受伤、遭侧袭或弹药不足 20% 的小队会列入「告急」。</li>
           <li><strong>手动改令</strong>　改派的小队会退出当前协同进攻，其余小队继续行动。托管时，AI 在 14 秒内保留你的指令。电台红色数字只计未读预警。</li>
+          <li><strong>三阵营对齐与攻防破局（v1.5.9）</strong>：东方补齐<code>野战救护</code>与<code>RPG反甲</code>，重机枪大幅增强弹药续航；开局可自选<code>敌方阵营</code>（含叛军）；协同进攻延长至 <code>28s</code> 并支持途中自动补烟，堡垒/战壕减伤与移速均回调至易攻易守节奏。</li>
           <li><strong>精准缩放与触点修复（v1.5.5）</strong>：双指缩放锚定初始世界坐标不偏移；抬起单指平滑切回拖动，取消手势不再误下令；触控按屏幕比例换算并附带金环点击反馈。</li>
           <li><strong>无漂移载具运动学</strong>：坦克、步战车、皮卡与补给卡车严格沿车体朝向行驶（无横向侧滑），独立炮塔实时旋转瞄准目标，停稳后才转正车体前装甲，近距撤退支持受控<code>倒车</code>。</li>
           <li><strong>有组织「协同进攻」（<code>A</code>）/「掩护撤救」（<code>R</code>）</strong>：右上角快捷按钮（及纯文字模式、支援页签）可集结多兵种先导发烟、正面/侧翼/坦克/火力基地同步突击；危急时发烟断后、留员压制掩护并由同队步兵/医疗兵拖离重伤员后送保票。</li>
           <li><strong>公平非预判轰炸与空袭预警</strong>：正常迷雾下隐藏敌方未侦测炮击/空袭落点与精准航线；仅末段呼啸（<code>≤0.65s</code>）、首炸落地后的后续齐射或己方有防空兵种（预警 <code>1.55s</code>）时才显现模糊警告与敌机逼近箭头（双边推演「迷雾:关」可观摩全图）。</li>
-          <li><strong>连线战壕与永备/野战堡垒</strong>：底栏「战壕」拖动划最多 5 节点连壕或点「原地挖」；工兵耗 <code>50</code> 建野战地堡（<code>HP 280</code>，上限 <code>2</code> 座），受火自动进驻、坍塌前自动撤离。</li>
-          <li><strong>双边推演与纯文字文档模式</strong>：快捷键 <code>C</code> 打开双边沙盘（蓝/红学说、思考链、作战箭头），快捷键 <code>T</code> 切换白底纯文字备忘录；存档升级至 <code>v1.5.8</code>（兼容 <code>v1.2–v1.5.7</code>）。</li>
+          <li><strong>连线战壕与永备/野战堡垒</strong>：底栏「战壕」拖动划最多 5 节点连壕或点「原地挖」；工兵耗 <code>50</code> 建野战地堡（<code>HP 220</code>，上限 <code>2</code> 座），受火自动进驻、坍塌前自动撤离。</li>
+          <li><strong>双边推演与纯文字文档模式</strong>：快捷键 <code>C</code> 打开双边沙盘（蓝/红学说、思考链、作战箭头），快捷键 <code>T</code> 切换白底纯文字备忘录；存档升级至 <code>v1.5.9</code>（兼容 <code>v1.2–v1.5.8</code>）。</li>
           <li><strong>快捷键（桌面）</strong>：<code>A</code> 协同进攻，<code>R</code> 掩护撤救，<code>T</code> 文字/地图，<code>C</code> 双边推演，右键强制下令，滚轮缩放，<code>Space</code> 暂停/继续，<code>1–9</code> 切换小队。</li>
         </ul>
         <div class="manual-actions">
