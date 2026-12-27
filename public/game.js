@@ -28,27 +28,27 @@
   const MODE_BRIEFS = {
     frontlines: {
       name: '前线争夺',
-      summary: '多路立体推线 · 自由争夺 3/5 个据点与空投，占点差持续削减敌方战力票。',
+      summary: '多路争夺据点和空投。控制的据点越多，敌军战力票消耗越快。',
       chips: ['编制 10', '票数 120–180', '支持迂回包抄'],
-      sizeLabels: { small: '小型 · 3点快攻', standard: '标准 · 3点均衡', large: '大型 · 5点纵深' }
+      sizeLabels: { small: '小型 · 3点', standard: '标准 · 3点', large: '大型 · 5点' }
     },
     lane: {
       name: '单线走廊',
-      summary: '平面直道走廊 · 据点一字排开逐点解锁推进，夺完所有据点后可直捣敌方 HQ 获胜。',
-      chips: ['编制 10', '逐点解锁', '无高低起伏/无绕后', '全夺敌票1.8×'],
+      summary: '沿平面直道走廊逐点推进。夺取全部据点后，攻破敌方指挥部即可获胜。',
+      chips: ['编制 10', '逐点解锁', '全占后敌票消耗 ×1.8'],
       sizeLabels: { small: '短走廊 · 3点', standard: '标准线 · 3点', large: '长走廊 · 5点' }
     },
     defense: {
       name: '阵地死守',
-      summary: '阵地防御战 · 开局 15 秒筹备筑壕建堡，依托己方半场据点击退敌方 6 波攻势。',
-      chips: ['编制 10', '筹备 15s', '抵御 6 波', '按敌阵营出兵'],
-      sizeLabels: { small: '小型 · 3点快攻', standard: '标准 · 3点均衡', large: '大型 · 5点纵深' }
+      summary: '利用开局的 15 秒筑壕建堡，坚守我方据点，击退敌军的 6 波攻势。',
+      chips: ['编制 10', '筹备 15 秒', '抵御 6 波'],
+      sizeLabels: { small: '小型 · 3点', standard: '标准 · 3点', large: '大型 · 5点' }
     },
     grand: {
       name: '大兵团作战',
-      summary: '大规模纵深决战 · 30 支编制上限与 2.4× 高速补给经济，多线协同坦克与空袭碾压。',
-      chips: ['编制 30', '补给 2.4×', '票数 2.5×', '默认大型图'],
-      sizeLabels: { small: '小型 · 3点快攻', standard: '标准 · 3点均衡', large: '大型 · 5点纵深' }
+      summary: '指挥多达 30 支小队，利用加速补给，组织坦克和空中支援协同进攻。',
+      chips: ['编制 30', '补给 ×2.4', '票数 ×2.5'],
+      sizeLabels: { small: '小型 · 3点', standard: '标准 · 3点', large: '大型 · 5点' }
     }
   };
 
@@ -122,9 +122,9 @@
     ink: '#23201b',
     inkSoft: 'rgba(35, 32, 27, 0.56)',
     inkGrid: 'rgba(92, 78, 56, 0.16)',
-    contour: 'rgba(105, 86, 58, 0.26)',
-    contourMajor: 'rgba(95, 75, 48, 0.44)',
-    road: '#d9cbb0',
+    contour: 'rgba(82, 102, 62, 0.36)',
+    contourMajor: 'rgba(73, 89, 51, 0.53)',
+    road: '#e8d8b2',
     roadEdge: 'rgba(96, 80, 56, 0.35)',
     blue: '#1e5a96',
     red: '#b53328',
@@ -2238,7 +2238,7 @@
       this.bindUI();
       this.bindInput();
       this.setTextMode(this.textMode, false);
-      this.updateContinueButton();
+      this.showBriefing();
       this.handleResize();
       window.addEventListener('resize', () => this.handleResize());
       if (typeof ResizeObserver !== 'undefined') {
@@ -2853,10 +2853,14 @@
       if (this.isLaneMode()) {
         const fitH = this.viewH / WORLD_H;
         const fitW = this.viewW / WORLD_W;
-        this.cam.zoom = aspect < 0.85
-          ? clamp(Math.max(fitH * 0.72, 0.72), this.cam.minZoom, 1.25)
+        // In portrait, open on the deployment area and first outpost.
+        const startX = this.map.hqs.blue.x + 125;
+        const firstX = this.map.sectors[0].x;
+        const portrait = aspect < 1.25;
+        this.cam.zoom = portrait
+          ? clamp(this.viewW / Math.max(360, firstX - startX + 165), this.cam.minZoom, 1.15)
           : clamp(Math.min(fitW * 1.02, fitH * 0.94), this.cam.minZoom, 1.25);
-        this.cam.x = Math.round(WORLD_W * 0.50);
+        this.cam.x = portrait ? (startX + firstX) / 2 : WORLD_W / 2;
         this.cam.y = Math.round(WORLD_H * 0.50);
       } else if (aspect < 0.85) {
         this.cam.zoom = clamp(Math.max(fitFull * 1.48, 0.54), this.cam.minZoom, 1.2);
@@ -3443,73 +3447,97 @@
     }
 
     // --- UI Binding ---
-    bindUI() {
-      const syncModeUI = () => {
-        const info = MODE_BRIEFS[this.mode] || MODE_BRIEFS.frontlines;
-        const bar = document.getElementById('mode-brief-bar');
-        const txt = document.getElementById('mode-brief-text');
-        const chips = document.getElementById('mode-brief-chips');
-        if (bar) bar.dataset.mode = this.mode;
-        if (txt) txt.textContent = info.summary;
-        if (chips) {
-          chips.innerHTML = info.chips.map((c) => `<span>${escapeHtml(c)}</span>`).join('');
-        }
-        document.querySelectorAll('#map-size-picker .diff-btn').forEach((b) => {
-          const sz = b.dataset.size;
-          if (sz && info.sizeLabels?.[sz]) b.textContent = info.sizeLabels[sz];
-        });
-        this.syncMapMetaUI();
+    showBriefing() {
+      const dialog = document.getElementById('start-overlay');
+      this.updateContinueButton();
+      this.syncModeUI();
+      dialog.querySelector('.seed-settings').open = false;
+      dialog.showModal();
+      dialog.querySelector('.mode-card.active')?.focus({ preventScroll: true });
+      dialog.querySelector('.brief-scroll').scrollTop = 0;
+    }
+
+    syncModeUI() {
+      const dialog = document.getElementById('start-overlay');
+      const picks = {
+        mode: this.mode, size: this.mapSize, faction: this.playerFactionId,
+        enemy: this.enemyFactionChoice, diff: this.difficulty
       };
+      for (const [key, value] of Object.entries(picks)) {
+        for (const button of dialog.querySelectorAll(`button[data-${key}]`)) {
+          const selected = button.dataset[key] === value;
+          button.classList.toggle('active', selected);
+          button.setAttribute('aria-pressed', String(selected));
+        }
+      }
+      const info = MODE_BRIEFS[this.mode] || MODE_BRIEFS.frontlines;
+      const bar = document.getElementById('mode-brief-bar');
+      const txt = document.getElementById('mode-brief-text');
+      const chips = document.getElementById('mode-brief-chips');
+      if (bar) bar.dataset.mode = this.mode;
+      if (txt) txt.textContent = info.summary;
+      if (chips) {
+        chips.innerHTML = info.chips.map((c) => `<span>${escapeHtml(c)}</span>`).join('');
+      }
+      document.querySelectorAll('#map-size-picker .diff-btn').forEach((b) => {
+        const sz = b.dataset.size;
+        if (sz && info.sizeLabels?.[sz]) b.textContent = info.sizeLabels[sz];
+      });
+      this.syncMapMetaUI();
+    }
 
-      document.querySelectorAll('#mode-picker .seg-btn').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          document.querySelectorAll('#mode-picker .seg-btn').forEach((b) => b.classList.remove('active'));
-          btn.classList.add('active');
-          this.mode = btn.dataset.mode;
-          if (this.mode === 'grand' && !this.userPickedMapSize) {
-            this.mapSize = 'large';
-            document.querySelectorAll('#map-size-picker .diff-btn').forEach((b) => b.classList.toggle('active', b.dataset.size === 'large'));
-          } else if (this.mode === 'lane' && !this.userPickedMapSize) {
-            this.mapSize = 'standard';
-            document.querySelectorAll('#map-size-picker .diff-btn').forEach((b) => b.classList.toggle('active', b.dataset.size === 'standard'));
+    bindUI() {
+      const dialog = document.getElementById('start-overlay');
+      dialog.addEventListener('cancel', (event) => event.preventDefault());
+      dialog.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') event.preventDefault();
+      });
+      const seedSettings = dialog.querySelector('.seed-settings');
+      seedSettings.addEventListener('toggle', () => {
+        if (seedSettings.open) seedSettings.scrollIntoView({ block: 'nearest' });
+      });
+
+      dialog.querySelector('.brief-scroll').addEventListener('click', (event) => {
+        const button = event.target.closest('.mode-card, .diff-btn, .faction-btn');
+        if (!button) return;
+        const { mode, size, faction, enemy, diff } = button.dataset;
+        if (mode) {
+          this.mode = mode;
+          if (!this.userPickedMapSize) {
+            if (mode === 'grand') this.mapSize = 'large';
+            if (mode === 'lane') this.mapSize = 'standard';
           }
-          syncModeUI();
-        });
-      });
-      syncModeUI();
-
-      document.querySelectorAll('#faction-picker .faction-btn').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          document.querySelectorAll('#faction-picker .faction-btn').forEach((b) => b.classList.remove('active'));
-          btn.classList.add('active');
-          this.playerFactionId = btn.dataset.faction;
-        });
-      });
-
-      document.querySelectorAll('#enemy-faction-picker .diff-btn').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          document.querySelectorAll('#enemy-faction-picker .diff-btn').forEach((b) => b.classList.remove('active'));
-          btn.classList.add('active');
-          this.enemyFactionChoice = btn.dataset.enemy || 'auto';
-        });
-      });
-
-      document.querySelectorAll('#difficulty-picker .diff-btn').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          document.querySelectorAll('#difficulty-picker .diff-btn').forEach((b) => b.classList.remove('active'));
-          btn.classList.add('active');
-          this.difficulty = btn.dataset.diff;
-        });
-      });
-
-      document.querySelectorAll('#map-size-picker .diff-btn').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          document.querySelectorAll('#map-size-picker .diff-btn').forEach((b) => b.classList.remove('active'));
-          btn.classList.add('active');
-          this.mapSize = btn.dataset.size || 'standard';
+        } else if (size) {
           this.userPickedMapSize = true;
-          this.syncMapMetaUI();
-        });
+          this.mapSize = size;
+        } else if (faction) this.playerFactionId = faction;
+        else if (enemy) this.enemyFactionChoice = enemy;
+        else if (diff) this.difficulty = diff;
+        this.syncModeUI();
+      });
+
+      const more = document.getElementById('btn-more');
+      const menu = document.getElementById('field-menu');
+      const setMenu = (open) => {
+        menu.classList.toggle('hidden', !open);
+        more.setAttribute('aria-expanded', String(open));
+      };
+      const sound = document.getElementById('btn-sound');
+      const narrowHud = window.matchMedia('(max-width: 389px)');
+      const placeSoundToggle = () => narrowHud.matches ? menu.prepend(sound) : more.before(sound);
+      placeSoundToggle();
+      narrowHud.addEventListener('change', placeSoundToggle);
+      more.addEventListener('click', () => setMenu(menu.classList.contains('hidden')));
+      menu.addEventListener('click', () => setMenu(false));
+      document.addEventListener('focusin', (event) => {
+        if (event.target !== more && !menu.contains(event.target)) setMenu(false);
+      });
+      document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && !menu.classList.contains('hidden')) {
+          setMenu(false);
+          more.focus();
+          event.stopPropagation();
+        }
       });
 
       const seedInput = document.getElementById('map-seed-input');
@@ -3540,7 +3568,7 @@
         } else if (!this.mapSeed || this.mapSeed === 'CLASSIC') {
           this.mapSeed = generateRandomSeed();
         }
-        document.getElementById('start-overlay').classList.add('hidden');
+        document.getElementById('start-overlay').close();
         document.getElementById('result-modal').classList.add('hidden');
         this.running = true;
         this.paused = false;
@@ -3556,7 +3584,7 @@
 
       document.getElementById('btn-continue-save').addEventListener('click', () => {
         if (this.loadFromSlot('auto')) {
-          document.getElementById('start-overlay').classList.add('hidden');
+          document.getElementById('start-overlay').close();
           document.getElementById('result-modal').classList.add('hidden');
           this.sfx.play('pencil');
         }
@@ -3618,6 +3646,12 @@
       document.getElementById('btn-tac-retreat')?.addEventListener('click', () => {
         if (!this.running) return;
         this.orderRetreatRescue(BLUE, null, true);
+      });
+
+      document.getElementById('btn-pause').addEventListener('click', () => {
+        if (!this.running) return;
+        this.paused = !this.paused;
+        this.updateSpeedBtn();
       });
 
       document.getElementById('btn-speed').addEventListener('click', () => {
@@ -3682,8 +3716,7 @@
         this.gameOver = false;
         if (this.rosterOpen) this.setRosterOpen(false);
         this.sfx.stop();
-        this.updateContinueButton();
-        document.getElementById('start-overlay').classList.remove('hidden');
+        this.showBriefing();
       });
 
       const rematchSameBtn = document.getElementById('btn-rematch-same');
@@ -3705,7 +3738,7 @@
         this.running = false;
         this.gameOver = false;
         this.sfx.stop();
-        document.getElementById('start-overlay').classList.remove('hidden');
+        this.showBriefing();
       });
       document.getElementById('btn-start-wave-now').addEventListener('click', () => {
         if (this.mode === 'defense' && this.prepTimer > 0) {
@@ -3721,6 +3754,23 @@
 
       // Bottom 5 action buttons
       document.getElementById('act-command').addEventListener('click', () => this.setTool('command'));
+      document.getElementById('selection-chip').addEventListener('click', () => {
+        const sq = this.squads.find((s) => s.id === this.selectedSquadId && !s.dead);
+        if (sq) this.locatePoint(this.getSquadCenter(sq));
+      });
+      document.getElementById('lane-route').addEventListener('click', () => {
+        if (this.isLaneMode()) this.locatePoint(this.laneObjective());
+      });
+      document.getElementById('act-advance').addEventListener('click', () => {
+        if (!this.running || !this.isLaneMode() || this.gameOver) return;
+        const sq = this.getOrSelectBlueSquad();
+        if (!sq) return this.postTicker('请先增援一支小队');
+        const target = this.laneObjective();
+        this.setTool('command');
+        this.issueSquadMove(sq, target.x, target.y, 'move');
+        this.postTicker(`${sq.label} 正在向${target.name || '敌方指挥部'}推进`);
+        this.sfx.play('pencil');
+      });
       document.getElementById('act-flank').addEventListener('click', () => this.setTool('flank'));
       document.getElementById('act-foxhole').addEventListener('click', () => {
         const sel = this.squads.find((s) => s.id === this.selectedSquadId && s.team === BLUE && !s.dead);
@@ -3783,19 +3833,20 @@
 
     updateSpeedBtn() {
       this.sfx.sync();
-      const btn = document.getElementById('btn-speed');
-      btn.classList.toggle('paused', this.paused);
-      document.getElementById('speed-label').textContent = this.paused ? '暂停' : `${this.speed}×`;
+      const pause = document.getElementById('btn-pause');
+      pause.classList.toggle('paused', this.paused);
+      pause.setAttribute('aria-label', this.paused ? '继续' : '暂停');
+      document.getElementById('speed-label').textContent = `${this.speed}×`;
     }
 
     updateSpecialButton() {
       const sym = document.getElementById('act-special-sym');
       const lbl = document.getElementById('act-special-lbl');
       if (this.playerFactionId === 'rebels') {
-        sym.textContent = '✹';
+        sym.setAttribute('d', 'M6 12L8 6L11 9L15 3L16 10L22 8L19 14L22 18L15 17L11 21L9 17L3 18L5 15L2 11Z');
         lbl.textContent = '埋IED';
       } else {
-        sym.textContent = '◎';
+        sym.setAttribute('d', 'M7 18H6a4 4 0 1 1 0-8 6 6 0 0 1 12-1 4.5 4.5 0 0 1 0 9H11M8 14H15');
         lbl.textContent = '烟雾';
       }
       this.updateContextActionButtons();
@@ -3808,17 +3859,17 @@
       const sel = this.squads.find((s) => s.id === this.selectedSquadId && s.team === BLUE && !s.dead);
       if (sel && sel.spec.role === 'recon') {
         if (sel.droneMode === 'fpv') {
-          sym.textContent = '◉';
+          sym.setAttribute('d', 'M2 12Q12-3 22 12Q12 27 2 12ZM9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0');
           lbl.textContent = '切侦察';
         } else {
-          sym.textContent = '✈';
+          sym.setAttribute('d', 'M4 4L20 20M4 20L20 4M2 6V2H6M18 2H22V6M2 18V22H6M18 22H22V18M9 9H15V15H9Z');
           lbl.textContent = '切FPV';
         }
       } else if (sel && sel.passengerSquadId) {
-        sym.textContent = '⇩';
+        sym.setAttribute('d', 'M10 4H4V20H10M10 12H22M17 7L22 12L17 17');
         lbl.textContent = '下车';
       } else {
-        sym.textContent = '◡';
+        sym.setAttribute('d', 'M2 8H7L9 17H15L17 8H22M2 13L5 10M3 18L6 15M18 14L21 11M19 19L22 16');
         lbl.textContent = '战壕';
       }
     }
@@ -3922,6 +3973,7 @@
     }
 
     setTool(next) {
+      if (next === 'flank' && this.isLaneMode()) return;
       this.tool = next;
       this.flankDraft = null;
       this.airDraft = null;
@@ -4772,7 +4824,7 @@
     // --- Local Browser Save / Load System ---
     serializeState() {
       return {
-        version: '1.5.10',
+        version: '1.6.0',
         hqAssault: { ...(this.hqAssault || { blue: 0, red: 0 }) },
         coordinatedOps: Object.fromEntries([BLUE, RED].map((team) => {
           const op = this.coordinatedOps[team];
@@ -4783,6 +4835,7 @@
         mode: this.mode,
         playerFactionId: this.playerFactionId,
         enemyFactionId: this.enemyFactionId,
+        enemyFactionChoice: this.enemyFactionChoice,
         difficulty: this.difficulty,
         mapSeed: this.mapSeed,
         mapSize: this.mapSize,
@@ -4924,6 +4977,7 @@
       this.baseTickets = data.baseTickets || preset.tickets;
       this.playerFactionId = data.playerFactionId || 'west';
       this.enemyFactionId = data.enemyFactionId || (this.playerFactionId === 'west' ? 'east' : 'west');
+      this.enemyFactionChoice = FACTIONS[data.enemyFactionChoice] ? data.enemyFactionChoice : 'auto';
       this.difficulty = data.difficulty || 'veteran';
       this.copilot = !!data.copilot;
       if (data.iconMode === 'nato' || data.iconMode === 'silhouette') {
@@ -5130,7 +5184,7 @@
       const auto = this.readSlotData('auto');
       if (auto) {
         const facName = FACTIONS[auto.playerFactionId]?.name || auto.playerFactionId;
-        btn.textContent = `继续上次作战（${facName} · ${formatClock(auto.elapsed)}）`;
+        btn.textContent = `继续作战 · ${facName} ${formatClock(auto.elapsed)}`;
         btn.classList.remove('hidden');
       } else {
         btn.classList.add('hidden');
@@ -5197,7 +5251,7 @@
         loadBtn.addEventListener('click', () => {
           if (this.loadFromSlot(slot.key)) {
             document.getElementById('save-modal').classList.add('hidden');
-            document.getElementById('start-overlay').classList.add('hidden');
+            document.getElementById('start-overlay').close();
             document.getElementById('result-modal').classList.add('hidden');
           }
         });
@@ -5287,6 +5341,7 @@
         if (this.textMode) this.renderTextView(true);
         return;
       }
+      if (e.code === 'Space' && tag === 'BUTTON') return;
       if (e.code === 'Space') { e.preventDefault(); this.paused = !this.paused; this.updateSpeedBtn(); }
       else if (e.key >= '1' && e.key <= '9') {
         const list = this.squads.filter((s) => s.team === BLUE && !s.dead);
@@ -5743,6 +5798,10 @@
     loop(now) {
       const rawDt = Math.min(0.05, Math.max(0.001, (now - this.lastTick) / 1000));
       this.lastTick = now;
+      if (document.getElementById('start-overlay').open) {
+        requestAnimationFrame((t) => this.loop(t));
+        return;
+      }
 
       if (this.running && !this.paused && !this.gameOver) {
         this.update(rawDt * this.speed);
@@ -7861,8 +7920,11 @@
       const ctx = this.ctx;
       ctx.save();
       ctx.scale(this.dpr, this.dpr);
-      ctx.fillStyle = '#332f28';
+      ctx.fillStyle = '#233930';
       ctx.fillRect(0, 0, this.viewW, this.viewH);
+      ctx.fillStyle = 'rgba(210,230,205,.055)';
+      for (let x = 0; x < this.viewW; x += 32) ctx.fillRect(x, 0, 1, this.viewH);
+      for (let y = 0; y < this.viewH; y += 32) ctx.fillRect(0, y, this.viewW, 1);
 
       ctx.translate(this.viewW / 2, this.viewH / 2);
       ctx.scale(this.cam.zoom, this.cam.zoom);
@@ -7892,6 +7954,7 @@
       this.drawBuildings(ctx);
       this.drawSupplyTrucks(ctx);
       this.drawFogOfWar(ctx);
+      this.drawSectorLabels(ctx);
       this.drawAirdrops(ctx);
       this.drawGhostsAndRipples(ctx);
       this.drawSelectedRings(ctx);
@@ -7922,7 +7985,7 @@
         for (let gx = 0; gx < GRID_COLS; gx++) {
           const v = this.influenceGrid[gy * GRID_COLS + gx];
           if (Math.abs(v) < 0.25) continue;
-          const a = clamp(Math.abs(v) * 0.032, 0.014, 0.085);
+          const a = clamp(Math.abs(v) * 0.043, 0.02, 0.108);
           ctx.fillStyle = v > 0 ? `rgba(30,90,150,${a})` : `rgba(181,51,40,${a})`;
           ctx.fillRect(gx * cw, gy * ch, cw + 1, ch + 1);
         }
@@ -8080,7 +8143,9 @@
         ctx.beginPath(); ctx.arc(sec.x, sec.y, sec.radius, 0, Math.PI * 2); ctx.stroke();
         ctx.setLineDash([]);
         if (isActiveLane) {
-          const pulse = 0.45 + 0.45 * Math.sin(this.elapsed * 6);
+          const pulse = 0.72 + 0.24 * Math.sin(this.elapsed * 3);
+          ctx.fillStyle = 'rgba(243,183,49,.12)';
+          ctx.fill();
           ctx.strokeStyle = `rgba(242, 182, 50, ${pulse})`;
           ctx.lineWidth = 3;
           ctx.beginPath(); ctx.arc(sec.x, sec.y, sec.radius + 9, 0, Math.PI * 2); ctx.stroke();
@@ -8089,17 +8154,37 @@
           ctx.strokeStyle = sec.capture > 0 ? COLORS.blue : COLORS.red; ctx.lineWidth = 4;
           ctx.beginPath(); ctx.arc(sec.x, sec.y, sec.radius + 4, -Math.PI / 2, -Math.PI / 2 + (Math.abs(sec.capture) / 100) * Math.PI * 2); ctx.stroke();
         }
-        let tag = (sec.owner === BLUE && !sec.connected.blue) ? `${sec.name} 断线` : sec.name;
-        if (isActiveLane) tag = `${tag} ⚔交战`;
-        else if (isLockedLane) tag = `${tag} 🔒`;
-        ctx.globalAlpha = 1;
-        ctx.fillStyle = 'rgba(248, 243, 230, 0.92)'; ctx.strokeStyle = isActiveLane ? '#c78b20' : col; ctx.lineWidth = isActiveLane ? 1.8 : 1.4;
-        const bw = tag.length * 10 + 20;
-        ctx.fillRect(sec.x - bw / 2, sec.y - sec.radius - 22, bw, 19); ctx.strokeRect(sec.x - bw / 2, sec.y - sec.radius - 22, bw, 19);
-        ctx.fillStyle = col; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
-        ctx.fillText(tag, sec.x, sec.y - sec.radius - 8);
         ctx.restore();
       });
+    }
+
+    // Keep public objectives readable above terrain and fog at every map scale.
+    drawSectorLabels(ctx) {
+      const lane = this.getLaneFrontlineState();
+      const zoom = this.cam.zoom;
+      for (const [index, sec] of this.map.sectors.entries()) {
+        const target = lane?.blueTargetIdx === index;
+        const offline = sec.owner === BLUE && !sec.connected.blue;
+        const name = zoom < 0.48 ? sec.name[0] : sec.name;
+        const tag = offline ? name + ' 断线' : name;
+        ctx.save();
+        ctx.translate(sec.x, sec.y - sec.radius);
+        ctx.scale(1 / zoom, 1 / zoom);
+        ctx.font = 'bold 12px sans-serif';
+        const width = Math.ceil(ctx.measureText(tag).width) + 16;
+        ctx.fillStyle = target ? '#ffcb66' : sec.owner === BLUE ? '#1a537f' : sec.owner === RED ? '#96382c' : '#35433a';
+        ctx.strokeStyle = '#fcf6e0';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(-width / 2, -30, width, 22, 4);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = target ? '#242f21' : '#fffdf3';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(tag, 0, -19);
+        ctx.restore();
+      }
     }
 
     drawTunnels(ctx) {
@@ -8306,7 +8391,7 @@
     drawFogOfWar(ctx) {
       if (this.cmdViewMode !== 'off' && this.spectateNoFog) return;
       const cw = WORLD_W / VIS_COLS, ch = WORLD_H / VIS_ROWS;
-      ctx.fillStyle = 'rgba(58, 50, 36, 0.28)';
+      ctx.fillStyle = 'rgba(44, 60, 50, 0.24)';
       for (let gy = 0; gy < VIS_ROWS; gy++) {
         for (let gx = 0; gx < VIS_COLS; gx++) {
           if (this.visionGrid[gy * VIS_COLS + gx] === 0) {
@@ -9456,9 +9541,29 @@
       const m = this.miniCtx, w = this.miniCanvas.width, h = this.miniCanvas.height;
       const sx = w / WORLD_W, sy = h / WORLD_H;
       m.fillStyle = '#eee4cb'; m.fillRect(0, 0, w, h);
+      m.strokeStyle = '#b6a888';
+      m.lineWidth = 1.6;
+      m.beginPath();
+      for (const road of this.map.roadEdges) {
+        road.pts.forEach((p, i) => i ? m.lineTo(p.x * sx, p.y * sy) : m.moveTo(p.x * sx, p.y * sy));
+      }
+      m.stroke();
+      for (const team of [BLUE, RED]) {
+        const hq = this.map.hqs[team];
+        m.strokeStyle = team === BLUE ? COLORS.blue : COLORS.red;
+        m.strokeRect(hq.x * sx - 2, hq.y * sy - 2, 4, 4);
+      }
       if (this.frontlineSegments.length > 0) {
         m.strokeStyle = 'rgba(181,51,40,0.6)'; m.lineWidth = 1; m.beginPath();
         for (const [a, b] of this.frontlineSegments) { m.moveTo(a.x * sx, a.y * sy); m.lineTo(b.x * sx, b.y * sy); }
+        m.stroke();
+      }
+      const objective = this.isLaneMode() ? this.laneObjective() : null;
+      if (objective) {
+        m.strokeStyle = '#b87612';
+        m.lineWidth = 2;
+        m.beginPath();
+        m.arc(objective.x * sx, objective.y * sy, 5.5, 0, Math.PI * 2);
         m.stroke();
       }
       for (const sec of this.map.sectors) {
@@ -9495,13 +9600,60 @@
           m.restore();
         }
       }
-      const vx = (this.cam.x - this.viewW / (2 * this.cam.zoom)) * sx;
-      const vy = (this.cam.y - this.viewH / (2 * this.cam.zoom)) * sy;
-      m.strokeStyle = COLORS.ink; m.lineWidth = 1.2;
-      m.strokeRect(clamp(vx, 0, w - 4), clamp(vy, 0, h - 4), Math.min(w, (this.viewW / this.cam.zoom) * sx), Math.min(h, (this.viewH / this.cam.zoom) * sy));
+      const halfW = this.viewW / (2 * this.cam.zoom);
+      const halfH = this.viewH / (2 * this.cam.zoom);
+      const left = Math.max(1, (this.cam.x - halfW) * sx);
+      const top = Math.max(1, (this.cam.y - halfH) * sy);
+      const right = Math.min(w - 1, (this.cam.x + halfW) * sx);
+      const bottom = Math.min(h - 1, (this.cam.y + halfH) * sy);
+      m.strokeStyle = '#192e26'; m.lineWidth = 1.5;
+      m.strokeRect(left, top, right - left, bottom - top);
+    }
+
+    locatePoint(point) {
+      this.cam.zoom = Math.max(this.cam.zoom, 0.88);
+      this.cam.x = point.x;
+      this.cam.y = point.y;
+      this.clampCamera();
+    }
+
+    laneObjective(state = this.getLaneFrontlineState()) {
+      return state.blueCanHitHq ? this.map.hqs.red : this.map.sectors[state.blueTargetIdx];
+    }
+
+    renderLaneRoute() {
+      const lane = this.getLaneFrontlineState();
+      const route = document.getElementById('lane-route');
+      const advance = document.getElementById('act-advance');
+      route.classList.toggle('hidden', !lane || this.textMode);
+      advance.classList.toggle('hidden', !lane);
+      document.getElementById('act-flank').classList.toggle('hidden', !!lane);
+      if (!lane || this.textMode) return;
+
+      const target = this.laneObjective(lane);
+      const percent = Math.floor(lane.blueCanHitHq ? this.hqAssault.red : Math.abs(target.capture));
+      const enemyControl = !lane.blueCanHitHq && target.capture < 0;
+      const owners = this.map.sectors.map(s => s.owner || '-').join(',');
+      const signature = `${owners}:${target.name || 'HQ'}:${enemyControl ? '-' : ''}${percent}`;
+      if (route.dataset.state === signature) return;
+      route.dataset.state = signature;
+      const track = document.getElementById('lane-track');
+      track.replaceChildren();
+      for (const sec of [...this.map.sectors, this.map.hqs.red]) {
+        const node = document.createElement('span');
+        node.className = sec === target ? 'objective' : sec.owner || 'neutral';
+        node.textContent = sec.name ? sec.name[0] : 'HQ';
+        track.appendChild(node);
+      }
+      const label = lane.blueCanHitHq ? '突破 HQ' : `推进 ${target.name[0]}`;
+      const progress = enemyControl ? `敌控 ${percent}%` : `${percent}%`;
+      document.getElementById('lane-objective').textContent = `${label} · ${progress}`;
+      route.setAttribute('aria-label', `定位${target.name || '敌方指挥部'}，进度 ${progress}`);
+      advance.querySelector('.act-lbl').textContent = label;
     }
 
     renderHud() {
+      this.renderLaneRoute();
       const scoreW = document.getElementById('score-widget'), waveW = document.getElementById('wave-widget');
       if (this.isTicketMode()) {
         scoreW.classList.remove('hidden'); waveW.classList.add('hidden');
@@ -9636,11 +9788,12 @@
         nameEl.textContent = this.rosterOpen && sq.spec.isTank ? sq.label.replace('坦克', '').replace('改装', '') : sq.label;
 
         const stEl = btn.querySelector('.sq-status');
-        stEl.textContent = sq.aiStateText;
+        btn.setAttribute('aria-pressed', String(sq.id === this.selectedSquadId));
+        stEl.textContent = wounded ? `伤${wounded}` : sq.aiStateText;
         stEl.className = `sq-status ${
-          (sq.aiStateText === '掩体' || sq.aiStateText === '驻守' || sq.aiStateText === '乘车') ? 'cover'
+          wounded ? 'alert' : (sq.aiStateText === '掩体' || sq.aiStateText === '驻守' || sq.aiStateText === '乘车') ? 'cover'
           : (sq.aiStateText === '掘坑' || sq.aiStateText === '筑堡' || sq.aiStateText === '登车' || sq.aiStateText === '撤救' ? 'dig'
-          : (wounded > 0 || flanked || sq.aiStateText === '侧袭!' || sq.aiStateText === '无弹' ? 'alert'
+          : (flanked || sq.aiStateText === '侧袭!' || sq.aiStateText === '无弹' ? 'alert'
           : (sq.aiStateText === '低弹' ? 'warn' : '')))
         }`;
 
@@ -9740,8 +9893,9 @@
         btn.classList.toggle('active', this.textMode);
       }
       if (typeof document !== 'undefined') {
-        document.title = this.textMode ? '项目进度备忘 · 实时同步' : 'Defilade · 纸上战线 v1.5.10';
+        document.title = this.textMode ? '项目进度备忘 · 实时同步' : 'Defilade · 纸上战线 v1.6.0';
       }
+      this.renderLaneRoute();
       const cmdOpen = this.cmdViewMode !== 'off';
       document.getElementById('commander-drawer')?.classList.toggle('hidden', this.textMode || !cmdOpen);
       document.getElementById('ts-commander-card')?.classList.toggle('hidden', !cmdOpen);

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 600 480" fill="none">
+  <defs>
+    <path id="line" d="M-137-62C-45-57-82-191 13-167S78-91 144-53 230 65 146 77 78 200-29 151-201 131-213 15Q-211-58-137-62Z" vector-effect="non-scaling-stroke"/>
+    <g id="hill" stroke="#96b99a" opacity=".12">
+      <use xlink:href="#line"/><use xlink:href="#line" transform="scale(.91)"/>
+      <use xlink:href="#line" transform="scale(.82)"/><use xlink:href="#line" transform="scale(.73)"/>
+      <use xlink:href="#line" transform="scale(.64)"/><use xlink:href="#line" transform="scale(.55)"/>
+      <use xlink:href="#line" transform="scale(.46)"/><use xlink:href="#line" transform="scale(.37)"/>
+      <use xlink:href="#line" transform="scale(.28)"/><use xlink:href="#line" transform="scale(.19)"/>
+    </g>
+    <pattern id="grid" patternUnits="userSpaceOnUse" width="120" height="120">
+      <path d="M0 60H120M60 0V120" stroke="#99bea6" opacity=".09"/>
+      <path d="M55 60H65M60 55V65" stroke="#99bea6" opacity=".3"/>
+    </pattern>
+  </defs>
+  <rect fill="url(#grid)" width="600" height="480"/>
+  <use xlink:href="#hill" transform="translate(300 240) rotate(28)"/>
+  <use xlink:href="#hill" transform="rotate(-24) scale(.72 .9)"/>
+  <use xlink:href="#hill" transform="translate(600 0) rotate(-24) scale(.72 .9)"/>
+  <use xlink:href="#hill" transform="translate(0 480) rotate(-24) scale(.72 .9)"/>
+  <use xlink:href="#hill" transform="translate(600 480) rotate(-24) scale(.72 .9)"/>
+</svg>
