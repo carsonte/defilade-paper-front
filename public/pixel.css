@@ -162,7 +162,8 @@
 .pixel-mode:not(.text-mode) #lane-track .blue { background: #226fb1; }
 .pixel-mode:not(.text-mode) #lane-track .red { background: #b33f42; }
 .pixel-mode:not(.text-mode) #event-ticker:not(.urgent) { background: #ffebbd; }
-.pixel-mode:not(.text-mode) #field-menu button:hover { background: #334c69; }
+.pixel-mode:not(.text-mode) #field-menu button { border: none; border-top: 1px solid #354c6a; box-shadow: none; }
+.pixel-mode:not(.text-mode) #field-menu button:is(:focus-visible, :hover) { background: #334c69; }
 @media (max-width: 800px) {
   .pixel-mode #start-overlay { border: none; box-shadow: none; }
   .pixel-mode .brief-head { height: calc(100px + env(safe-area-inset-top)); padding-inline: 12px; }
@@ -181,6 +182,12 @@
   .pixel-mode .brief-scroll h2 span { font-size: 12px; }
 }
 @media (max-height: 590px) {
+  #style-picker { top: max(6px, env(safe-area-inset-top)); right: 10px; padding: 2px; }
+  #style-picker button { padding: 3px 7px; min-height: 26px; font-size: 12px; gap: 3px; }
+  #style-picker svg { width: 13px; height: 13px; }
+  .brief-version { bottom: 4px; right: 10px; font-size: 11px; }
   .pixel-mode .brief-head { height: 74px; }
+  .pixel-mode .brief-brand h1 { font-size: 26px; margin-bottom: 6px; }
+  .pixel-mode .brief-brand span { font-size: 11px; }
 }
 .pixel-mode .unit-card-icon canvas { width: 100%; height: 100%; image-rendering: pixelated; object-fit: contain; }

@@ -1150,10 +1150,11 @@
 
     casualty(c, s, game) {
       if (s.bloodTrail) {
+        const showAll = game.cmdViewMode !== 'off' && game.spectateNoFog;
         c.save();
         for (const drop of s.bloodTrail) {
           const t = game.elapsed - drop.at;
-          if (t >= 15 || (s.team === 'red' && !game.isWorldPointVisibleToBlue(drop.x, drop.y))) continue;
+          if (t >= 15 || (s.team === 'red' && !showAll && !game.isWorldPointVisibleToBlue(drop.x, drop.y))) continue;
           c.globalAlpha = .85 * limit((15 - t) / 5);
           box(c, drop.x, drop.y, 5, 3, crimson);
           box(c, drop.x - 2, drop.y + 4, 2, 2, blood);

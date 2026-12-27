@@ -3199,7 +3199,7 @@
         s.embarked = false;
         const ang = (i / Math.max(1, passSq.soldiers.length)) * Math.PI * 2;
         s.x = clamp(vc.x + Math.cos(ang) * 22, 45, WORLD_W - 45);
-        s.y = clamp(vc.y + Math.sin(ang) * 22, 45, WORLD_H - 45);
+        s.y = this.clampWorldY(vc.y + Math.sin(ang) * 22, 50);
         if (forced && s.state === 'alive') {
           s.hp = Math.max(15, s.hp - s.maxHp * 0.45);
           s.suppression = Math.max(s.suppression, 75);
@@ -5923,7 +5923,7 @@
       this.updateCoordinatedOps(dt);
       this.updateFortifications(dt);
       for (const s of this.soldiers) {
-        if (s.blast) this.advanceBlast(s);
+        if (s.blast && !s.embarked) this.advanceBlast(s);
         if (s.bloodTrail?.length && this.elapsed - s.bloodTrail[s.bloodTrail.length - 1].at >= 15) delete s.bloodTrail;
         if (s.state !== 'dead' && !s.embarked) this.updateSoldier(s, dt);
       }
@@ -6679,7 +6679,14 @@
               sq.embarkedVehicleId = veh.id;
               sq.embarkTargetId = null;
               sq.order = 'embarked';
-              sq.soldiers.forEach((s) => { s.embarked = true; s.x = vc.x; s.y = vc.y; });
+              sq.soldiers.forEach((s) => {
+                s.embarked = true;
+                s.x = vc.x; s.y = vc.y;
+                s.blast = null;
+                s.rescueTargetId = s.rescuerMode = null;
+                s.ropeTimer = 0;
+                if (s.rescueLeadId) this.releaseRescue(s);
+              });
               this.floatingTexts.push({ x: vc.x, y: vc.y - 16, text: '登车突击', color: COLORS.olive, t: 1.4 });
               if (sq.team === BLUE) {
                 this.emitFactionRadio('soldier', sq.label, 'embark', `（${veh.label}）`, 4);
@@ -7656,7 +7663,7 @@
             if (s.team === BLUE) { this.stats.ropeRescues++; this.emitFactionRadio('soldier', sq.label, 'rope', '（重伤待后送）', 5); }
             wounded.underFireTimer = 0;
           }
-          s.rescueTargetId = null; s.rescuerMode = null;
+          this.releaseRescue(wounded);
         }
         return true;
       }
@@ -7670,7 +7677,7 @@
         wounded.healProg += dt * (s.spec.role === 'medic' ? 0.35 : 0.25);
         if (wounded.healProg >= 1) {
           wounded.state = 'alive'; wounded.hp = wounded.maxHp * 0.65; wounded.healProg = 0;
-          s.rescueTargetId = null; s.rescuerMode = null;
+          this.releaseRescue(wounded);
           if (s.team === BLUE) { this.stats.lightBandages++; this.postTicker('🩹 轻伤包扎完成：伤员重返战斗（未扣票）'); }
         }
         return true;

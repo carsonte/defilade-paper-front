@@ -1200,3 +1200,116 @@ test('单文件像素版断网可开局、下令并解码全部 22 个音效', a
   }), ['lane', 'move', 22]);
   assert.deepEqual(failures, []);
 });
+
+test('横屏简报画风切换不遮挡版本号，窄屏像素菜单无多余描边，绳救包扎与登车下车清理状态且关迷雾显示敌方血迹', async (t) => {
+  const page = await mobilePage(t);
+  await page.setViewportSize({ width: 812, height: 375 });
+  await page.goto(url);
+  for (const style of ['paper', 'pixel']) {
+    await page.tap(`[data-style="${style}"]`);
+    const layout = await page.evaluate(() => {
+      const picker = document.getElementById('style-picker').getBoundingClientRect();
+      const version = document.querySelector('.brief-version').getBoundingClientRect();
+      const scroller = document.querySelector('.brief-scroll');
+      const hits = ['[data-style="paper"]', '[data-style="pixel"]', '#btn-launch', '#btn-launch-text'].every(sel => {
+        const el = document.querySelector(sel);
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0 && el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+      });
+      return { noOverlap: picker.bottom <= version.top, noOverflow: scroller.scrollWidth === scroller.clientWidth, hits };
+    });
+    assert.deepEqual(layout, { noOverlap: true, noOverflow: true, hits: true }, style);
+  }
+
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.tap('[data-mode="lane"]');
+  await page.tap('#btn-launch');
+  await page.tap('#btn-more');
+  const soundMenu = await page.evaluate(() => {
+    const btn = document.querySelector('#field-menu #btn-sound');
+    const r = btn?.getBoundingClientRect();
+    return { visible: !!(r && r.width > 0 && r.height > 0), shadow: btn ? getComputedStyle(btn).boxShadow : null };
+  });
+  assert.deepEqual(soundMenu, { visible: true, shadow: 'none' });
+  await page.keyboard.press('Escape');
+
+  const sim = await page.evaluate(() => {
+    const g = window.__defiladeGame;
+    g.setMapStyle('pixel');
+    g.soldiers = []; g.squads = [];
+    g.map.buildings = []; g.map.walls = [];
+
+    // 1. Rope rescue completion clears lead & rope timer
+    const ropeSq = g.spawnSquad('blue', 'rifle', 600, 220);
+    ropeSq.order = 'hold';
+    const [ropeMedic, ropeWounded] = ropeSq.soldiers;
+    for (const s of ropeSq.soldiers.slice(2)) s.state = 'dead';
+    Object.assign(ropeMedic, { x: 600, y: 220, coverProtected: true, suppression: 0 });
+    Object.assign(ropeWounded, {
+      x: 621, y: 220, state: 'wounded_light', hp: 10, underFireTimer: 1, bleedTimer: 30, healProg: 0
+    });
+    g.tryRescueBehavior(ropeMedic, ropeSq, 0.05);
+    const ropeOk = ropeWounded.state === 'alive' && ropeWounded.rescueLeadId === null &&
+      ropeMedic.ropeTimer === 0 && ropeMedic.rescueTargetId === null;
+
+    // 2. Light-wound bandage completion clears rescueLeadId
+    const bandSq = g.spawnSquad('blue', 'rifle', 680, 220);
+    bandSq.order = 'hold';
+    const [bander, bandWounded] = bandSq.soldiers;
+    for (const s of bandSq.soldiers.slice(2)) s.state = 'dead';
+    Object.assign(bander, { x: 680, y: 220, coverProtected: false, suppression: 0 });
+    Object.assign(bandWounded, {
+      x: 695, y: 220, state: 'wounded_light', hp: 10, underFireTimer: 0, bleedTimer: 30, healProg: 0.99
+    });
+    g.tryRescueBehavior(bander, bandSq, 0.1);
+    const bandOk = bandWounded.state === 'alive' && bandWounded.rescueLeadId === null &&
+      bander.rescueTargetId === null;
+
+    // 3. Embark clears blast state & update skips embarked blast; disembark clamps to lane corridor
+    const carrier = g.spawnSquad('blue', 'ifv', 400, 62);
+    const passSq = g.spawnSquad('blue', 'rifle', 405, 62);
+    const ps = passSq.soldiers[0];
+    ps.blast = { at: g.elapsed, x: 405, y: 62, tx: 460, ty: 120, duration: 0.5, height: 24 };
+    passSq.order = 'embark';
+    passSq.embarkTargetId = carrier.id;
+    g.updateSquads(0.05);
+    const embarkedCleared = ps.embarked && ps.blast === null;
+    ps.blast = { at: g.elapsed - 0.25, x: 405, y: 62, tx: 460, ty: 120, duration: 0.5, height: 24 };
+    g.paused = false;
+    const preX = ps.x, preY = ps.y;
+    g.update(0.05);
+    const stayedWithCarrier = ps.x === preX && ps.y === preY;
+    const minLaneY = g.clampWorldY(0, 50);
+    g.disembarkSquad(carrier, false);
+    const disembarkClamped = passSq.soldiers.every(s => s.y >= minLaneY);
+
+    // 4. Enemy bloodTrail respects cmdViewMode + spectateNoFog
+    const enemy = g.spawnSquad('red', 'rifle', 1500, 220).soldiers[0];
+    enemy.state = 'wounded_critical';
+    enemy.bloodTrail = [{ x: 1620, y: 220, at: g.elapsed }];
+    g.isWorldPointVisibleToBlue = () => false;
+    const cnv = document.createElement('canvas');
+    cnv.width = cnv.height = 40;
+    const ctx = cnv.getContext('2d');
+    const drawTrail = (fogOff) => {
+      g.cmdViewMode = 'both';
+      g.spectateNoFog = fogOff;
+      ctx.setTransform(1, 0, 0, 1, -1600, -200);
+      ctx.clearRect(1600, 200, 40, 40);
+      g.pixel.casualty(ctx, enemy, g);
+      return ctx.getImageData(0, 0, 40, 40).data.some((v, i) => i % 4 === 3 && v > 0);
+    };
+    const hiddenWithFog = !drawTrail(false);
+    const shownWithoutFog = drawTrail(true);
+    return { ropeOk, bandOk, embarkedCleared, stayedWithCarrier, disembarkClamped, hiddenWithFog, shownWithoutFog };
+  });
+  assert.deepEqual(sim, {
+    ropeOk: true,
+    bandOk: true,
+    embarkedCleared: true,
+    stayedWithCarrier: true,
+    disembarkClamped: true,
+    hiddenWithFog: true,
+    shownWithoutFog: true
+  });
+});
