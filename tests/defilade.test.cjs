@@ -690,3 +690,140 @@ test('单线走廊为平面直道且严格逐点解锁、可突破 HQ 获胜并�
 });
 
 
+
+test('开局面板在手机和桌面固定双入口，键盘可选模式并展开种子设置', async (t) => {
+  const page = await mobilePage(t);
+  await page.goto(url);
+  await page.keyboard.press('Escape');
+  assert.ok(await page.isVisible('#start-overlay'));
+  await page.focus('[data-mode="lane"]');
+  await page.keyboard.press('Enter');
+  assert.equal(await page.getAttribute('[data-mode="lane"]', 'aria-pressed'), 'true');
+  await page.tap('.seed-settings summary');
+  await page.fill('#map-seed-input', 'DF-TACTIC');
+  for (const [width, height] of [[320, 568], [390, 844], [812, 375], [1366, 768]]) {
+    await page.setViewportSize({ width, height });
+    const result = await page.evaluate(() => {
+      const scroll = document.querySelector('.brief-scroll');
+      const visible = () => ['#btn-launch', '#btn-launch-text'].every(selector => {
+        const button = document.querySelector(selector);
+        const r = button.getBoundingClientRect();
+        return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && r.height >= 44
+          && button.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+      });
+      scroll.scrollTop = 0;
+      const top = visible();
+      scroll.scrollTop = scroll.scrollHeight;
+      return top && visible() && scroll.scrollWidth === scroll.clientWidth;
+    });
+    assert.ok(result, `开局面板溢出或入口被遮挡 ${width}×${height}`);
+  }
+  await page.tap('#btn-launch-text');
+  assert.ok(await page.isVisible('#text-stage'));
+  assert.equal(await page.isVisible('#lane-route'), false);
+  assert.equal(await page.evaluate(() => window.__defiladeGame.mapSeed), 'DF-TACTIC');
+  await page.tap('#btn-text-mode');
+  assert.ok(await page.isVisible('#lane-route'));
+});
+
+test('单线走廊定位不改令，推进仅指挥当前小队，攻占全线后切换至 HQ', async (t) => {
+  const page = await battle(t, 'lane');
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.tap('#btn-zoom-reset');
+  assert.equal(await page.isVisible('#act-flank'), false);
+  assert.ok(await page.isVisible('#act-advance'));
+  assert.equal(await page.locator('#lane-track .objective').textContent(), 'β');
+  const positions = () => page.evaluate(() => {
+    const g = window.__defiladeGame;
+    return g.squads.filter(s => s.team === 'blue').map(s => [s.id, s.anchorX, s.anchorY]);
+  });
+  const before = await positions();
+  assert.ok(await page.evaluate(() => {
+    const g = window.__defiladeGame;
+    const squad = g.getSquadCenter(g.getOrSelectBlueSquad());
+    return [squad, g.map.sectors[0]].every(p => Math.abs(g.cam.x - p.x) * g.cam.zoom < g.viewW / 2);
+  }));
+  await page.tap('#lane-route');
+  assert.deepEqual(await positions(), before);
+  assert.ok(await page.evaluate(() => {
+    const g = window.__defiladeGame;
+    return g.cam.x === g.map.sectors[1].x;
+  }));
+  await page.tap('#selection-chip');
+  assert.deepEqual(await positions(), before);
+  assert.ok(await page.evaluate(() => {
+    const g = window.__defiladeGame;
+    return Math.abs(g.cam.x - g.getSquadCenter(g.getOrSelectBlueSquad()).x) < 1;
+  }));
+  await page.tap('#act-advance');
+  const after = await positions();
+  assert.deepEqual(after.slice(1), before.slice(1));
+  assert.deepEqual(after[0].slice(1), [900, 220]);
+  await page.evaluate(() => {
+    const g = window.__defiladeGame;
+    g.map.sectors.forEach(s => { s.owner = 'blue'; s.capture = 100; });
+    g.hqAssault.red = 37.4;
+    g.renderHud();
+  });
+  assert.match(await page.textContent('#lane-objective'), /突破 HQ · 37%/);
+  await page.tap('#act-advance');
+  assert.deepEqual((await positions())[0].slice(1), [1704, 220]);
+});
+
+test('更多菜单可收起且不误发移动命令，暂停恢复原倍速，小队标出伤员数', async (t) => {
+  const page = await battle(t);
+  await page.tap('#btn-pause');
+  await page.tap('#btn-speed');
+  await page.tap('#btn-pause');
+  assert.equal(await page.getAttribute('#btn-pause', 'aria-label'), '继续');
+  await page.tap('#btn-pause');
+  assert.deepEqual(await page.evaluate(() => {
+    const g = window.__defiladeGame;
+    return [g.speed, g.paused];
+  }), [2, false]);
+  await page.tap('#btn-pause');
+  const target = () => page.evaluate(() => {
+    const sq = window.__defiladeGame.getOrSelectBlueSquad();
+    return [sq.anchorX, sq.anchorY];
+  });
+  const before = await target();
+  await page.tap('#btn-more');
+  await page.touchscreen.tap(230, 387);
+  assert.equal(await page.isVisible('#field-menu'), false);
+  assert.deepEqual(await target(), before);
+  await page.tap('#btn-more');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.getAttribute('#btn-more', 'aria-expanded'), 'false');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'btn-more');
+  await page.evaluate(() => {
+    const g = window.__defiladeGame;
+    g.getOrSelectBlueSquad().soldiers[0].state = 'wounded_light';
+    g.renderRoster();
+  });
+  assert.equal(await page.textContent('.squad-pill.selected .sq-status.alert'), '伤1');
+});
+
+test('自动存档恢复单线模式，再开局切换模式可恢复包抄并隐藏推进', async (t) => {
+  const page = await battle(t, 'lane');
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.evaluate(() => {
+    const g = window.__defiladeGame;
+    g.enemyFactionChoice = 'east';
+    g.saveToSlot('auto', true);
+  });
+  await page.reload();
+  assert.ok(await page.isVisible('#btn-continue-save'));
+  await page.tap('#btn-continue-save');
+  assert.ok(await page.isVisible('#lane-route'));
+  await page.tap('#btn-more');
+  await page.tap('#btn-manual');
+  await page.tap('#btn-restart-from-manual');
+  assert.equal(await page.getAttribute('[data-mode="lane"]', 'aria-pressed'), 'true');
+  assert.equal(await page.getAttribute('[data-enemy="east"]', 'aria-pressed'), 'true');
+  await page.tap('[data-mode="grand"]');
+  assert.equal(await page.getAttribute('[data-size="large"]', 'aria-pressed'), 'true');
+  await page.tap('#btn-launch');
+  assert.ok(await page.isVisible('#act-flank'));
+  assert.equal(await page.isVisible('#act-advance'), false);
+  assert.equal(await page.isVisible('#lane-route'), false);
+});

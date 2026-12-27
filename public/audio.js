@@ -307,7 +307,6 @@
 
     refreshButtons() {
       const toggle = byId('btn-sound');
-      toggle.textContent = this.enabled ? '🔊' : '🔇';
       toggle.setAttribute('aria-pressed', String(this.enabled));
       byId('sound-preflight').checked = this.settings.enabled;
       byId('mix-toggle').checked = this.enabled;

@@ -3,9 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>Defilade · 纸上战线 v1.5.10</title>
+  <title>Defilade · 纸上战线 v1.6.0</title>
   <meta name="description" content="俯视角纸面战术地图即时战略游戏。通过文字电台和立体声枪炮辨认战况，组织协同进攻与掩护撤救。" />
   <link rel="stylesheet" href="./style.css" />
+  <link rel="stylesheet" href="./command.css" />
 </head>
 <body>
   <div id="app-shell">
@@ -33,25 +34,24 @@
       </div>
 
       <div class="hud-right">
+        <button id="btn-pause" class="hud-btn" type="button" title="暂停或继续 (空格键)" aria-label="暂停"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 5h3v14H7zM15 5h3v14h-3z"/><path class="resume" d="M6 4L19 12L6 20Z"/></svg></button>
         <button id="btn-speed" class="hud-btn" type="button" title="切换暂停/倍速" aria-label="暂停或倍速">
           <span id="speed-label">1×</span>
         </button>
         <button id="btn-copilot" class="hud-btn" type="button" title="切换AI托管观察" aria-label="AI托管">
           托管
         </button>
-        <button id="btn-icon-mode" class="hud-btn" type="button" title="切换兵种剪影 / 北约军标" aria-label="切换图标样式">
-          剪影
-        </button>
         <button id="btn-text-mode" class="hud-btn" type="button" title="切换低调纯文字文档模式 (快捷键 T)" aria-label="切换文字模式">文字</button>
-        <button id="btn-save" class="hud-btn icon-only" type="button" title="存档与读档" aria-label="存档">
-          💾
-        </button>
         <button id="btn-sound" class="hud-btn icon-only" type="button" title="切换音效" aria-label="音效开关">
-          🔇
+          <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9H7L12 5V19L7 15H3Z"/><path class="muted" d="m16 10 5 5m0-5-5 5"/><path class="audible" d="M16 9q3 3 0 6M19 6q5 6 0 12"/></svg><span>战场声音</span>
         </button>
-        <button id="btn-manual" class="hud-btn icon-only" type="button" title="战术图例与帮助" aria-label="帮助">
-          ?
-        </button>
+        <button id="btn-more" class="hud-btn" type="button" aria-controls="field-menu" aria-expanded="false" aria-label="更多设置"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+        <div id="field-menu" class="hidden" role="group" aria-label="战场设置">
+          <button id="btn-icon-mode" type="button" title="切换兵种标记">剪影</button>
+          <button id="btn-save" type="button">存档与读档</button>
+          <button type="button" data-audio-settings>音量与试听</button>
+          <button id="btn-manual" type="button">帮助与重开</button>
+        </div>
       </div>
     </header>
 
@@ -105,6 +105,9 @@
     </section>
 
     <!-- Main Paper Map Stage -->
+    <button id="lane-route" class="hidden" type="button" title="定位当前目标">
+      <span id="lane-track"></span><span id="lane-objective"></span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M12 2v5m0 10v5M2 12h5m10 0h5M12 4a8 8 0 1 1 0 16 8 8 0 0 1 0-16Z"/></svg>
+    </button>
     <main id="map-stage">
       <canvas id="battle-canvas"></canvas>
 
@@ -136,13 +139,13 @@
       </div>
 
       <!-- Selected Unit Mini Status Tag -->
-      <div id="selection-chip" class="selection-chip hidden">
+      <button id="selection-chip" type="button" class="selection-chip hidden" title="定位当前小队"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M3 9V3h6M15 3h6v6m0 6v6h-6m-6 0H3v-6M12 9v6m-3-3h6"/></svg>
         <span id="sel-name">步兵班</span>
         <span id="sel-state" class="sel-state">待命</span>
         <span id="sel-ammo" class="sel-detail">弹100%</span>
         <span id="sel-detail" class="sel-detail">5/5</span>
         <span id="sel-extra" class="sel-extra hidden"></span>
-      </div>
+      </button>
 
       <!-- Stealth Pure-Text Document Stage (v1.5.2–v1.5.5) -->
       <section id="text-stage" class="text-stage hidden" aria-label="项目进度备忘">
@@ -247,172 +250,148 @@
       <!-- Primary 5-Button Action Bar -->
       <div id="action-bar" class="action-bar">
         <button id="act-command" class="act-btn active" type="button" data-tool="command">
-          <span class="act-sym">⌖</span>
+          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M12 2v5m0 10v5M2 12h5m10 0h5M12 4a8 8 0 1 1 0 16 8 8 0 0 1 0-16ZM12 11v2"/></svg>
           <span class="act-lbl">指挥</span>
         </button>
         <button id="act-flank" class="act-btn" type="button" data-tool="flank">
-          <span class="act-sym">⤳</span>
+          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M3 20h5a4 4 0 0 0 4-4V9a4 4 0 0 1 4-4h5m-4-3 4 3-4 4"/></svg>
           <span class="act-lbl">画包抄</span>
         </button>
+        <button id="act-advance" type="button" class="act-btn hidden">
+          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M4 17l8-6 8 6M4 10l8-6 8 6"/></svg><span class="act-lbl">推进</span>
+        </button>
         <button id="act-foxhole" class="act-btn" type="button" data-tool="foxhole">
-          <span id="act-foxhole-sym" class="act-sym">◡</span>
+          <svg class="act-sym" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path id="act-foxhole-sym"/></svg>
           <span id="act-foxhole-lbl" class="act-lbl">战壕</span>
         </button>
         <button id="act-special" class="act-btn" type="button" data-tool="special">
-          <span id="act-special-sym" class="act-sym">◎</span>
+          <svg class="act-sym" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path id="act-special-sym"/></svg>
           <span id="act-special-lbl" class="act-lbl">烟雾</span>
         </button>
         <button id="act-reinforce" class="act-btn reinforce-btn" type="button">
-          <span class="act-sym">＋</span>
+          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M12 3v18M3 12h18"/></svg>
           <span class="act-lbl">增援</span>
         </button>
       </div>
     </footer>
 
     <!-- Start / Mission Briefing Overlay -->
-    <div id="start-overlay" class="overlay">
-      <div class="paper-modal start-modal">
-        <div class="modal-stamp">单线走廊 · 模式重做 · v1.5.10</div>
-        <h1>Defilade · 纸上战线</h1>
-        <p class="modal-sub">点兵牌选择小队，点地图下令。戴上耳机辨别交火方向，留意电台预警。文字模式默认静音。</p>
-
-        <div class="picker-group">
-          <span class="picker-label">作战模式</span>
-          <div class="mode-grid" id="mode-picker" role="radiogroup" aria-label="作战模式">
-            <button class="mode-card seg-btn active" type="button" data-mode="frontlines">
-              <div class="mode-card-top">
-                <svg class="mode-svg" viewBox="0 0 34 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M4 10 L12 5 L17 10 L22 15 L30 10 M12 5 L30 10 M4 10 L17 10 L22 15" opacity="0.55" />
-                  <circle cx="12" cy="5" r="2.2" fill="currentColor" />
-                  <circle cx="17" cy="10" r="2.4" fill="currentColor" />
-                  <circle cx="22" cy="15" r="2.2" fill="currentColor" />
-                  <line x1="17" y1="2" x2="17" y2="18" stroke-dasharray="2.5 2" opacity="0.7" />
-                </svg>
-                <span class="mode-badge">10编·多路</span>
-              </div>
-              <strong>前线争夺</strong>
-              <small>多路夺点 · 空投加分</small>
-            </button>
-            <button class="mode-card seg-btn" type="button" data-mode="lane">
-              <div class="mode-card-top">
-                <svg class="mode-svg" viewBox="0 0 34 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
-                  <line x1="1" y1="4" x2="33" y2="4" opacity="0.5" />
-                  <line x1="1" y1="16" x2="33" y2="16" opacity="0.5" />
-                  <line x1="3" y1="10" x2="31" y2="10" stroke-width="1.2" opacity="0.65" />
-                  <circle cx="9" cy="10" r="2.2" fill="currentColor" />
-                  <circle cx="17" cy="10" r="2.5" />
-                  <circle cx="25" cy="10" r="2.2" fill="currentColor" />
-                  <path d="M3 10 L6 8 M3 10 L6 12 M31 10 L28 8 M31 10 L28 12" stroke-width="1.2" />
-                </svg>
-                <span class="mode-badge new">新 · 逐点推线</span>
-              </div>
-              <strong>单线走廊</strong>
-              <small>平面直道 · 无包抄正推</small>
-            </button>
-            <button class="mode-card seg-btn" type="button" data-mode="defense">
-              <div class="mode-card-top">
-                <svg class="mode-svg" viewBox="0 0 34 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M13 3 C17 6 17 14 13 17" stroke-width="2" />
-                  <path d="M9 5 C12 7 12 13 9 15" stroke-dasharray="2 2" opacity="0.7" />
-                  <path d="M29 5 L20 7 M29 10 L19 10 M29 15 L20 13" />
-                  <path d="M22 5.4 L19.8 7 L22.2 8.2 M21.4 8.6 L19 10 L21.4 11.4 M22.2 11.8 L19.8 13 L22 14.6" stroke-width="1.1" />
-                </svg>
-                <span class="mode-badge">6波·防御</span>
-              </div>
-              <strong>阵地死守</strong>
-              <small>15s布防 · 击退6波</small>
-            </button>
-            <button class="mode-card seg-btn" type="button" data-mode="grand">
-              <div class="mode-card-top">
-                <svg class="mode-svg" viewBox="0 0 34 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M4 6 L13 4 L21 6 L30 5 M4 14 L13 16 L21 14 L30 15 M13 4 L17 10 L13 16 M21 6 L17 10 L21 14" opacity="0.55" />
-                  <circle cx="10" cy="4.8" r="1.8" fill="currentColor" />
-                  <circle cx="10" cy="15.2" r="1.8" fill="currentColor" />
-                  <circle cx="17" cy="10" r="2.2" fill="currentColor" />
-                  <circle cx="24" cy="5.5" r="1.8" fill="currentColor" />
-                  <circle cx="24" cy="14.5" r="1.8" fill="currentColor" />
-                </svg>
-                <span class="mode-badge">30编·2.4×</span>
-              </div>
-              <strong>大兵团作战</strong>
-              <small>30支大军 · 纵深决战</small>
-            </button>
+    <dialog id="start-overlay" closedby="none" aria-labelledby="brief-title">
+      <div class="start-modal">
+        <header class="brief-head">
+          <canvas id="ridge" width="2000" height="240" aria-hidden="true"></canvas>
+          <div class="brief-brand"><svg aria-hidden="true" width="46" height="46" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M4 4h32v22L20 37 4 26Z" stroke-width="2.6"/><path fill="currentColor" stroke="none" d="M7 25 19 8l5 7-4 5-1-2-6 8Zm11 1L28 12l6 12-6-5-5 7Z"/></svg>
+            <div><h1 id="brief-title">纸上战线</h1><span>DEFILADE</span></div>
           </div>
-          <div id="mode-brief-bar" class="mode-brief-bar" data-mode="frontlines" aria-live="polite">
-            <div id="mode-brief-text" class="mode-brief-text">多路立体推线 · 自由争夺 3/5 个据点与空投，占点差持续削减敌方战力票。</div>
-            <div id="mode-brief-chips" class="mode-brief-chips">
-              <span>编制 10</span><span>票数 120–180</span><span>支持迂回包抄</span>
+          <span class="brief-version">v1.6.0</span>
+        </header>
+        <div class="brief-scroll">
+          <section class="brief-modes">
+            <h2><span>01</span> 作战模式</h2>
+            <div class="mode-grid" id="mode-picker" role="group" aria-label="作战模式">
+                <button class="mode-card seg-btn active" data-mode="frontlines" type="button">
+                  <canvas width="520" height="174" aria-hidden="true"></canvas>
+                  <span class="mode-badge">10 队</span>
+                  <span class="mode-check" aria-hidden="true"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="m5 12 4 4 10-10"/></svg></span>
+                  <span class="mode-caption"><strong>前线争夺</strong><small>多路夺点</small></span>
+                </button>
+                <button class="mode-card seg-btn" data-mode="lane" type="button">
+                  <canvas width="520" height="174" aria-hidden="true"></canvas>
+                  <span class="mode-badge new">新</span>
+                  <span class="mode-check" aria-hidden="true"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="m5 12 4 4 10-10"/></svg></span>
+                  <span class="mode-caption"><strong>单线走廊</strong><small>逐点推进</small></span>
+                </button>
+                <button class="mode-card seg-btn" data-mode="defense" type="button">
+                  <canvas width="520" height="174" aria-hidden="true"></canvas>
+                  <span class="mode-badge">6 波</span>
+                  <span class="mode-check" aria-hidden="true"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="m5 12 4 4 10-10"/></svg></span>
+                  <span class="mode-caption"><strong>阵地死守</strong><small>抵御攻势</small></span>
+                </button>
+                <button class="mode-card seg-btn" data-mode="grand" type="button">
+                  <canvas width="520" height="174" aria-hidden="true"></canvas>
+                  <span class="mode-badge">30 队</span>
+                  <span class="mode-check" aria-hidden="true"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="m5 12 4 4 10-10"/></svg></span>
+                  <span class="mode-caption"><strong>大兵团作战</strong><small>纵深决战</small></span>
+                </button>
             </div>
-          </div>
-        </div>
-
-        <div class="picker-group">
-          <span class="picker-label">战场规模与地图种子</span>
-          <div class="diff-row" id="map-size-picker">
-            <button class="diff-btn" type="button" data-size="small">小型 · 3点快攻</button>
-            <button class="diff-btn active" type="button" data-size="standard">标准 · 3点均衡</button>
-            <button class="diff-btn" type="button" data-size="large">大型 · 5点纵深</button>
-          </div>
-          <div class="seed-row">
-            <input id="map-seed-input" class="seed-input" type="text" maxlength="16" placeholder="地图种子（留空随机）" aria-label="地图种子" />
-            <button id="btn-seed-random" class="seed-btn" type="button" title="生成随机种子">🎲 随机</button>
-            <span id="seed-preview-tag" class="seed-tag">标准 · 随机</span>
-          </div>
-        </div>
-
-        <div class="picker-group">
-          <span class="picker-label">选择阵营</span>
-          <div class="faction-row" id="faction-picker">
-            <button class="faction-btn active" type="button" data-faction="west">
-              <span class="fac-code">W</span>
-              <strong>西方联军</strong>
-              <small>M1A2主战·精确空袭·毒刺防空</small>
-            </button>
-            <button class="faction-btn" type="button" data-faction="east">
-              <span class="fac-code">E</span>
-              <strong>东方重装</strong>
-              <small>T-90M主战·重机枪·RPG反甲·导弹</small>
-            </button>
-            <button class="faction-btn" type="button" data-faction="rebels">
-              <span class="fac-code">R</span>
-              <strong>叛军游击</strong>
-              <small>改装T-62·FPV蜂群·地道IED</small>
-            </button>
-          </div>
-          <div class="enemy-picker-row">
-            <span class="picker-label">敌方阵营</span>
-            <div class="diff-row cols-4" id="enemy-faction-picker">
-              <button class="diff-btn active" type="button" data-enemy="auto">自动对手</button>
-              <button class="diff-btn" type="button" data-enemy="west">西方</button>
-              <button class="diff-btn" type="button" data-enemy="east">东方</button>
-              <button class="diff-btn" type="button" data-enemy="rebels">叛军</button>
+            <div id="mode-brief-bar" class="mode-brief-bar" aria-live="polite">
+              <div id="mode-brief-text"></div>
+              <div id="mode-brief-chips"></div>
             </div>
-          </div>
+          </section>
+          <section class="brief-config">
+            <h2><span>02</span> 战局设置</h2>
+            <div class="picker-group">
+              <span class="picker-label">战场规模</span>
+              <div class="diff-row" role="group" aria-label="战场规模" id="map-size-picker">
+                <button class="diff-btn" type="button" data-size="small">小型 · 3点</button>
+                <button class="diff-btn active" type="button" data-size="standard">标准 · 3点</button>
+                <button class="diff-btn" type="button" data-size="large">大型 · 5点</button>
+              </div>
+            </div>
+            <div class="picker-group">
+              <span class="picker-label">我方阵营</span>
+              <div class="faction-row" role="group" aria-label="我方阵营" id="faction-picker">
+                <button class="faction-btn active" type="button" data-faction="west">
+                  <span class="fac-code"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M12 2 22 6 20 17 12 22 4 17 2 6Z M6 8l6 3 6-3M6 12l6 3 6-3"/></svg></span>
+                  <strong>西方联军</strong>
+                  <small>空中支援</small>
+                </button>
+                <button class="faction-btn" type="button" data-faction="east">
+                  <span class="fac-code"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M12 2 22 9 19 20H5L2 9Z M12 6l1.5 4 4 .3-3 2.7 1 4-3.5-2-3.5 2 1-4-3-2.7 4-.3Z"/></svg></span>
+                  <strong>东方重装</strong>
+                  <small>重甲突击</small>
+                </button>
+                <button class="faction-btn" type="button" data-faction="rebels">
+                  <span class="fac-code"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M12 2 22 12 12 22 2 12Z M7 13l5-6 5 6M10 14l2-2 2 2"/></svg></span>
+                  <strong>叛军游击</strong>
+                  <small>无人机群</small>
+                </button>
+              </div>
+              <div class="enemy-picker-row">
+                <span class="picker-label">敌方阵营</span>
+                <div class="diff-row cols-4" role="group" aria-label="敌方阵营" id="enemy-faction-picker">
+                  <button class="diff-btn active" type="button" data-enemy="auto">自动</button>
+                  <button class="diff-btn" type="button" data-enemy="west">西方</button>
+                  <button class="diff-btn" type="button" data-enemy="east">东方</button>
+                  <button class="diff-btn" type="button" data-enemy="rebels">叛军</button>
+                </div>
+              </div>
+            </div>
+            <div class="picker-group difficulty-row">
+              <span class="picker-label">对手难度</span>
+              <div class="diff-row" role="group" aria-label="对手难度" id="difficulty-picker">
+                <button class="diff-btn" type="button" data-diff="recruit">新兵</button>
+                <button class="diff-btn active" type="button" data-diff="veteran">老练</button>
+                <button class="diff-btn" type="button" data-diff="elite">精锐</button>
+              </div>
+            </div>
+            <div class="brief-options">
+              <details class="seed-settings">
+                <summary>地图种子<span>自定义</span></summary>
+                <div class="seed-row">
+                  <input id="map-seed-input" class="seed-input" type="text" maxlength="16" placeholder="地图种子（留空随机）" aria-label="地图种子" />
+                  <button id="btn-seed-random" class="seed-btn" type="button" title="生成随机种子">随机</button>
+                  <span id="seed-preview-tag" class="seed-tag">标准 · 随机</span>
+                </div>
+              </details>
+              <div class="sound-row">
+                <label><input type="checkbox" id="sound-preflight" checked> 战场声音</label>
+                <button type="button" class="sound-settings" data-audio-settings>音量与试听</button>
+              </div>
+            </div>
+          </section>
         </div>
-
-        <div class="picker-group">
-          <span class="picker-label">AI 指挥官难度</span>
-          <div class="diff-row" id="difficulty-picker">
-            <button class="diff-btn" type="button" data-diff="recruit">新兵 · 慢节奏</button>
-            <button class="diff-btn active" type="button" data-diff="veteran">老练 · 公平博弈</button>
-            <button class="diff-btn" type="button" data-diff="elite">精锐 · 强包抄</button>
-          </div>
-        </div>
-
-        <div class="sound-row">
-          <label><input type="checkbox" id="sound-preflight" checked> 开启战场声音</label>
-          <button type="button" class="sound-settings" data-audio-settings>音量与试听</button>
-        </div>
-
-        <div class="start-cta-row">
+        <footer class="start-cta-row">
+          <span class="brief-hint"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2ZM9 3v16m6-14v16"/></svg> 选择小队，点击地图下令</span>
           <button id="btn-continue-save" class="secondary-cta hidden" type="button">继续上次作战</button>
           <div class="launch-pair">
-            <button id="btn-launch" class="primary-cta" type="button">展开作战地图</button>
             <button id="btn-launch-text" class="secondary-cta" type="button">文字版进入</button>
+            <button id="btn-launch" class="primary-cta" type="button">展开作战地图 <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></button>
           </div>
-        </div>
+        </footer>
       </div>
-    </div>
+    </dialog>
 
     <!-- Save / Load Modal -->
     <div id="save-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="save-title">
@@ -431,7 +410,7 @@
     <div id="manual-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="manual-title">
       <div class="paper-modal manual-modal">
         <div class="modal-head">
-          <h2 id="manual-title">v1.5.10 战术图例与操作说明</h2>
+          <h2 id="manual-title">v1.6.0 战术图例与操作说明</h2>
           <button id="btn-close-manual" class="mini-btn" type="button">关闭</button>
         </div>
         <div class="sound-row">
@@ -450,7 +429,7 @@
           <div class="legend-item"><span class="lg-chip lg-crit"></span><span><strong>真实非预判轰炸预警</strong>：取消敌方精确落点透视！仅炮弹末段呼啸（<code>≤0.65s</code>）、首炸后续齐射或有防空雷达时才触发规避</span></div>
         </div>
         <ul class="manual-tips">
-          <li><strong>模式菜单重做与「单线走廊」（v1.5.10）</strong>：开局改为 <code>2×2</code> 战术卡片与规则简报条；新增俯视平面 <code>单线走廊</code>（短/标准/长 3 档无高地直道），据点一字排开并严格<strong>逐点解锁推进</strong>（带<code>⚔交战</code>/<code>🔒</code>标识），全夺后可直捣敌方 HQ 获胜（占满全点时敌票加速扣减 <code>1.8×</code>）。</li>
+          <li><strong>单线走廊</strong>　沿主路依次夺点，金环标记当前可争夺的据点。全线占领后，敌方战力票消耗加快至 <code>1.8×</code>，突破敌方指挥部即可获胜。</li>
           <li><strong>小队总览</strong>　点底栏左侧的方格按钮，按兵种或「告急」筛选，点兵牌直接定位。绿条代表生命，橙条代表弹药。受伤、遭侧袭或弹药不足 20% 的小队会列入「告急」。</li>
           <li><strong>手动改令</strong>　改派的小队会退出当前协同进攻，其余小队继续行动。托管时，AI 在 14 秒内保留你的指令。电台红色数字只计未读预警。</li>
           <li><strong>三阵营对齐与攻防破局（v1.5.9）</strong>：东方补齐<code>野战救护</code>与<code>RPG反甲</code>，重机枪大幅增强弹药续航；开局可自选<code>敌方阵营</code>（含叛军）；协同进攻延长至 <code>28s</code> 并支持途中自动补烟，堡垒/战壕减伤与移速均回调至易攻易守节奏。</li>
@@ -459,7 +438,8 @@
           <li><strong>有组织「协同进攻」（<code>A</code>）/「掩护撤救」（<code>R</code>）</strong>：右上角快捷按钮（及纯文字模式、支援页签）可集结多兵种先导发烟、正面/侧翼/坦克/火力基地同步突击；危急时发烟断后、留员压制掩护并由同队步兵/医疗兵拖离重伤员后送保票。</li>
           <li><strong>公平非预判轰炸与空袭预警</strong>：正常迷雾下隐藏敌方未侦测炮击/空袭落点与精准航线；仅末段呼啸（<code>≤0.65s</code>）、首炸落地后的后续齐射或己方有防空兵种（预警 <code>1.55s</code>）时才显现模糊警告与敌机逼近箭头（双边推演「迷雾:关」可观摩全图）。</li>
           <li><strong>连线战壕与永备/野战堡垒</strong>：底栏「战壕」拖动划最多 5 节点连壕或点「原地挖」；工兵耗 <code>50</code> 建野战地堡（<code>HP 220</code>，上限 <code>2</code> 座），受火自动进驻、坍塌前自动撤离。</li>
-          <li><strong>双边推演与纯文字文档模式</strong>：快捷键 <code>C</code> 打开双边沙盘（蓝/红学说、思考链、作战箭头），快捷键 <code>T</code> 切换白底纯文字备忘录；存档升级至 <code>v1.5.10</code>（兼容 <code>v1.2–v1.5.9</code>）。</li>
+          <li><strong>双边推演与纯文字文档模式</strong>：快捷键 <code>C</code> 打开双边沙盘（蓝/红学说、思考链、作战箭头），快捷键 <code>T</code> 切换白底纯文字备忘录；存档升级至 <code>v1.6.0</code>（兼容 <code>v1.2–v1.5.10</code>）。</li>
+          <li><strong>快速定位与推进</strong>：点击地图左下角的小队状态可定位当前小队。单线走廊中，点顶部进度条查看目标，点底栏「推进」命令当前小队前往该据点。全占后可直接进攻敌方指挥部。</li>
           <li><strong>快捷键（桌面）</strong>：<code>A</code> 协同进攻，<code>R</code> 掩护撤救，<code>T</code> 文字/地图，<code>C</code> 双边推演，右键强制下令，滚轮缩放，<code>Space</code> 暂停/继续，<code>1–9</code> 切换小队。</li>
         </ul>
         <div class="manual-actions">
@@ -511,6 +491,7 @@
     <p id="audio-status" role="status">点选音效即可开启声音并试听。电台消息以文字显示。</p>
   </dialog>
   <script src="./audio.js"></script>
+  <script src="./briefing.js"></script>
   <script src="./game.js"></script>
 </body>
 </html>
