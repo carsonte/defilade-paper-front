@@ -1139,7 +1139,7 @@ test('轰炸抛飞避开墙体，读档后落地，掩体、载具和乘员不�
     g.advanceBlast(loaded);
     const live = g.soldiers.find(u => u.id === survivor.id);
     g.advanceBlast(live);
-    const landed = !loaded.blast && loaded.x === endX && loaded.state === 'wounded_critical' &&
+    const landed = !loaded.blast && loaded.x === endX && loaded.state === 'dead' && Number.isFinite(loaded.deathAt) &&
       live.state === 'alive' && !live.blast && Number.isFinite(live.landedAt);
     for (let i = 0; i < 68; i++) g.explode(80 + i, 90, 8, 1, 'red');
     return { sheltered, mid, restored, landed, craters: g.craters.length };
@@ -1311,5 +1311,105 @@ test('横屏简报画风切换不遮挡版本号，窄屏像素菜单无多余�
     disembarkClamped: true,
     hiddenWithFog: true,
     shownWithoutFog: true
+  });
+});
+
+test('轰炸近距与重磅爆炸直接阵亡，边缘和工事保留负伤可能，伤员遭二次轰炸可阵亡且不重复扣票', async (t) => {
+  const page = await battle(t, 'lane');
+  const res = await page.evaluate(() => {
+    const g = window.__defiladeGame;
+    g.soldiers = []; g.squads = [];
+    g.map.buildings = []; g.map.walls = [];
+    g.tickets.blue = 120; g.tickets.red = 120;
+    g.stats.losses = 0; g.stats.kills = 0;
+    g.floatingTexts = [];
+    const solo = (team, type, x, y) => {
+      const sq = g.spawnSquad(team, type, x, y);
+      for (const m of sq.soldiers.slice(1)) m.state = 'dead';
+      Object.assign(sq.soldiers[0], { x, y });
+      return sq.soldiers[0];
+    };
+
+    // 1. Point-blank heavy blast kills exposed blue infantry outright
+    const s1 = solo('blue', 'rifle', 608, 200);
+    g.explode(600, 200, 80, 200, 'red', true);
+    const pointBlankOk = s1.state === 'dead' && s1.bleedTimer === 0 && Number.isFinite(s1.deathAt) &&
+      g.tickets.blue === 119 && g.stats.losses === 1 &&
+      g.floatingTexts.some(f => f.text === '直击阵亡');
+
+    // 2. Unspotted enemy blast KIA under fog does NOT leak floating text
+    const e1 = solo('red', 'rifle', 1500, 200);
+    g.floatingTexts = [];
+    g.cmdViewMode = 'off';
+    g.spectateNoFog = false;
+    const origSpot = g.isSoldierSpottedByTeam;
+    g.isSoldierSpottedByTeam = () => false;
+    g.explode(1500, 200, 80, 240, 'blue', true);
+    const fogSafeOk = e1.state === 'dead' && g.stats.kills === 1 && g.floatingTexts.length === 0;
+    g.isSoldierSpottedByTeam = origSpot;
+
+    // 3. Outer rim and foxhole retain wounded_critical chance; closer blast can instant-kill
+    const origRandom = Math.random;
+    let outerWounded = false, fortWounded = false, closeKill = false;
+    try {
+      const sRim = solo('blue', 'rifle', 756, 200);
+      sRim.hp = 40;
+      const sFort = solo('blue', 'rifle', 920, 200);
+      Object.assign(sFort, { hp: 60, coverType: 'foxhole', coverProtected: true, coverArc: Math.PI, coverAngle: 0 });
+      Math.random = () => 0.99;
+      g.explode(700, 200, 68, 86, 'red', true);
+      g.explode(900, 200, 68, 86, 'red', true);
+      outerWounded = sRim.state === 'wounded_critical';
+      fortWounded = sFort.state === 'wounded_critical';
+
+      const sClose = solo('blue', 'rifle', 1115, 200);
+      sClose.hp = 40;
+      Math.random = () => 0.01;
+      g.explode(1100, 200, 68, 86, 'red', true);
+      closeKill = sClose.state === 'dead';
+    } finally {
+      Math.random = origRandom;
+    }
+
+    // 4. Follow-up blast on downed wounded soldiers (no double ticket loss!)
+    g.tickets.blue = 100;
+    g.stats.losses = 0;
+    const medic = solo('blue', 'medic', 200, 200);
+    const crit = solo('blue', 'rifle', 420, 200);
+    Object.assign(crit, {
+      hp: 0, state: 'wounded_critical', bleedTimer: 40,
+      ticketEscrowed: true, rescueLeadId: medic.id
+    });
+    Object.assign(medic, { rescueTargetId: crit.id, rescuerMode: 'drag' });
+    g.explode(420, 200, 68, 90, 'red', true);
+    const critFollowUpOk = crit.state === 'dead' && crit.ticketEscrowed === false &&
+      g.tickets.blue === 100 && g.stats.losses === 1 && medic.rescueTargetId === null;
+
+    const lightKill = solo('blue', 'rifle', 520, 200);
+    Object.assign(lightKill, { hp: 0, state: 'wounded_light', bleedTimer: 35, ticketEscrowed: false });
+    g.explode(520, 200, 68, 120, 'red', true);
+    const lightKillOk = lightKill.state === 'dead' && g.tickets.blue === 99 && g.stats.losses === 2;
+
+    const lightWorsen = solo('blue', 'rifle', 1340, 200);
+    Object.assign(lightWorsen, { hp: 0, state: 'wounded_light', bleedTimer: 35, ticketEscrowed: false });
+    try {
+      Math.random = () => 0.99;
+      g.explode(1300, 200, 68, 62, 'red', true);
+    } finally {
+      Math.random = origRandom;
+    }
+    const lightWorsenOk = lightWorsen.state === 'wounded_critical' && lightWorsen.ticketEscrowed === true && g.tickets.blue === 98;
+
+    return { pointBlankOk, fogSafeOk, outerWounded, fortWounded, closeKill, critFollowUpOk, lightKillOk, lightWorsenOk };
+  });
+  assert.deepEqual(res, {
+    pointBlankOk: true,
+    fogSafeOk: true,
+    outerWounded: true,
+    fortWounded: true,
+    closeKill: true,
+    critFollowUpOk: true,
+    lightKillOk: true,
+    lightWorsenOk: true
   });
 });

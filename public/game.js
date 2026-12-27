@@ -7742,9 +7742,10 @@
       return false;
     }
 
-    applyDamage(target, dmg, supDmg, heavy, attackerX = null, attackerY = null, topAttack = false, attacker = null) {
+    applyDamage(target, dmg, supDmg, heavy, attackerX = null, attackerY = null, topAttack = false, attacker = null, blast = null) {
       if (target.state === 'dead' || target.embarked) return;
       let mult = 1.0;
+      let inFort = false;
 
       let supMult = 1.0;
       if (target.spec.armor) {
@@ -7796,6 +7797,8 @@
       } else {
         // Directional cover arc check for infantry (v1.5.4 bunkers & linked trenches)
         const garBunker = this.getSoldierBunker(target);
+        inFort = target.garrisoned || !!garBunker ||
+          (target.coverProtected && ['bunker', 'building', 'foxhole', 'foxhole_r'].includes(target.coverType));
         if (garBunker) {
           mult = heavy ? (topAttack ? 0.85 : 0.70) : (garBunker.state === 'damaged' ? 0.45 : 0.28);
           supMult = 0.45;
@@ -7837,12 +7840,13 @@
         supMult *= 0.75;
       }
 
+      const applied = dmg * mult;
       const prevSup = target.suppression;
-      target.hp -= dmg * mult;
+      target.hp -= applied;
       target.suppression = Math.min(100, target.suppression + supDmg * mult * supMult);
       target.underFireTimer = 1.6;
       target.flashTimer = 0.14;
-      if (dmg * mult > 0) {
+      if (applied > 0) {
         target.hitAt = this.elapsed;
         target.hitAngle = attackerX == null ? target.facing + Math.PI : angleTo(attackerX, attackerY, target.x, target.y);
       }
@@ -7852,13 +7856,46 @@
         this.speakSoldier(target, 'panic_suppressed', { tone: 'alert', dur: 3.4, cooldown: 11 });
       }
 
+      const finishInfantryDead = () => {
+        target.state = 'dead';
+        target.bleedTimer = 0;
+        target.deathAt = this.elapsed;
+        target.rescuerMode = target.rescueTargetId = null;
+        target.ropeTimer = 0;
+        if (target.rescueLeadId) this.releaseRescue(target);
+        if (!target.ticketEscrowed && this.isTicketMode()) {
+          this.tickets[target.team] = Math.max(0, this.tickets[target.team] - 1);
+        }
+        target.ticketEscrowed = false;
+        if (target.team === BLUE) this.stats.losses++; else this.stats.kills++;
+        const mate = this.soldiers.find((o) => o !== target && o.squadId === target.squadId && o.state === 'alive' && !o.embarked);
+        if (mate) this.speakSoldier(mate, 'buddy_down', { tone: 'pain', dur: 3.8, vars: { name: target.name || '兄弟' }, cooldown: 7 });
+        if (attacker && attacker.team === BLUE && attacker.state === 'alive' && Math.random() < 0.28) {
+          this.speakSoldier(attacker, 'kill_infantry', { tone: 'cheer', dur: 3.0, cooldown: 9 });
+        }
+      };
+
+      let blastKillChance = 0;
+      if (blast && target.spec.role !== 'vehicle') {
+        const prox = clamp(blast.prox ?? 0, 0, 1);
+        const dmgRatio = applied / Math.max(1, target.maxHp);
+        if ((!inFort && dmgRatio >= 1.45 && prox >= 0.45) || dmgRatio >= 1.85) {
+          blastKillChance = 1;
+        } else {
+          blastKillChance = clamp(0.16 + prox * 0.38 + Math.max(0, dmgRatio - 0.35) * 0.45, 0.12, 0.92);
+          if (inFort) blastKillChance *= 0.55;
+        }
+      }
+
       if (target.hp <= 0) {
         if (target.spec.role !== 'vehicle' && target.state === 'alive') {
           target.downAt = this.elapsed;
           target.fallAngle = target.hitAngle;
           target.rescuerMode = target.rescueTargetId = null;
           target.ropeTimer = 0;
-          if (heavy) {
+          if (blast && blastKillChance > 0 && (blastKillChance >= 1 || Math.random() < blastKillChance)) {
+            finishInfantryDead();
+          } else if (heavy) {
             target.state = 'wounded_critical';
             target.bleedTimer = 48; target.healProg = 0;
             if (this.isTicketMode()) { this.tickets[target.team] = Math.max(0, this.tickets[target.team] - 1); target.ticketEscrowed = true; }
@@ -7872,17 +7909,34 @@
               this.scheduleBuddyReply(target, 'buddy_rescue_reply', { preferRole: 'medic', tone: 'normal' });
             }
           } else {
-            target.state = 'dead'; target.deathAt = this.elapsed;
-            if (this.isTicketMode()) this.tickets[target.team] = Math.max(0, this.tickets[target.team] - 1);
-            if (target.team === BLUE) this.stats.losses++; else this.stats.kills++;
-            const mate = this.soldiers.find((o) => o !== target && o.squadId === target.squadId && o.state === 'alive' && !o.embarked);
-            if (mate) this.speakSoldier(mate, 'buddy_down', { tone: 'pain', dur: 3.8, vars: { name: target.name || '兄弟' }, cooldown: 7 });
-            if (attacker && attacker.team === BLUE && attacker.state === 'alive' && Math.random() < 0.28) {
-              this.speakSoldier(attacker, 'kill_infantry', { tone: 'cheer', dur: 3.0, cooldown: 9 });
-            }
+            finishInfantryDead();
           }
           const victimCmd = target.team === BLUE ? this.blueCommander : this.redCommander;
           victimCmd?.recordDanger(target.x, target.y, heavy ? 0.9 : 0.45);
+        } else if (target.spec.role !== 'vehicle' && blast && applied >= 15 &&
+            (target.state === 'wounded_light' || target.state === 'wounded_critical')) {
+          if (target.state === 'wounded_critical') {
+            if (applied >= 45 || blastKillChance >= 0.70 || Math.random() < Math.min(0.95, blastKillChance + 0.25)) {
+              finishInfantryDead();
+            } else {
+              target.bleedTimer = Math.max(4, target.bleedTimer - applied * 0.25);
+            }
+          } else {
+            if (applied >= 55 && (blastKillChance >= 0.75 || Math.random() < blastKillChance)) {
+              finishInfantryDead();
+            } else if (applied >= 22) {
+              if (target.rescueLeadId) this.releaseRescue(target);
+              target.state = 'wounded_critical';
+              target.bleedTimer = 48; target.healProg = 0;
+              if (!target.ticketEscrowed && this.isTicketMode()) {
+                this.tickets[target.team] = Math.max(0, this.tickets[target.team] - 1);
+                target.ticketEscrowed = true;
+              }
+              if (this.speakSoldier(target, 'wounded_crit', { tone: 'pain', dur: 4.0, cooldown: 5 })) {
+                this.scheduleBuddyReply(target, 'buddy_rescue_reply', { preferRole: 'medic', tone: 'alert' });
+              }
+            }
+          }
         } else if (target.spec.role === 'vehicle') {
           target.state = 'dead'; target.deathAt = this.elapsed;
           const vehSq = this.squads.find((o) => o.id === target.squadId);
@@ -8004,19 +8058,33 @@
         }
       }
       let nearMissTriggered = false;
+      let visibleBlastKia = 0;
+      const showAllFog = this.cmdViewMode !== 'off' && this.spectateNoFog;
       for (const s of this.soldiers) {
         if (s.state === 'dead' || s.embarked) continue;
         const d = dist(s.x, s.y, x, y);
         if (d <= radius) {
           const ff = s.team === attackerTeam ? 0.18 : 1;
-          this.applyDamage(s, dmg * (1 - (d / radius) * 0.55) * ff, 34, true, x, y, topAttack);
-          this.launchBlast(s, x, y, dmg * ff * (1 - d / radius));
+          const prox = clamp(1 - d / Math.max(1, radius), 0, 1);
+          const blastForce = dmg * ff * prox;
+          const wasSpotted = s.spec.role !== 'vehicle' && (s.team === BLUE || showAllFog || this.isSoldierSpottedByTeam(s, BLUE));
+          this.applyDamage(s, dmg * (1 - (d / radius) * 0.55) * ff, 34, true, x, y, topAttack, null, { prox, force: blastForce });
+          if (s.spec.role !== 'vehicle' && s.state === 'dead' && wasSpotted) visibleBlastKia++;
+          this.launchBlast(s, x, y, blastForce);
         } else if (!nearMissTriggered && radius >= 40 && s.state === 'alive' && !s.spec.armor && d <= radius + 85) {
           if (this.speakSoldier(s, 'near_miss', { tone: 'alert', dur: 3.4, cooldown: 10 })) {
             nearMissTriggered = true;
             this.scheduleBuddyReply(s, 'near_miss_reply', { tone: 'normal' });
           }
         }
+      }
+      if (visibleBlastKia > 0) {
+        this.floatingTexts.push({
+          x, y: y - 16,
+          text: visibleBlastKia > 1 ? `直击阵亡 ×${visibleBlastKia}` : '直击阵亡',
+          color: COLORS.red,
+          t: 1.35
+        });
       }
     }
 
