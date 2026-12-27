@@ -2234,6 +2234,11 @@
       this.radioOpen = false;
       this.sfx = new window.BattleAudio(this);
 
+      const urlStyle = new URLSearchParams(window.location.search).get('style');
+      let savedStyle;
+      try { savedStyle = localStorage.getItem('defilade_style'); } catch {}
+      const preferred = urlStyle === 'pixel' || urlStyle === 'paper' ? urlStyle : savedStyle;
+      this.setMapStyle(preferred || document.documentElement.dataset.defaultStyle, false);
       this.resetWorld();
       this.bindUI();
       this.bindInput();
@@ -2542,7 +2547,7 @@
       if (aerial) return true;
       // Smoke blocks ground LOS
       for (const sm of this.smokes) {
-        if (segIntersectsCircle(x1, y1, x2, y2, sm.x, sm.y, sm.radius * 0.78)) return false;
+        if (segIntersectsCircle(x1, y1, x2, y2, sm.x, sm.y, this.smokeCore(sm) * 0.78)) return false;
       }
       // Intact or damaged buildings block ground LOS (rubble does not!)
       for (const b of this.map.buildings) {
@@ -2862,6 +2867,16 @@
           : clamp(Math.min(fitW * 1.02, fitH * 0.94), this.cam.minZoom, 1.25);
         this.cam.x = portrait ? (startX + firstX) / 2 : WORLD_W / 2;
         this.cam.y = Math.round(WORLD_H * 0.50);
+      } else if (this.pixel && aspect < 1.25) {
+        // Frame the deployment column and the nearest objective together on phones.
+        const first = this.mode === 'defense' ? this.map.sectors[1] : this.map.sectors[0];
+        const deployment = this.mode === 'defense'
+          ? clamp(first.x - 210, this.map.hqs.blue.x + 80, WORLD_W * .44)
+          : this.map.hqs.blue.x + 125;
+        const span = Math.max(410, first.x - deployment + 200);
+        this.cam.zoom = clamp(Math.min(this.viewW / span, this.viewH / 510), this.cam.minZoom, 1.15);
+        this.cam.x = deployment + span * .31;
+        this.cam.y = this.map.hqs.blue.y;
       } else if (aspect < 0.85) {
         this.cam.zoom = clamp(Math.max(fitFull * 1.48, 0.54), this.cam.minZoom, 1.2);
         this.cam.x = Math.round(WORLD_W * (this.mode === 'defense' ? 0.38 : 0.34));
@@ -3447,6 +3462,39 @@
     }
 
     // --- UI Binding ---
+    syncIconModeButton() {
+      const iconButton = document.getElementById('btn-icon-mode');
+      iconButton.textContent = this.iconMode === 'nato' ? '北约' : this.pixel ? '像素' : '剪影';
+      iconButton.classList.toggle('active', this.iconMode === 'nato');
+    }
+
+    setMapStyle(style, remember = true) {
+      const pixel = style === 'pixel';
+      const name = pixel ? 'pixel' : 'paper';
+      if (pixel && !this.pixelRenderer) this.pixelRenderer = new PixelFront();
+      this.pixel = pixel ? this.pixelRenderer : null;
+      document.body.classList.toggle('pixel-mode', pixel);
+      for (const button of document.querySelectorAll('#style-picker button')) {
+        button.setAttribute('aria-pressed', String(button.dataset.style === name));
+      }
+      document.getElementById('btn-style').textContent = pixel ? '切换到纸面版' : '切换到像素版';
+      this.syncIconModeButton();
+      if (!remember) return;
+      try { localStorage.setItem('defilade_style', name); } catch {}
+      // Keep direct links shareable without reloading an active battle.
+      try {
+        const link = new URL(window.location.href);
+        link.searchParams.set('style', name);
+        history.replaceState(history.state, '', link);
+      } catch {}
+      if (this.running && !this.textMode) {
+        if (this.sheetOpen) this.renderReinforceSheet();
+        this.renderRoster();
+        this.render();
+        this.renderMinimap();
+      }
+    }
+
     showBriefing() {
       const dialog = document.getElementById('start-overlay');
       this.updateContinueButton();
@@ -3513,6 +3561,13 @@
         else if (enemy) this.enemyFactionChoice = enemy;
         else if (diff) this.difficulty = diff;
         this.syncModeUI();
+      });
+
+      for (const button of dialog.querySelectorAll('#style-picker button')) {
+        button.addEventListener('click', () => this.setMapStyle(button.dataset.style));
+      }
+      document.getElementById('btn-style').addEventListener('click', () => {
+        this.setMapStyle(this.pixel ? 'paper' : 'pixel');
       });
 
       const more = document.getElementById('btn-more');
@@ -3671,21 +3726,16 @@
 
       const iconModeBtn = document.getElementById('btn-icon-mode');
       if (iconModeBtn) {
-        const syncIconModeBtn = () => {
-          iconModeBtn.textContent = this.iconMode === 'nato' ? '北约' : '剪影';
-          iconModeBtn.classList.toggle('active', this.iconMode === 'nato');
-        };
-        syncIconModeBtn();
         iconModeBtn.addEventListener('click', () => {
           this.iconMode = this.iconMode === 'nato' ? 'silhouette' : 'nato';
           try {
             if (typeof localStorage !== 'undefined') localStorage.setItem('defilade_icon_mode', this.iconMode);
           } catch {}
-          syncIconModeBtn();
+          this.syncIconModeButton();
           this.renderRoster();
           if (this.sheetOpen) this.renderReinforceSheet();
           this.render();
-          this.postTicker(this.iconMode === 'nato' ? '已切换至北约 APP-6 军标模式' : '已切换至全兵种矢量剪影模式');
+          this.postTicker(this.iconMode === 'nato' ? '已切换至北约 APP-6 军标模式' : this.pixel ? '已切换至像素兵种图标' : '已切换至全兵种矢量剪影模式');
         });
       }
 
@@ -4427,6 +4477,9 @@
                 <span class="unit-card-cost">${item.cost}</span>
               </div>
               <span class="unit-card-desc">${item.desc}</span>`;
+            if (this.pixel && !this.textMode && this.iconMode !== 'nato') {
+              btn.querySelector('.unit-card-icon').replaceChildren(this.pixel.copyIcon(item.type, BLUE));
+            }
             btn.addEventListener('click', () => this.buyUnit(item));
             box.appendChild(btn);
           });
@@ -4823,7 +4876,7 @@
     // --- Local Browser Save / Load System ---
     serializeState() {
       return {
-        version: '1.6.0',
+        version: '1.7.1',
         hqAssault: { ...(this.hqAssault || { blue: 0, red: 0 }) },
         coordinatedOps: Object.fromEntries([BLUE, RED].map((team) => {
           const op = this.coordinatedOps[team];
@@ -4884,7 +4937,9 @@
         }),
         soldiers: this.soldiers.map((s) => {
           const { spec, ...rest } = s;
-          return { ...rest };
+          if (s.blast) rest.blast = { ...s.blast };
+          if (s.bloodTrail) rest.bloodTrail = s.bloodTrail.map(drop => ({ ...drop }));
+          return rest;
         }),
         foxholes: this.foxholes.map((f) => ({ ...f })),
         craters: this.craters.map((c) => ({ ...c })),
@@ -4981,11 +5036,7 @@
       this.copilot = !!data.copilot;
       if (data.iconMode === 'nato' || data.iconMode === 'silhouette') {
         this.iconMode = data.iconMode;
-        const iconBtn = document.getElementById('btn-icon-mode');
-        if (iconBtn) {
-          iconBtn.textContent = this.iconMode === 'nato' ? '北约' : '剪影';
-          iconBtn.classList.toggle('active', this.iconMode === 'nato');
-        }
+        this.syncIconModeButton();
       }
       this.speed = data.speed || 1;
       this.elapsed = data.elapsed || 0;
@@ -5872,6 +5923,8 @@
       this.updateCoordinatedOps(dt);
       this.updateFortifications(dt);
       for (const s of this.soldiers) {
+        if (s.blast) this.advanceBlast(s);
+        if (s.bloodTrail?.length && this.elapsed - s.bloodTrail[s.bloodTrail.length - 1].at >= 15) delete s.bloodTrail;
         if (s.state !== 'dead' && !s.embarked) this.updateSoldier(s, dt);
       }
 
@@ -7047,15 +7100,27 @@
         s.bleedTimer -= dt;
         if (s.bleedTimer <= 0) {
           s.state = 'dead';
+          s.bleedTimer = 0;
+          s.deathAt = this.elapsed;
+          this.releaseRescue(s);
           if (s.team === BLUE) this.stats.losses++; else this.stats.kills++;
         }
         return;
+      }
+
+      if (s.blast || this.elapsed < s.landedAt + 0.48) return;
+      if (s.rescueTargetId) {
+        const w = this.soldiers.find(o => o.id === s.rescueTargetId);
+        if (!w || !w.state.startsWith('wounded') || w.blast || s.suppression >= 65) {
+          s.rescuerMode = s.rescueTargetId = null;
+        }
       }
 
       // East Engineer auto-detects and defuses nearby enemy IEDs
       if (s.spec.role === 'engineer') {
         const ied = this.ieds.find((m) => m.team !== s.team && dist(s.x, s.y, m.x, m.y) <= 62);
         if (ied) {
+          s.rescueTargetId = s.rescuerMode = null;
           ied.detected = true;
           this.setThought(s, '排雷', 1.5);
           if (dist(s.x, s.y, ied.x, ied.y) > 20) {
@@ -7084,6 +7149,7 @@
       if (s.spec.canRepair && s.suppression < 70) {
         const veh = this.soldiers.find((v) => v.team === s.team && v.state === 'alive' && v.spec.role === 'vehicle' && v.hp < v.maxHp && dist(s.x, s.y, v.x, v.y) <= 115);
         if (veh) {
+          s.rescueTargetId = s.rescuerMode = null;
           this.setThought(s, '抢修', 1.6);
           const dV = dist(s.x, s.y, veh.x, veh.y);
           if (dV > 34) {
@@ -7167,6 +7233,7 @@
         }
       }
       if (s.dodgeTimer > 0 && s.dodgeTarget) {
+        s.rescuerMode = s.rescueTargetId = null;
         s.dodgeTimer -= dt;
         const a = angleTo(s.x, s.y, s.dodgeTarget.x, s.dodgeTarget.y);
         const dm = this.getSoldierMobilityFactor(s);
@@ -7178,7 +7245,7 @@
       }
 
       // Two-tier rescue & evacuation AI
-      if (!s.spec.armor && s.suppression < 65) {
+      if (s.spec.role !== 'vehicle' && s.suppression < 65) {
         if (this.tryRescueBehavior(s, sq, dt)) return;
       }
 
@@ -7245,7 +7312,12 @@
       const rescuingBuddy = !s.spec.armor && this.soldiers.some((o) =>
         o !== s && o.team === s.team && o.state === 'alive' && !!o.rescueTargetId && dist(s.x, s.y, o.x, o.y) <= 95
       );
-      if (rescuingBuddy && foeThreat && !s.rescueTargetId) {
+      const guarding = rescuingBuddy && foeThreat && !s.rescueTargetId && s.repositionTimer <= 0 &&
+        (sq.order === 'retreat_rescue' || (sq.order !== 'move' && sq.order !== 'attack')) &&
+        dist(s.x, s.y, foeThreat.x, foeThreat.y) <= s.spec.range &&
+        this.hasLineOfSight(s.x, s.y, foeThreat.x, foeThreat.y);
+      if (guarding) {
+        s.facing = angleTo(s.x, s.y, foeThreat.x, foeThreat.y);
         this.setThought(s, '掩护', 1.5);
       }
 
@@ -7256,7 +7328,8 @@
       const woundedNearbyRetreat = sq.order === 'retreat_rescue' && !s.spec.armor && !s.rescueTargetId && this.soldiers.some((w) =>
         w.squadId === sq.id && (w.state === 'wounded_light' || w.state === 'wounded_critical') && dist(s.x, s.y, w.x, w.y) <= 115
       );
-      const holdForOverwatch = (isBoundingMove && ((s.slot % 2) === sq.boundingPhase)) || woundedNearbyRetreat;
+      const holdForOverwatch = guarding || (isBoundingMove && ((s.slot % 2) === sq.boundingPhase)) || woundedNearbyRetreat;
+      if (holdForOverwatch && foeThreat) s.coverUntil = this.elapsed + 0.24;
       if (woundedNearbyRetreat) {
         this.setThought(s, '掩护撤退', 1.4);
       } else if (isBoundingMove && s.repositionTimer <= 0) {
@@ -7460,6 +7533,30 @@
       }
     }
 
+    releaseRescue(w) {
+      for (const m of this.soldiers) {
+        if (m.rescueTargetId !== w.id) continue;
+        m.rescuerMode = m.rescueTargetId = null;
+        m.ropeTimer = 0;
+      }
+      w.rescueLeadId = null;
+    }
+
+    moveCasualty(w, x, y, mode) {
+      if (mode !== 'stretcher') {
+        const drops = w.bloodTrail ||= [];
+        const last = drops[drops.length - 1];
+        if (!last || dist(w.x, w.y, last.x, last.y) >= 8) {
+          drops.push({ x: w.x, y: w.y, at: this.elapsed });
+          if (drops.length > 16) drops.shift();
+        }
+      }
+      w.pullMode = mode;
+      w.pullAt = this.elapsed;
+      w.x = clamp(x, 40, WORLD_W - 40);
+      w.y = this.clampWorldY(y, 50);
+    }
+
     tryRescueBehavior(s, sq, dt) {
       const isRetreatRescue = sq.order === 'retreat_rescue';
       if ((sq.order === 'move' || sq.order === 'attack') && s.spec.role !== 'medic') {
@@ -7472,12 +7569,21 @@
         if (!s.rescueTargetId && activeRescuers >= maxRescuers) return false;
       }
 
-      let wounded = null, bestD = s.spec.role === 'medic' ? 300 : (isRetreatRescue ? 170 : 115);
+      const rescueRange = s.spec.role === 'medic' ? 300 : (isRetreatRescue ? 170 : 115);
+      let wounded = null, leader = null, bestD = rescueRange;
       for (const w of this.soldiers) {
         if (w.team !== s.team || (w.state !== 'wounded_light' && w.state !== 'wounded_critical')) continue;
         if (isRetreatRescue && w.squadId !== sq.id && s.spec.role !== 'medic') continue;
+        if (w.blast || w.embarked) continue;
         const d = dist(s.x, s.y, w.x, w.y);
-        if (d < bestD) { bestD = d; wounded = w; }
+        if (d >= bestD && (w.id !== s.rescueTargetId || d >= rescueRange)) continue;
+        const lead = w.rescueLeadId && this.soldiers.find(m => m.id === w.rescueLeadId &&
+          m.rescueTargetId === w.id && m.state === 'alive' && !m.embarked && !m.blast);
+        // A second medic can take the other handle. Only the lead moves the patient.
+        if (lead && lead !== s && !(s.spec.role === 'medic' && lead.squadId === sq.id &&
+            w.state === 'wounded_critical' && lead.rescuerMode !== 'rope')) continue;
+        bestD = d; wounded = w; leader = lead;
+        if (s.rescueTargetId === w.id) break;
       }
       if (!wounded) {
         s.rescueTargetId = null; s.rescuerMode = null;
@@ -7505,14 +7611,42 @@
         return false;
       }
 
+      const approach = (x, y, gap) => {
+        const crawl = s.underFireTimer > 0 || wounded.underFireTimer > 0 || s.suppression > 25 ||
+          (s.rescuerMode === 'crawl' && bestD < 64);
+        s.rescuerMode = crawl ? 'crawl' : 'approach';
+        this.setThought(s, crawl ? '匍匐救援' : '救援', 1.2);
+        s.facing = angleTo(s.x, s.y, x, y);
+        const step = Math.min(gap, s.spec.speed * (crawl ? 0.64 : 1.12) * this.getSoldierMobilityFactor(s) * dt);
+        s.x += Math.cos(s.facing) * step;
+        s.y += Math.sin(s.facing) * step;
+      };
+      if (leader && leader !== s) {
+        s.rescueTargetId = wounded.id;
+        const a = angleTo(leader.x, leader.y, wounded.x, wounded.y);
+        const x = wounded.x + 17 * Math.cos(a), y = wounded.y + 17 * Math.sin(a);
+        const gap = dist(s.x, s.y, x, y);
+        if (gap > 5 || !['drag', 'stretcher'].includes(leader.rescuerMode)) {
+          approach(x, y, gap);
+        } else {
+          s.rescuerMode = 'assist';
+          s.facing = a + Math.PI;
+          s.x = x; s.y = y;
+          this.setThought(s, '抬担架', 1.4);
+        }
+        return true;
+      }
+
       // Rope rescue: any teammate in cover within 110px pulls wounded buddy out of active fire!
       if (wounded.underFireTimer > 0 && s.coverProtected && bestD <= 110 && bestD > 20) {
+        wounded.rescueLeadId = s.id;
         s.rescueTargetId = wounded.id; s.rescuerMode = 'rope';
         this.setThought(s, '抛绳救', 1.6);
         s.ropeTimer = 0.25; s.ropeTargetX = wounded.x; s.ropeTargetY = wounded.y;
         const a = angleTo(wounded.x, wounded.y, s.x, s.y);
-        wounded.x += Math.cos(a) * 44 * dt;
-        wounded.y += Math.sin(a) * 44 * dt;
+        s.facing = a + Math.PI;
+        wounded.pullAngle = a;
+        this.moveCasualty(wounded, wounded.x + Math.cos(a) * 44 * dt, wounded.y + Math.sin(a) * 44 * dt, 'rope');
         if (dist(s.x, s.y, wounded.x, wounded.y) <= 22) {
           if (wounded.state === 'wounded_light') {
             wounded.state = 'alive'; wounded.hp = wounded.maxHp * 0.65;
@@ -7529,6 +7663,8 @@
 
       // Light wound on-site bandage (4s) by nearby teammate/medic
       if (wounded.state === 'wounded_light' && bestD <= 26) {
+        wounded.rescueLeadId = s.id;
+        s.facing = angleTo(s.x, s.y, wounded.x, wounded.y);
         s.rescueTargetId = wounded.id; s.rescuerMode = 'bandage';
         this.setThought(s, '包扎', 1.5);
         wounded.healProg += dt * (s.spec.role === 'medic' ? 0.35 : 0.25);
@@ -7549,34 +7685,34 @@
       const allowInfantryRunLight = s.spec.role !== 'medic' && isRetreatRescue && wounded.state === 'wounded_light' && wounded.squadId === sq.id;
 
       if (s.spec.role === 'medic' || allowInfantryDrag || allowInfantryRunLight) {
+        wounded.rescueLeadId = s.id;
         s.rescueTargetId = wounded.id;
-        const otherMedic = s.spec.role === 'medic' ? this.getAliveSoldiers(sq).find((m) => m !== s && m.spec.role === 'medic') : null;
-        s.rescuerMode = otherMedic ? 'stretcher' : 'drag';
-        this.setThought(s, otherMedic ? '担架救' : (s.spec.role === 'medic' ? '拖拽救' : '拖离伤员'), 1.6);
-        if (bestD > 18) {
-          const a = angleTo(s.x, s.y, wounded.x, wounded.y);
-          const mm = this.getSoldierMobilityFactor(s);
-          s.x += Math.cos(a) * s.spec.speed * 1.12 * mm * dt;
-          s.y += Math.sin(a) * s.spec.speed * 1.12 * mm * dt;
+        if (bestD > 19) {
+          approach(wounded.x, wounded.y, bestD - 16);
           return true;
         }
-        if (wounded.state === 'wounded_light') {
-          this.setThought(s, '包扎', 1.5);
-          wounded.healProg += dt * (s.spec.role === 'medic' ? 0.38 : 0.28);
-          if (wounded.healProg >= 1) {
-            wounded.state = 'alive'; wounded.hp = wounded.maxHp * 0.7; wounded.healProg = 0;
-            s.rescueTargetId = null; s.rescuerMode = null;
-          }
-          return true;
-        }
-        // Carry critical wounded to nearest connected friendly sector / HQ / tunnel
+        // Get onto the evacuation side before taking hold, so the casualty never
+        // snaps through a rescuer arriving from the wrong direction.
         const dest = this.findNearestEvacPoint(s.team, wounded.x, wounded.y);
+        const heading = angleTo(wounded.x, wounded.y, dest.x, dest.y);
+        const gripX = wounded.x + Math.cos(heading) * 17, gripY = wounded.y + Math.sin(heading) * 17;
+        const gap = dist(s.x, s.y, gripX, gripY);
+        if (gap > 2 && dist(s.x, s.y, dest.x, dest.y) > 44) {
+          approach(gripX, gripY, gap);
+          return true;
+        }
+        const otherMedic = s.spec.role === 'medic' && sq.soldiers.some(m =>
+          m !== s && m.state === 'alive' && !m.embarked && m.rescuerMode === 'assist' &&
+          m.rescueTargetId === wounded.id && dist(m.x, m.y, wounded.x, wounded.y) < 24);
+        s.rescuerMode = otherMedic ? 'stretcher' : 'drag';
+        this.setThought(s, otherMedic ? '担架救' : '拖离伤员', 1.6);
         const speed = otherMedic ? 36 : (s.spec.role === 'medic' ? 22 : 20);
-        const a = angleTo(s.x, s.y, dest.x, dest.y);
-        s.x += Math.cos(a) * speed * dt;
-        s.y += Math.sin(a) * speed * dt;
-        wounded.x = s.x + Math.cos(a + Math.PI) * 10;
-        wounded.y = s.y + Math.sin(a + Math.PI) * 10;
+        const dx = Math.cos(heading) * speed * dt, dy = Math.sin(heading) * speed * dt;
+        s.x += dx;
+        s.y += dy;
+        s.facing = heading + Math.PI;
+        wounded.pullAngle = heading;
+        this.moveCasualty(wounded, wounded.x + dx, wounded.y + dy, s.rescuerMode);
         wounded.bleedTimer = Math.min(48, wounded.bleedTimer + dt * (s.spec.role === 'medic' ? 1.2 : 0.9));
         if (dist(s.x, s.y, dest.x, dest.y) <= 44) {
           wounded.state = 'alive'; wounded.hp = wounded.maxHp * 0.75;
@@ -7585,7 +7721,7 @@
             wounded.ticketEscrowed = false;
           }
           this.supply[s.team] = Math.min(this.getMaxSupply(), this.supply[s.team] + 15);
-          s.rescueTargetId = null; s.rescuerMode = null;
+          this.releaseRescue(wounded);
           if (s.team === BLUE) {
             this.stats.evacs++;
             this.emitFactionRadio('soldier', sq.label, 'evac', `（${dest.label}·+1票/+15补给）`, 4);
@@ -7595,6 +7731,7 @@
         }
         return true;
       }
+      s.rescueTargetId = s.rescuerMode = null;
       return false;
     }
 
@@ -7698,6 +7835,10 @@
       target.suppression = Math.min(100, target.suppression + supDmg * mult * supMult);
       target.underFireTimer = 1.6;
       target.flashTimer = 0.14;
+      if (dmg * mult > 0) {
+        target.hitAt = this.elapsed;
+        target.hitAngle = attackerX == null ? target.facing + Math.PI : angleTo(attackerX, attackerY, target.x, target.y);
+      }
       target.lastCombatTime = this.elapsed;
 
       if (!target.spec.armor && target.state === 'alive' && prevSup < 80 && target.suppression >= 80) {
@@ -7706,6 +7847,10 @@
 
       if (target.hp <= 0) {
         if (target.spec.role !== 'vehicle' && target.state === 'alive') {
+          target.downAt = this.elapsed;
+          target.fallAngle = target.hitAngle;
+          target.rescuerMode = target.rescueTargetId = null;
+          target.ropeTimer = 0;
           if (heavy) {
             target.state = 'wounded_critical';
             target.bleedTimer = 48; target.healProg = 0;
@@ -7720,7 +7865,7 @@
               this.scheduleBuddyReply(target, 'buddy_rescue_reply', { preferRole: 'medic', tone: 'normal' });
             }
           } else {
-            target.state = 'dead';
+            target.state = 'dead'; target.deathAt = this.elapsed;
             if (this.isTicketMode()) this.tickets[target.team] = Math.max(0, this.tickets[target.team] - 1);
             if (target.team === BLUE) this.stats.losses++; else this.stats.kills++;
             const mate = this.soldiers.find((o) => o !== target && o.squadId === target.squadId && o.state === 'alive' && !o.embarked);
@@ -7732,7 +7877,7 @@
           const victimCmd = target.team === BLUE ? this.blueCommander : this.redCommander;
           victimCmd?.recordDanger(target.x, target.y, heavy ? 0.9 : 0.45);
         } else if (target.spec.role === 'vehicle') {
-          target.state = 'dead';
+          target.state = 'dead'; target.deathAt = this.elapsed;
           const vehSq = this.squads.find((o) => o.id === target.squadId);
           if (vehSq && vehSq.passengerSquadId) this.disembarkSquad(vehSq, true);
           const ticketLoss = target.spec.isTank ? 8 : (target.spec.armor ? 6 : 3);
@@ -7752,8 +7897,43 @@
       }
     }
 
+    launchBlast(s, x, y, force) {
+      if (force < 30 || s.spec.role === 'vehicle' || s.garrisoned || s.blast) return;
+      if (s.coverProtected && ['bunker', 'building', 'foxhole', 'foxhole_r'].includes(s.coverType)) return;
+      const a = s.x === x && s.y === y ? s.id * 2.4 : angleTo(x, y, s.x, s.y);
+      const strength = clamp(force / 140, 0, 1);
+      const length = 8 + strength * 43;
+      const dx = Math.cos(a), dy = Math.sin(a);
+      let tx = s.x, ty = s.y;
+      // Stop short of solid obstacles, independent of smoke or visibility.
+      for (let n = 2; n <= length; n += 2) {
+        const px = s.x + n * dx, py = s.y + n * dy;
+        if (px < 40 || px > WORLD_W - 40 || py !== this.clampWorldY(py, 50) ||
+            this.map.buildings.some(b => b.state !== 'rubble' && px >= b.x - 2 && px <= b.x + b.w + 2 &&
+              py >= b.y - 2 && py <= b.y + b.h + 2) ||
+            this.map.walls.some(w => segPointClosest(px, py, w.x1, w.y1, w.x2, w.y2).d <= 3)) break;
+        tx = px; ty = py;
+      }
+      s.blast = { at: this.elapsed, x: s.x, y: s.y, tx, ty, duration: .34 + .36 * strength, height: 13 + 32 * strength };
+      s.fallAngle = a;
+      s.rescueTargetId = s.rescuerMode = null;
+      s.ropeTimer = 0;
+      if (s.rescueLeadId) this.releaseRescue(s);
+    }
+
+    advanceBlast(s) {
+      const b = s.blast;
+      const t = clamp((this.elapsed - b.at) / b.duration, 0, 1);
+      s.x = lerp(b.x, b.tx, t);
+      s.y = lerp(b.y, b.ty, t);
+      if (t >= 1) {
+        s.landedAt = b.at + b.duration;
+        s.blast = null;
+      }
+    }
+
     explode(x, y, radius, dmg, attackerTeam, topAttack = false) {
-      this.craters.push({ x, y, r: radius * rand(0.28, 0.42) });
+      this.craters.push({ x, y, r: radius * rand(0.28, 0.42), at: this.elapsed });
       if (this.craters.length > 65) this.craters.shift();
       this.particles.push({ x, y, r: 4, maxR: radius * 0.9, color: COLORS.rust, t: 0.45, maxT: 0.45, ring: false });
       this.particles.push({ x, y, r: 6, maxR: radius * 1.15, color: COLORS.ink, t: 0.52, maxT: 0.52, ring: true });
@@ -7823,6 +8003,7 @@
         if (d <= radius) {
           const ff = s.team === attackerTeam ? 0.18 : 1;
           this.applyDamage(s, dmg * (1 - (d / radius) * 0.55) * ff, 34, true, x, y, topAttack);
+          this.launchBlast(s, x, y, dmg * ff * (1 - d / radius));
         } else if (!nearMissTriggered && radius >= 40 && s.state === 'alive' && !s.spec.armor && d <= radius + 85) {
           if (this.speakSoldier(s, 'near_miss', { tone: 'alert', dur: 3.4, cooldown: 10 })) {
             nearMissTriggered = true;
@@ -7851,6 +8032,10 @@
       }
     }
     spawnSmoke(x, y, radius, dur) { this.smokes.push({ x, y, radius, t: dur, maxT: dur }); }
+    smokeCore(sm) {
+      // The outside clears first, while the dense centre still blocks ground fire.
+      return sm.radius * clamp(4 * sm.t / sm.maxT, 0, 1);
+    }
     updateSmokes(dt) { for (let i = this.smokes.length - 1; i >= 0; i--) { this.smokes[i].t -= dt; if (this.smokes[i].t <= 0) this.smokes.splice(i, 1); } }
     updateEffects(dt) {
       for (const arr of [this.tracers, this.particles, this.soundRipples, this.floatingTexts, this.moveMarkers]) {
@@ -7919,7 +8104,8 @@
       const ctx = this.ctx;
       ctx.save();
       ctx.scale(this.dpr, this.dpr);
-      ctx.fillStyle = '#233930';
+      ctx.imageSmoothingEnabled = !this.pixel;
+      ctx.fillStyle = this.pixel ? '#19283d' : '#233930';
       ctx.fillRect(0, 0, this.viewW, this.viewH);
       ctx.fillStyle = 'rgba(210,230,205,.055)';
       for (let x = 0; x < this.viewW; x += 32) ctx.fillRect(x, 0, 1, this.viewH);
@@ -7931,8 +8117,12 @@
 
       ctx.fillStyle = 'rgba(0,0,0,0.3)';
       ctx.fillRect(8, 10, WORLD_W, WORLD_H);
-      ctx.fillStyle = this.paperPattern || COLORS.paper;
-      ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+      if (this.pixel) {
+        this.pixel.ground(ctx, this, WORLD_W, WORLD_H);
+      } else {
+        ctx.fillStyle = this.paperPattern || COLORS.paper;
+        ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+      }
 
       ctx.save();
       ctx.beginPath();
@@ -7940,31 +8130,39 @@
       ctx.clip();
 
       this.drawTerritoryWash(ctx);
-      this.drawTopoLayer(ctx);
+      if (!this.pixel) this.drawTopoLayer(ctx);
       this.drawSupplyRoads(ctx);
       this.drawFrontline(ctx);
       this.drawSectors(ctx);
       this.drawTunnels(ctx);
       this.drawIEDs(ctx);
       this.drawCraters(ctx);
-      this.drawWalls(ctx);
+      if (!this.pixel) this.drawWalls(ctx);
       this.drawFoxholes(ctx);
-      this.drawTrees(ctx);
-      this.drawBuildings(ctx);
+      if (this.pixel) {
+        ctx.save();
+        this.pixel.scenery(ctx, this);
+        ctx.restore();
+      } else {
+        this.drawTrees(ctx);
+        this.drawBuildings(ctx);
+      }
       this.drawSupplyTrucks(ctx);
       this.drawFogOfWar(ctx);
       this.drawSectorLabels(ctx);
       this.drawAirdrops(ctx);
       this.drawGhostsAndRipples(ctx);
       this.drawSelectedRings(ctx);
+      if (this.pixel) this.pixel.layoutPlates(this);
       this.drawSoldiers(ctx);
-      this.drawSquadNatoOverlays(ctx);
+      if (!this.pixel) this.drawSquadNatoOverlays(ctx);
       this.drawReconDrones(ctx);
       this.drawFpvDrones(ctx);
       this.drawAirStrikes(ctx);
       this.drawAaMissiles(ctx);
       this.drawCombatObjects(ctx);
       this.drawEffects(ctx);
+      if (this.pixel) this.drawSquadNatoOverlays(ctx);
       this.drawCoordinatedOps(ctx);
       this.drawCommanderPlans(ctx);
       this.drawTrenchDraft(ctx);
@@ -8069,9 +8267,11 @@
       const nodeBlueOwned = (id) => id === 'HQ_B' || (this.map.sectors.find((s) => s.id === id)?.owner === BLUE);
       for (const rd of this.map.roadEdges) {
         ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-        ctx.strokeStyle = COLORS.roadEdge; ctx.lineWidth = rd.width + 3;
-        ctx.beginPath(); rd.pts.forEach((p, i) => i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)); ctx.stroke();
-        ctx.strokeStyle = COLORS.road; ctx.lineWidth = rd.width; ctx.stroke();
+        ctx.beginPath(); rd.pts.forEach((p, i) => i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+        if (!this.pixel) {
+          ctx.strokeStyle = COLORS.roadEdge; ctx.lineWidth = rd.width + 3; ctx.stroke();
+          ctx.strokeStyle = COLORS.road; ctx.lineWidth = rd.width; ctx.stroke();
+        }
 
         // Highlight supply arterial status!
         const b1 = nodeBlueOwned(rd.from), b2 = nodeBlueOwned(rd.to);
@@ -8111,6 +8311,7 @@
           ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
           ctx.fillText(team === RED ? `突破敌HQ ${Math.round(prog * 100)}%` : `HQ告急 ${Math.round(prog * 100)}%`, hq.x, hq.y - 32);
         }
+        if (this.pixel) { ctx.restore(); continue; }
         ctx.fillStyle = team === BLUE ? 'rgba(30,90,150,0.12)' : 'rgba(181,51,40,0.12)';
         ctx.strokeStyle = col; ctx.lineWidth = 2;
         ctx.fillRect(hq.x - 28, hq.y - 22, 56, 44); ctx.strokeRect(hq.x - 28, hq.y - 22, 56, 44);
@@ -8223,6 +8424,7 @@
 
     drawCraters(ctx) {
       for (const c of this.craters) {
+        if (this.pixel) { this.pixel.crater(ctx, c); continue; }
         ctx.save();
         ctx.fillStyle = 'rgba(72,58,42,0.24)'; ctx.beginPath(); ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2); ctx.fill();
         ctx.strokeStyle = 'rgba(42,34,24,0.34)'; ctx.lineWidth = 1; ctx.stroke();
@@ -8376,6 +8578,12 @@
         if (tr.team === RED && !(this.cmdViewMode !== 'off' && this.spectateNoFog) && !this.isWorldPointVisibleToBlue(tr.x, tr.y)) continue;
         const col = tr.team === BLUE ? COLORS.blue : COLORS.red;
         ctx.save(); ctx.translate(tr.x, tr.y); ctx.rotate(tr.angle !== undefined ? tr.angle : angleTo(tr.x, tr.y, tr.waypoints?.[0]?.x ?? tr.destX, tr.waypoints?.[0]?.y ?? tr.destY));
+        if (this.pixel) {
+          this.pixel.truck(ctx, tr.team);
+          if (tr.manual) { ctx.fillStyle = '#8dff80'; ctx.fillRect(-9, -4, 6, 8); }
+          ctx.restore();
+          continue;
+        }
         ctx.fillStyle = COLORS.paper; ctx.strokeStyle = col; ctx.lineWidth = 1.6;
         ctx.fillRect(-8, -5, 16, 10); ctx.strokeRect(-8, -5, 16, 10);
         ctx.fillStyle = col; ctx.fillRect(3, -4, 4, 8);
@@ -8390,7 +8598,7 @@
     drawFogOfWar(ctx) {
       if (this.cmdViewMode !== 'off' && this.spectateNoFog) return;
       const cw = WORLD_W / VIS_COLS, ch = WORLD_H / VIS_ROWS;
-      ctx.fillStyle = 'rgba(44, 60, 50, 0.24)';
+      ctx.fillStyle = this.pixel ? '#18254865' : 'rgba(44, 60, 50, 0.24)';
       for (let gy = 0; gy < VIS_ROWS; gy++) {
         for (let gx = 0; gx < VIS_COLS; gx++) {
           if (this.visionGrid[gy * VIS_COLS + gx] === 0) {
@@ -8661,16 +8869,79 @@
       ctx.restore();
     }
 
+    drawPaperUnit(ctx, s, col, isSel) {
+      ctx.rotate(s.facing);
+      if (s.spec.isTank) {
+        // Main Battle Tank: dark treads + heavy hull + bold frontal armor chevron (hull facing)
+        const w = 36, h = 22;
+        ctx.fillStyle = '#3a342a';
+        ctx.fillRect(-w / 2, -h / 2 - 2, w, 4);
+        ctx.fillRect(-w / 2, h / 2 - 2, w, 4);
+        ctx.fillStyle = s.flashTimer > 0 ? '#fff' : COLORS.paper;
+        ctx.strokeStyle = col; ctx.lineWidth = 2.6;
+        ctx.fillRect(-w / 2 + 1, -h / 2 + 1, w - 2, h - 2);
+        ctx.strokeRect(-w / 2 + 1, -h / 2 + 1, w - 2, h - 2);
+        // Frontal heavy armor chevron arc (~±60°), glowing & bolder when selected
+        if (isSel) {
+          ctx.strokeStyle = 'rgba(242, 182, 50, 0.55)'; ctx.lineWidth = 6.2;
+          ctx.beginPath(); ctx.arc(0, 0, 24.5, -1.04, 1.04); ctx.stroke();
+        }
+        ctx.strokeStyle = isSel ? '#f2b632' : col; ctx.lineWidth = isSel ? 3.8 : 3.2;
+        ctx.beginPath(); ctx.arc(0, 0, 24.5, -1.04, 1.04); ctx.stroke();
+        // Independent turret & main cannon barrel
+        ctx.save();
+        ctx.rotate((s.turretAngle ?? s.facing) - s.facing);
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.moveTo(-9, -6); ctx.lineTo(6, -5); ctx.lineTo(10, 0); ctx.lineTo(6, 5); ctx.lineTo(-9, 6);
+        ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = COLORS.ink; ctx.lineWidth = 3.2;
+        ctx.beginPath(); ctx.moveTo(6, 0); ctx.lineTo(w / 2 + 12, 0); ctx.stroke();
+        ctx.restore();
+      } else if (s.spec.armor || s.type === 'technical') {
+        const w = s.type === 'technical' ? 22 : 30, h = s.type === 'technical' ? 12 : 17;
+        ctx.fillStyle = s.flashTimer > 0 ? '#fff' : COLORS.paper;
+        ctx.strokeStyle = col; ctx.lineWidth = 2.3;
+        ctx.fillRect(-w / 2, -h / 2, w, h); ctx.strokeRect(-w / 2, -h / 2, w, h);
+        if (s.spec.armor && isSel) {
+          ctx.strokeStyle = 'rgba(242, 182, 50, 0.7)'; ctx.lineWidth = 2.8;
+          ctx.beginPath(); ctx.arc(0, 0, 19.5, -0.95, 0.95); ctx.stroke();
+        }
+        ctx.save();
+        ctx.rotate((s.turretAngle ?? s.facing) - s.facing);
+        ctx.fillStyle = col; ctx.beginPath(); ctx.arc(-2, 0, s.type === 'technical' ? 3.5 : 5, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(2, 0); ctx.lineTo(w / 2 + 8, 0); ctx.stroke();
+        ctx.restore();
+      } else {
+        // Infantry dot with crisp high-contrast white halo ring
+        const prone = s.suppression >= 65;
+        ctx.fillStyle = s.flashTimer > 0 ? '#fff' : col;
+        ctx.strokeStyle = '#f8f5ec';
+        ctx.lineWidth = 1.45;
+        if (prone) {
+          ctx.beginPath(); ctx.ellipse(0, 0, 6.2, 3.4, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        } else {
+          ctx.beginPath(); ctx.arc(0, 0, 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        }
+        ctx.strokeStyle = COLORS.ink; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(2, 0); ctx.lineTo(prone ? 10 : 8.5, 0); ctx.stroke();
+      }
+    }
+
     drawSoldiers(ctx) {
       const selSq = this.selectedSquadId;
-      const showThoughts = this.cam.zoom >= 0.90;
+      const showThoughts = this.cam.zoom >= (this.pixel ? 1.5 : 0.90);
       const thoughtCounts = showThoughts ? new Map() : null;
       const pendingThoughts = showThoughts ? [] : null;
 
       const showAllFog = this.cmdViewMode !== 'off' && this.spectateNoFog;
+      if (this.pixel) this.pixel.airborne.length = 0;
       for (const s of this.soldiers) {
-        if (s.state === 'dead' || s.embarked) continue;
+        if (s.embarked) continue;
+        if (s.state === 'dead' && (!this.pixel || s.deathAt == null ||
+            this.elapsed - s.deathAt >= (s.spec.role === 'vehicle' ? 36 : 22))) continue;
         if (s.team === RED && !showAllFog && !this.isSoldierSpottedByTeam(s, BLUE)) continue;
+        if (this.pixel && this.pixel.casualty(ctx, s, this)) continue;
         const col = s.team === BLUE ? COLORS.blue : COLORS.red;
         const isSel = s.squadId === selSq && s.team === BLUE;
 
@@ -8678,7 +8949,7 @@
           ctx.save(); ctx.strokeStyle = '#6c4928'; ctx.lineWidth = 1.6; ctx.setLineDash([4, 3]);
           ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(s.ropeTargetX, s.ropeTargetY); ctx.stroke(); ctx.restore();
         }
-        if (s.rescuerMode === 'stretcher' && s.rescueTargetId) {
+        if (!this.pixel && s.rescuerMode === 'stretcher' && s.rescueTargetId) {
           const w = this.soldiers.find((o) => o.id === s.rescueTargetId);
           if (w && dist(s.x, s.y, w.x, w.y) < 26) {
             ctx.save(); ctx.strokeStyle = COLORS.olive; ctx.lineWidth = 2.2;
@@ -8709,62 +8980,8 @@
           ctx.restore(); continue;
         }
 
-        ctx.rotate(s.facing);
-        if (s.spec.isTank) {
-          // Main Battle Tank: dark treads + heavy hull + bold frontal armor chevron (hull facing)
-          const w = 36, h = 22;
-          ctx.fillStyle = '#3a342a';
-          ctx.fillRect(-w / 2, -h / 2 - 2, w, 4);
-          ctx.fillRect(-w / 2, h / 2 - 2, w, 4);
-          ctx.fillStyle = s.flashTimer > 0 ? '#fff' : COLORS.paper;
-          ctx.strokeStyle = col; ctx.lineWidth = 2.6;
-          ctx.fillRect(-w / 2 + 1, -h / 2 + 1, w - 2, h - 2);
-          ctx.strokeRect(-w / 2 + 1, -h / 2 + 1, w - 2, h - 2);
-          // Frontal heavy armor chevron arc (~±60°), glowing & bolder when selected
-          if (isSel) {
-            ctx.strokeStyle = 'rgba(242, 182, 50, 0.55)'; ctx.lineWidth = 6.2;
-            ctx.beginPath(); ctx.arc(0, 0, 24.5, -1.04, 1.04); ctx.stroke();
-          }
-          ctx.strokeStyle = isSel ? '#f2b632' : col; ctx.lineWidth = isSel ? 3.8 : 3.2;
-          ctx.beginPath(); ctx.arc(0, 0, 24.5, -1.04, 1.04); ctx.stroke();
-          // Independent turret & main cannon barrel
-          ctx.save();
-          ctx.rotate((s.turretAngle ?? s.facing) - s.facing);
-          ctx.fillStyle = col;
-          ctx.beginPath();
-          ctx.moveTo(-9, -6); ctx.lineTo(6, -5); ctx.lineTo(10, 0); ctx.lineTo(6, 5); ctx.lineTo(-9, 6);
-          ctx.closePath(); ctx.fill();
-          ctx.strokeStyle = COLORS.ink; ctx.lineWidth = 3.2;
-          ctx.beginPath(); ctx.moveTo(6, 0); ctx.lineTo(w / 2 + 12, 0); ctx.stroke();
-          ctx.restore();
-        } else if (s.spec.armor || s.type === 'technical') {
-          const w = s.type === 'technical' ? 22 : 30, h = s.type === 'technical' ? 12 : 17;
-          ctx.fillStyle = s.flashTimer > 0 ? '#fff' : COLORS.paper;
-          ctx.strokeStyle = col; ctx.lineWidth = 2.3;
-          ctx.fillRect(-w / 2, -h / 2, w, h); ctx.strokeRect(-w / 2, -h / 2, w, h);
-          if (s.spec.armor && isSel) {
-            ctx.strokeStyle = 'rgba(242, 182, 50, 0.7)'; ctx.lineWidth = 2.8;
-            ctx.beginPath(); ctx.arc(0, 0, 19.5, -0.95, 0.95); ctx.stroke();
-          }
-          ctx.save();
-          ctx.rotate((s.turretAngle ?? s.facing) - s.facing);
-          ctx.fillStyle = col; ctx.beginPath(); ctx.arc(-2, 0, s.type === 'technical' ? 3.5 : 5, 0, Math.PI * 2); ctx.fill();
-          ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(2, 0); ctx.lineTo(w / 2 + 8, 0); ctx.stroke();
-          ctx.restore();
-        } else {
-          // Infantry dot with crisp high-contrast white halo ring
-          const prone = s.suppression >= 65;
-          ctx.fillStyle = s.flashTimer > 0 ? '#fff' : col;
-          ctx.strokeStyle = '#f8f5ec';
-          ctx.lineWidth = 1.45;
-          if (prone) {
-            ctx.beginPath(); ctx.ellipse(0, 0, 6.2, 3.4, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-          } else {
-            ctx.beginPath(); ctx.arc(0, 0, 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-          }
-          ctx.strokeStyle = COLORS.ink; ctx.lineWidth = 1.5;
-          ctx.beginPath(); ctx.moveTo(2, 0); ctx.lineTo(prone ? 10 : 8.5, 0); ctx.stroke();
-        }
+        if (this.pixel) this.pixel.unit(ctx, s, this.cam.zoom, isSel, this.elapsed);
+        else this.drawPaperUnit(ctx, s, col, isSel);
         ctx.restore();
 
         // Vehicle HP bar & embarked cargo badge (unrotated)
@@ -8797,10 +9014,10 @@
         if (hasSpeech && this.cam.zoom >= 0.72) {
           if (!this._pendingSpeeches) this._pendingSpeeches = [];
           const sqSp = this._pendingSpeeches.filter((p) => p.squadId === s.squadId).length;
-          if (sqSp < 2) {
+          if (sqSp < (this.pixel ? 1 : 2)) {
             this._pendingSpeeches.push({
               x: s.x,
-              y: s.y - (s.spec.isTank ? 28 : (s.spec.armor ? 24 : 18)),
+              y: s.y - (this.pixel ? 60 : s.spec.isTank ? 28 : s.spec.armor ? 24 : 18),
               squadId: s.squadId,
               team: s.team,
               tone: s.speechTone || 'normal',
@@ -8815,7 +9032,7 @@
             thoughtCounts.set(s.squadId, cnt + 1);
             pendingThoughts.push({
               x: s.x,
-              y: s.y - (s.spec.isTank ? 22 : (s.spec.armor ? 18 : 12)),
+              y: s.y - (s.spec.isTank ? 22 : (s.spec.armor || this.pixel ? 18 : 12)),
               text: s.thought,
               team: s.team
             });
@@ -8833,6 +9050,7 @@
           const ph = 13;
           const px = th.x - tw / 2;
           const py = th.y - ph / 2;
+          if (this.pixel && !this.pixel.fitLabel(px, py, tw, ph)) continue;
           ctx.fillStyle = th.team === BLUE ? 'rgba(26, 36, 48, 0.86)' : 'rgba(92, 24, 20, 0.86)';
           ctx.beginPath();
           ctx.roundRect(px, py, tw, ph, 3);
@@ -8861,6 +9079,7 @@
           const ph = 17;
           const px = sp.x - tw / 2;
           const py = sp.y - ph - 3;
+          if (this.pixel && !this.pixel.fitLabel(px, py, tw, ph)) continue;
           const accent = sp.tone === 'pain' ? COLORS.red
             : (sp.tone === 'alert' ? COLORS.amber
             : (sp.tone === 'cheer' ? COLORS.olive : COLORS.blue));
@@ -8896,13 +9115,16 @@
     }
 
     getSquadPlateRect(sq, c = null) {
+      const placed = this.pixel?.plates.get(sq);
+      if (placed) return placed;
       const center = c || this.getSquadCenter(sq);
       const scale = clamp(1 / Math.sqrt(this.cam.zoom), 0.72, 1.35);
       const zoomedIn = this.cam.zoom >= 0.85;
       const pw = 74;
       const ph = 24;
       const baseLift = sq.spec.isTank ? 38 : (sq.spec.armor ? 32 : (zoomedIn ? 34 : 24));
-      const cy = center.y - baseLift * (zoomedIn ? Math.max(0.95, scale * 0.9) : scale * 0.85);
+      const lift = this.pixel ? baseLift + 9 : baseLift;
+      const cy = center.y - lift * (zoomedIn ? Math.max(0.95, scale * 0.9) : scale * 0.85);
       const w = pw * scale;
       const h = ph * scale;
       return { x: center.x - w / 2, y: cy - h / 2, w, h, cx: center.x, cy, scale, zoomedIn };
@@ -8990,12 +9212,13 @@
         ctx.globalAlpha = isSel ? 1.0 : baseAlpha;
 
         // Subtle vertical leader tick down to squad center when zoomed in so soldiers stay unobstructed
-        if (zoomedIn) {
+        if ((zoomedIn || pr.lifted) && !(this.pixel && sq.soldiers.some(s => s.blast))) {
           ctx.strokeStyle = isSel ? '#f2b632' : (isBlue ? 'rgba(25,56,86,0.68)' : 'rgba(158,35,28,0.68)');
           ctx.lineWidth = isSel ? 1.6 : 1.1;
           ctx.beginPath();
           ctx.moveTo(pr.cx, pr.y + pr.h);
-          ctx.lineTo(c.x, c.y - (sq.spec.isTank ? 18 : 10));
+          const hasWounded = this.pixel && sq.soldiers.some(s => s.state.startsWith('wounded'));
+          ctx.lineTo(c.x, c.y - (hasWounded ? 26 : sq.spec.isTank ? 18 : 10));
           ctx.stroke();
         }
 
@@ -9043,7 +9266,13 @@
         ctx.stroke();
 
         // Left vector icon (22×14px)
-        drawUnitVectorIcon(ctx, sq.type, x0 + 6, y0 + 5, 22, 14, '#f8f5ec', this.iconMode, sq.droneMode);
+        if (this.pixel && this.iconMode !== 'nato') {
+          const icon = this.pixel.icon(sq.type, sq.team);
+          const scale = Math.min(23 / icon.width, 18 / icon.height);
+          ctx.drawImage(icon, x0 + 7, -icon.height * scale / 2, icon.width * scale, icon.height * scale);
+        } else {
+          drawUnitVectorIcon(ctx, sq.type, x0 + 6, y0 + 5, 22, 14, '#f8f5ec', this.iconMode, sq.droneMode);
+        }
 
         // Right top: short unit label + tiny FPV / 载 badge
         const shortName = UNIT_SHORT_LABELS[sq.type] || sq.spec.name;
@@ -9091,9 +9320,12 @@
         ctx.setLineDash([]);
 
         ctx.translate(d.x, d.y);
-        ctx.rotate(this.elapsed * 10);
-        ctx.strokeStyle = col; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.moveTo(-7, -7); ctx.lineTo(7, 7); ctx.moveTo(7, -7); ctx.lineTo(-7, 7); ctx.stroke();
+        if (this.pixel) this.pixel.drone(ctx, d.team, this.elapsed);
+        else {
+          ctx.rotate(this.elapsed * 10);
+          ctx.strokeStyle = col; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(-7, -7); ctx.lineTo(7, 7); ctx.moveTo(7, -7); ctx.lineTo(-7, 7); ctx.stroke();
+        }
         ctx.restore();
 
         ctx.save();
@@ -9116,9 +9348,12 @@
 
         ctx.translate(d.x, d.y);
         ctx.rotate(ang);
-        ctx.fillStyle = col;
-        ctx.beginPath(); ctx.moveTo(8, 0); ctx.lineTo(-6, -5); ctx.lineTo(-3, 0); ctx.lineTo(-6, 5); ctx.closePath(); ctx.fill();
-        ctx.strokeStyle = COLORS.ink; ctx.lineWidth = 1; ctx.stroke();
+        if (this.pixel) this.pixel.drone(ctx, d.team, this.elapsed);
+        else {
+          ctx.fillStyle = col;
+          ctx.beginPath(); ctx.moveTo(8, 0); ctx.lineTo(-6, -5); ctx.lineTo(-3, 0); ctx.lineTo(-6, 5); ctx.closePath(); ctx.fill();
+          ctx.strokeStyle = COLORS.ink; ctx.lineWidth = 1; ctx.stroke();
+        }
         ctx.restore();
 
         ctx.save();
@@ -9160,6 +9395,15 @@
             ctx.strokeRect(0, -34, len, 68);
             ctx.setLineDash([]);
           }
+          if (this.pixel && revealed && st.phase === 'pass' && !st.aborted) {
+            const releases = st.aaHits >= 1 ? [.35] : [.35, .68];
+            ctx.save();
+            ctx.rotate(-st.angle);
+            for (const fraction of releases) {
+              this.pixel.bomb(ctx, (st.ex - st.sx) * fraction, (st.ey - st.sy) * fraction, (fraction - st.passProg) * 1.2);
+            }
+            ctx.restore();
+          }
           if (st.phase === 'approach') {
             if (revealed) {
               const label = st.aborted ? '被击退!' : `空袭 ${st.timer.toFixed(1)}s`;
@@ -9192,11 +9436,14 @@
             // Swept-wing ink aircraft silhouette flying across corridor
             const jx = clamp(st.passProg, 0, 1) * len;
             ctx.translate(jx, 0);
-            ctx.fillStyle = col;
-            ctx.beginPath();
-            ctx.moveTo(22, 0); ctx.lineTo(-10, -24); ctx.lineTo(-6, -4); ctx.lineTo(-20, -10);
-            ctx.lineTo(-18, 0); ctx.lineTo(-20, 10); ctx.lineTo(-6, 4); ctx.lineTo(-10, 24);
-            ctx.closePath(); ctx.fill();
+            if (this.pixel) this.pixel.aircraft(ctx, st.team);
+            else {
+              ctx.fillStyle = col;
+              ctx.beginPath();
+              ctx.moveTo(22, 0); ctx.lineTo(-10, -24); ctx.lineTo(-6, -4); ctx.lineTo(-20, -10);
+              ctx.lineTo(-18, 0); ctx.lineTo(-20, 10); ctx.lineTo(-6, 4); ctx.lineTo(-10, 24);
+              ctx.closePath(); ctx.fill();
+            }
             ctx.strokeStyle = 'rgba(248,243,230,0.65)'; ctx.lineWidth = 1.6;
             ctx.beginPath(); ctx.moveTo(-18, -12); ctx.lineTo(-68, -12); ctx.moveTo(-18, 12); ctx.lineTo(-68, 12); ctx.stroke();
           }
@@ -9264,6 +9511,7 @@
         const frac = clamp(ar.fuse / Math.max(0.01, ar.maxFuse), 0, 1);
         ctx.save();
         if (revealed) {
+          if (this.pixel) this.pixel.bomb(ctx, ar.x, ar.y, ar.fuse);
           ctx.strokeStyle = ar.team === BLUE ? COLORS.rust : COLORS.red;
           ctx.fillStyle = ar.team === BLUE ? 'rgba(166,94,26,0.12)' : 'rgba(181,51,40,0.16)';
           ctx.lineWidth = 1.8; ctx.setLineDash([5, 4]);
@@ -9293,24 +9541,17 @@
     drawEffects(ctx) {
       for (const tr of this.tracers) {
         ctx.save(); ctx.globalAlpha = clamp(tr.t / tr.maxT, 0, 1);
-        ctx.strokeStyle = tr.color; ctx.lineWidth = tr.width;
-        ctx.beginPath(); ctx.moveTo(tr.x1, tr.y1); ctx.lineTo(tr.x2, tr.y2); ctx.stroke(); ctx.restore();
-      }
-      for (const sm of this.smokes) {
-        ctx.save(); ctx.globalAlpha = clamp(sm.t / Math.min(2.5, sm.maxT), 0, 1) * 0.8;
-        ctx.fillStyle = '#e8e2d4'; ctx.strokeStyle = 'rgba(82,76,65,0.4)'; ctx.lineWidth = 1.4;
-        for (const [ox, oy, rm] of [[0, 0, 0.85], [-16, -8, 0.62], [18, 10, 0.66], [8, -14, 0.56]]) {
-          ctx.beginPath(); ctx.arc(sm.x + ox, sm.y + oy, sm.radius * rm, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.strokeStyle = this.pixel ? '#fff0a3' : tr.color;
+        ctx.lineWidth = this.pixel ? tr.width + 1 : tr.width;
+        ctx.beginPath(); ctx.moveTo(tr.x1, tr.y1); ctx.lineTo(tr.x2, tr.y2); ctx.stroke();
+        if (this.pixel) {
+          ctx.fillStyle = '#fc962d'; ctx.fillRect(tr.x1 - 4, tr.y1 - 4, 8, 8);
+          ctx.fillStyle = '#fffac0'; ctx.fillRect(tr.x1 - 2, tr.y1 - 2, 5, 5);
         }
         ctx.restore();
       }
-      for (const p of this.particles) {
-        const frac = 1 - p.t / p.maxT;
-        ctx.save(); ctx.globalAlpha = clamp(1 - frac, 0, 1);
-        if (p.ring) { ctx.strokeStyle = p.color; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(p.x, p.y, lerp(p.r, p.maxR, frac), 0, Math.PI * 2); ctx.stroke(); }
-        else { ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x, p.y, lerp(p.r, p.maxR, frac) * 0.6, 0, Math.PI * 2); ctx.fill(); }
-        ctx.restore();
-      }
+      if (this.pixel) this.pixel.effects(ctx, this);
+      else this.drawPaperEffects(ctx);
       for (const m of this.moveMarkers) {
         const a = clamp(m.t / 0.75, 0, 1);
         ctx.save(); ctx.globalAlpha = a; ctx.strokeStyle = m.color; ctx.lineWidth = 2;
@@ -9320,6 +9561,24 @@
         ctx.save(); ctx.globalAlpha = clamp(f.t / 1.4, 0, 1);
         ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = f.color;
         ctx.fillText(f.text, f.x, f.y); ctx.restore();
+      }
+    }
+
+    drawPaperEffects(ctx) {
+      for (const sm of this.smokes) {
+        ctx.save(); ctx.globalAlpha = clamp(sm.t / Math.min(2.5, sm.maxT), 0, 1) * 0.8;
+        ctx.fillStyle = '#e8e2d4'; ctx.strokeStyle = 'rgba(82,76,65,0.4)'; ctx.lineWidth = 1.4;
+        for (const [ox, oy, rm] of [[0, 0, 0.85], [-16, -8, 0.62], [18, 10, 0.66], [8, -14, 0.56]]) {
+          ctx.beginPath(); ctx.arc(sm.x + ox, sm.y + oy, this.smokeCore(sm) * rm, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        }
+        ctx.restore();
+      }
+      for (const p of this.particles) {
+        const frac = 1 - p.t / p.maxT;
+        ctx.save(); ctx.globalAlpha = clamp(1 - frac, 0, 1);
+        if (p.ring) { ctx.strokeStyle = p.color; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(p.x, p.y, lerp(p.r, p.maxR, frac), 0, Math.PI * 2); ctx.stroke(); }
+        else { ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x, p.y, lerp(p.r, p.maxR, frac) * 0.6, 0, Math.PI * 2); ctx.fill(); }
+        ctx.restore();
       }
     }
 
@@ -9539,8 +9798,12 @@
     renderMinimap() {
       const m = this.miniCtx, w = this.miniCanvas.width, h = this.miniCanvas.height;
       const sx = w / WORLD_W, sy = h / WORLD_H;
-      m.fillStyle = '#eee4cb'; m.fillRect(0, 0, w, h);
-      m.strokeStyle = '#b6a888';
+      if (this.pixel?.map === this.map && this.pixel.mini) {
+        m.drawImage(this.pixel.mini, 0, 0);
+      } else {
+        m.fillStyle = '#eee4cb'; m.fillRect(0, 0, w, h);
+      }
+      m.strokeStyle = this.pixel ? '#f2ca7e' : '#b6a888';
       m.lineWidth = 1.6;
       m.beginPath();
       for (const road of this.map.roadEdges) {
@@ -9798,10 +10061,14 @@
 
         // Cache SVG icon by mode:droneMode:type to avoid unnecessary DOM thrashing
         const iconEl = btn.querySelector('.sq-icon');
-        const sig = `${this.iconMode}:${sq.droneMode}:${sq.type}`;
+        const sig = `${!!this.pixel}:${this.iconMode}:${sq.droneMode}:${sq.type}`;
         if (iconEl.dataset.iconSig !== sig) {
           iconEl.dataset.iconSig = sig;
-          iconEl.innerHTML = getUnitSvg(sq.type, this.iconMode, sq.droneMode, '#f8f5ec');
+          if (this.pixel && this.iconMode !== 'nato') {
+            iconEl.replaceChildren(this.pixel.copyIcon(sq.type, sq.team));
+          } else {
+            iconEl.innerHTML = getUnitSvg(sq.type, this.iconMode, sq.droneMode, '#f8f5ec');
+          }
         }
 
         // HP ratio across squad
@@ -9892,7 +10159,7 @@
         btn.classList.toggle('active', this.textMode);
       }
       if (typeof document !== 'undefined') {
-        document.title = this.textMode ? '项目进度备忘 · 实时同步' : 'Defilade · 纸上战线 v1.6.0';
+        document.title = this.textMode ? '项目进度备忘 · 实时同步' : 'Defilade · 纸上战线 v1.7.1';
       }
       this.renderLaneRoute();
       const cmdOpen = this.cmdViewMode !== 'off';
