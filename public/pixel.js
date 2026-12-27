@@ -563,8 +563,264 @@
     }, 22, 9);
   }
 
+  const limit = n => Math.max(0, Math.min(1, n));
+  const footScale = zoom => Math.min(1.9, Math.max(1.24, 1.13 / zoom));
+  const crimson = '#8b2430', blood = '#d33832';
+
+  function rescuePose(s, mode, step) {
+    return cached('rescue:' + [s.team, s.type, mode, step], c => {
+      const p = { ...material, ...uniforms[s.team] };
+      const base = soldier(s.team, s.type);
+      if (mode === 'crawl') {
+        // Alternating elbow plants, low shoulders and a tucked rear knee.
+        box(c, 2 + step * 2, 12, 9, 3, p.k);
+        box(c, 1 + step * 2, 10, 3, 5, p.o);
+        box(c, 4 + step * 2, 12, 5, 1, p.b);
+        box(c, 6, 9, 9, 5, p.k);
+        box(c, 7, 10, 6, 3, p.a);
+        box(c, 7, 9, 4, 2, p.c);
+        box(c, 8 - step * 2, 13, 5, 3, p.k);
+        box(c, 14 + step * 2, 13, 6, 2, p.k);
+        box(c, 17 + step * 2, 13, 2, 1, p.f);
+        c.drawImage(base, 0, 0, 10, 7, 11 + step, 5 + step, 10, 7);
+      } else {
+        const kneel = mode === 'bandage' || mode === 'cover';
+        const lean = mode === 'drag' || mode === 'rope' ? -2 : 0;
+        const y = kneel ? 4 : 1 + step;
+        box(c, 8 - step, 11, 8 + step, 4, p.k);
+        box(c, 6 - step, 14, 5, 2, p.o);
+        box(c, 14 + step, 13, 4, 3, p.o);
+        box(c, 9, 12, 6, 2, p.a);
+        c.drawImage(base, 0, 0, 10, 7, 7 + lean, y, 10, 7);
+        box(c, 8 + lean, y + 7, 8, 4, p.k);
+        box(c, 9 + lean, y + 7, 6, 3, p.b);
+        box(c, 9 + lean, y + 7, 3, 1, p.c);
+        if (mode === 'cover') {
+          c.drawImage(base, 4, 7, 12, 4, 11, y + 6, 12, 4);
+        } else {
+          const grip = mode === 'bandage' ? 14 - 2 * step : 11 + step;
+          line(c, 11 + lean, y + 8, 19, grip, 3, p.k);
+          line(c, 11 + lean, y + 8, 18, grip, 1, p.c);
+          box(c, 18, grip - 1, 2, 2, p.f);
+          if (mode === 'bandage') box(c, 19, grip, 3, 2, p.w);
+        }
+      }
+    }, 24, 17);
+  }
+
+  // Head at the left handle. Keep role markings even when the weapon is dropped.
+  function fallen(s, pose) {
+    return cached('fallen:' + [s.team, s.type, pose], c => {
+      const p = { ...material, ...uniforms[s.team] };
+      const lift = [0, 1, 3, 2, 0][pose];
+      const head = 6 - lift, knee = 10 - lift;
+      const reach = [10, 6, 1, 4, 12][pose];
+      line(c, 13, 10, 17, knee, 4, p.k);
+      line(c, 17, knee, 21, 11, 3, p.k);
+      line(c, 13, 10, 17, knee, 1, p.c);
+      box(c, 20, 9, 3, 4, p.o);
+      box(c, 13, 11, 6, 3, p.k);
+      box(c, 14, 11, 4, 1, p.b);
+      box(c, 18, 11, 3, 4, p.o);
+      line(c, 9, 9 - lift, 14, 11, 6, p.k);
+      line(c, 9, 9 - lift, 14, 10, 4, p.b);
+      line(c, 10, 7 - lift, 13, reach, 3, p.k);
+      box(c, 12, reach - 1, 2, 2, p.f);
+      c.drawImage(soldier(s.team, s.type), 0, 0, 10, 5, 0, head - 2, 10, 5);
+      box(c, 1, head + 2, 8, 5, p.k);
+      box(c, 2, head + 2, 6, 4, p.f);
+      box(c, 2, head + 3, 1, 3, p.h);
+      if (pose === 4) {
+        box(c, 2, head + 3, 2, 1, p.k);
+        box(c, 6, head + 3, 2, 1, p.k);
+      } else {
+        // Pinched brows and a clenched jaw opening on the strongest effort.
+        box(c, 2, head + 2, 1, 1, p.k);
+        box(c, 3, head + 3, 1, 1, p.k);
+        box(c, 6, head + 3, 1, 1, p.k);
+        box(c, 7, head + 2, 1, 1, p.k);
+        box(c, 4, head + 4, 3, 2, '#63202c');
+        box(c, 4, head + 4, 3, 1, pose === 2 ? p.k : p.w);
+      }
+      box(c, 10, 9 - lift, 4, 3, crimson);
+      box(c, 10, 9 - lift, 2, 2, blood);
+      line(c, 8, 11 - lift, 11, pose === 4 ? 13 : 11 - lift, 3, p.k);
+      box(c, 10, pose === 4 ? 13 : 10 - lift, 3, 2, p.f);
+    }, 24, 16);
+  }
+
+  function hitSpray(c, s, now) {
+    const t = (now - s.hitAt) / .32;
+    if (!(t >= 0 && t < 1)) return;
+    const vehicle = s.spec.role === 'vehicle';
+    c.save();
+    c.globalAlpha *= limit((1 - t) * 3);
+    for (let i = 0; i < 7; i++) {
+      const a = s.hitAngle + Math.sin(i * 7 + s.id) * .92;
+      const r = (vehicle ? 11 : 3) + t * (9 + i * 2);
+      const z = (4 + (i % 3) * 3) * 4 * t * (1 - t);
+      box(c, r * Math.cos(a), r * Math.sin(a) + 2 - z, 2 + (i % 2), 2,
+        vehicle ? (i % 2 ? sun : '#fff9d9') : (i % 2 ? blood : crimson));
+    }
+    c.restore();
+  }
+
+  function wreck(c, s, age) {
+    const size = s.spec.isTank ? 2.35 : s.type === 'technical' ? 1.52 : 1.88;
+    c.save();
+    c.rotate(s.facing);
+    c.scale(size, size);
+    c.drawImage(chassis('olive', s.type, 0), -11, -7);
+    box(c, -10, -6, 20, 12, '#231d2cc9');
+    box(c, -7, -3, 11, 7, '#131829');
+    line(c, 0, 0, 10, 5, 2, '#17162a');
+    box(c, -3, 0, 4, 2, '#cd4f2f');
+    c.restore();
+    if (age < 9) fire(c, -3, 0, (1 - age / 9) * 9, Math.floor(age * 10));
+    if (age < 18) {
+      c.save();
+      c.globalAlpha *= .74 * limit((18 - age) / 6);
+      for (let i = 0; i < 4; i++) {
+        const life = (age * .55 + i / 4) % 1;
+        puff(c, i, 16 * life, -9 - 41 * life, 9 + 9 * life, 1 - life, true);
+      }
+      c.restore();
+    }
+  }
+
+  function injuryBadge(c, s, zoom, now, large) {
+    const critical = s.state === 'wounded_critical';
+    const color = critical ? '#ff5648' : sun;
+    const ratio = limit(s.bleedTimer / (critical ? 48 : 42));
+    c.save();
+    c.translate(0, -16);
+    const size = Math.min(1.65, Math.max(.83, 1.12 / zoom));
+    c.scale(size, size);
+    box(c, -6, -6, large ? 26 : 12, 14, ink);
+    box(c, -5, -5, 10, 10, color);
+    if (critical) c.globalAlpha *= .76 + .24 * Math.sin(now * (s.bleedTimer < 8 ? 12 : 6));
+    box(c, -1, -4, 2, 8, '#fff9df');
+    box(c, -4, -1, 8, 2, '#fff9df');
+    if (large) {
+      c.font = 'bold 10px monospace';
+      c.textAlign = 'center';
+      c.fillStyle = '#fff9df';
+      c.fillText(Math.ceil(s.bleedTimer), 13, 3);
+    }
+    box(c, -5, 6, (large ? 24 : 10) * ratio, 2, color);
+    if (s.healProg > 0 && !critical) box(c, -5, 4, (large ? 24 : 10) * s.healProg, 2, '#6af295');
+    c.restore();
+  }
+
+  function looseGear(c, s) {
+    const gear = cached('kit:' + s.type, ctx => {
+      if (s.type === 'medic') {
+        box(ctx, 4, 0, 8, 6, ink);
+        box(ctx, 5, 1, 6, 4, material.w);
+        box(ctx, 7, 1, 2, 4, blood);
+        box(ctx, 6, 2, 4, 2, blood);
+      } else if (['at', 'manpads', 'rpg'].includes(s.type)) {
+        box(ctx, 0, 1, 16, 4, ink);
+        box(ctx, 1, 2, 14, 2, '#7c864e');
+        box(ctx, 3, 0, 2, 5, '#cf9e4f');
+        box(ctx, 10, 0, 2, 6, ink);
+      } else {
+        const mg = s.type === 'mg';
+        box(ctx, 1, 1, mg ? 15 : 12, 2, ink);
+        box(ctx, 0, 1, 4, 3, '#48313a');
+        box(ctx, 6, 2, mg ? 5 : 2, 3, ink);
+        box(ctx, 4, 1, 6, 1, '#697478');
+        if (mg) box(ctx, 12, 2, 1, 4, ink);
+      }
+    }, 16, 6);
+    c.save();
+    c.translate(7, 9);
+    c.rotate(s.id % 2 ? .3 : -.26);
+    c.drawImage(gear, -8, -2);
+    c.restore();
+  }
+
+  function casualty(c, s, game) {
+    const now = game.elapsed, zoom = game.cam.zoom;
+    const dead = s.state === 'dead', vehicle = s.spec.role === 'vehicle';
+    const landed = now - s.landedAt;
+    const age = now - s.deathAt;
+    const air = s.blast;
+    c.save();
+    if (dead) c.globalAlpha *= limit(((vehicle ? 36 : 22) - age) / 5);
+    if (vehicle) {
+      wreck(c, s, age);
+      c.restore();
+      return;
+    }
+    const pull = !dead && !air && now - s.pullAt < .14;
+    const carried = pull && s.pullMode === 'stretcher';
+    const fall = now - (s.downAt ?? -1);
+    const scale = footScale(zoom);
+    const t = air ? limit((now - air.at) / air.duration) : 0;
+    const z = air ? air.height * 4 * t * (1 - t) : 0;
+    const impact = landed >= 0 && landed < .48;
+    const rising = s.state === 'alive' && impact && landed > .25;
+    const falling = !air && !impact && !pull && fall < .4;
+    const dir = Math.cos(s.fallAngle ?? s.facing) < 0 ? -1 : 1;
+    if (!air && !carried && s.state !== 'alive') {
+      const size = limit(Math.min(fall, landed >= 0 ? landed : Infinity) / 3);
+      const r = pull ? 4 : 5 + 9 * size;
+      oval(c, 0, 4, r, r * .42, '#66232cbf');
+      oval(c, -2, 4, r * .73, r * .28, '#992630');
+      box(c, r + 2, 4, 3, 2, crimson);
+      box(c, -r + 1, 7, 2, 2, blood);
+    }
+    if (!air && !pull && !falling && s.state !== 'alive' && zoom >= 1.1) looseGear(c, s);
+    oval(c, 0, 5, 10 - z * .1, 3, '#15182966');
+    if (impact) {
+      for (let i = 0; i < 8; i++) {
+        const u = landed / .48;
+        box(c, Math.cos(i * 2.4) * (8 + u * 17), 5 - Math.sin(u * Math.PI) * (3 + i),
+          4 * (1 - u), 3 * (1 - u), i % 2 ? '#f4cd82' : '#845640');
+      }
+    }
+    c.save();
+    if (falling || rising) {
+      const p = rising ? 1 - (landed - .25) / .23 : fall / .4;
+      c.translate(dir * p * 3, 5);
+      c.rotate(dir * Math.round(p * p * 5) * Math.PI / 10);
+      c.scale(-dir * scale, scale * (1 - .32 * Math.sin(p * Math.PI)));
+      c.drawImage(soldier(s.team, s.type, 1), -4, -13);
+    } else {
+      const urgent = s.state === 'wounded_critical';
+      const weak = urgent && s.bleedTimer < 9;
+      const cycle = Math.floor((now + s.id * .31) * (weak ? 3 : urgent ? 7 : 5)) % 12;
+      const struggle = [0, 1, 2, 3, 1, 0, 1, 3, 0, 0, 0, 0][cycle];
+      const pose = air ? 2 : dead ? 4 : impact ? 0 : (weak || pull) ? Math.min(1, struggle) : struggle;
+      if (air) {
+        c.translate(0, -z);
+        c.rotate(dir * Math.round(t * 16) * Math.PI / 8);
+      }
+      if (pull) {
+        c.translate(0, carried ? -4 : 1);
+        c.rotate(s.pullAngle);
+        c.scale(-1, Math.cos(s.pullAngle) < 0 ? -1 : 1);
+        if (carried) {
+          box(c, -14, -5, 28, 12, '#9b955e');
+          for (const y of [-6, 6]) {
+            box(c, -19, y, 38, 3, ink);
+            box(c, -18, y, 36, 1, '#e7cb8e');
+          }
+        } else line(c, -17, 0, -7, 0, 3, '#ffe1ac');
+      } else c.scale(-dir, 1);
+      const k = pull ? 1.15 : scale;
+      c.scale(k, k);
+      c.drawImage(fallen(s, pose), -12, -9);
+    }
+    c.restore();
+    hitSpray(c, s, now);
+    if (!dead && !air && !falling && s.state !== 'alive') injuryBadge(c, s, zoom, now, game.pixel.fullBadges.has(s));
+    c.restore();
+  }
+
   const motion = new WeakMap();
-  function unit(c, s, zoom, selected) {
+  function unit(c, s, zoom, selected, now) {
     const prev = motion.get(s);
     const distance = prev ? Math.hypot(s.x - prev.x, s.y - prev.y) : 0;
     const phase = (prev?.phase || 0) + distance;
@@ -592,33 +848,130 @@
       c.drawImage(turret(s.team, heavy), -5, -4);
     } else {
       const prone = s.suppression >= 65;
-      const scale = Math.min(1.9, Math.max(1.24, 1.13 / zoom));
+      const scale = footScale(zoom);
       c.scale(scale, scale);
       box(c, -5, 4, 11, 3, '#1e2d3e66');
       const flip = Math.cos(s.facing) < 0 ? -1 : 1;
+      const mode = s.rescuerMode || (s.coverUntil > now && !prone ? 'cover' : '');
+      if (['crawl', 'drag', 'bandage', 'rope', 'stretcher', 'assist', 'cover'].includes(mode)) {
+        const frame = mode === 'rope' || mode === 'bandage' ? Math.floor(now * 6) % 2 : step;
+        c.scale(flip, 1);
+        c.drawImage(rescuePose(s, mode, frame), -12, -10);
+        return;
+      }
       c.scale(flip, prone ? .58 : 1);
       c.drawImage(soldier(s.team, s.type, step, prone), -4, -8);
       if (s.flashTimer > 0) box(c, -3, -8, 7, 3, '#fff4bc');
     }
   }
 
-  function effects(c, game) {
-    for (const cloud of game.smokes) {
-      c.save();
-      c.globalAlpha = Math.min(1, cloud.t / Math.min(2.5, cloud.maxT)) * .8;
-      const radius = Math.round(cloud.radius);
-      const smoke = cached('smoke:' + radius, ctx => {
-        const mid = radius * 1.5;
-        for (let i = 0; i < 9; i++) {
-          const x = mid + Math.cos(i * 2.4) * radius * .55;
-          const y = mid + Math.sin(i * 2.4) * radius * .55;
-          oval(ctx, x, y, radius * .62, radius * .58, '#979895');
-          oval(ctx, x, y - 5, radius * .59, radius * .52, i % 2 ? '#e7e2cf' : '#c8c9bf');
-        }
-      }, radius * 3, radius * 3);
-      c.drawImage(smoke, cloud.x - radius * 1.5, cloud.y - radius * 1.5);
-      c.restore();
+  function puff(c, variant, x, y, r, alpha, dark = false) {
+    if (alpha <= 0 || r < 1) return;
+    const img = cached('puff:' + [variant % 5, dark], ctx => {
+      const rng = randomStream(variant % 5);
+      const tones = dark ? ['#3e3643', '#5b4c4d', '#81685b', '#987761']
+        : ['#777e83', '#9ba0a0', '#c8cbc2', '#eeeada'];
+      for (let i = 0; i < 6; i++) {
+        const a = i * 2.4, k = 4 + rng() * 2;
+        const dx = 13 + Math.cos(a) * k, dy = 13 + Math.sin(a) * k * .8;
+        oval(ctx, dx, dy, 6, 6, tones[0]);
+        oval(ctx, dx - 1, dy - 1, 5, 5, tones[1]);
+      }
+      oval(ctx, 12, 11, 9, 8, tones[2]);
+      oval(ctx, 8, 10, 5, 4, tones[2]);
+      oval(ctx, 10 + rng() * 4, 7, 6, 4, tones[3]);
+      box(ctx, 5, 9, 4, 2, tones[3]);
+    }, 26, 26);
+    c.save();
+    c.globalAlpha *= limit(alpha);
+    c.drawImage(img, Math.round(x - r), Math.round(y - r), 2 * r, 2 * r);
+    c.restore();
+  }
+
+  function crater(c, cr) {
+    const variant = Math.abs(Math.floor(cr.x * 13 + cr.y)) % 8;
+    const img = cached('pit:' + variant, ctx => {
+      const rng = randomStream('pit' + variant);
+      // Offset the rim and inner shadow for consistent upper-left lighting.
+      oval(ctx, 25, 26, 19, 14, '#39273859');
+      for (let i = 0; i < 38; i++) {
+        const a = i * 2.4, d = 13 + rng() * 4;
+        const x = 24 + Math.cos(a) * d, y = 24 + Math.sin(a) * d * .76;
+        oval(ctx, x, y, 3, 3, '#593d39');
+        oval(ctx, x - 1, y - 1, 3, 2, i % 3 ? '#986042' : '#bf8150');
+      }
+      oval(ctx, 24, 24, 15, 11, '#d89d62');
+      oval(ctx, 24, 23, 15, 11, '#694039');
+      oval(ctx, 24, 22, 13, 9, '#332632');
+      oval(ctx, 25, 25, 11, 6, '#493037');
+      for (let i = 0; i < 58; i++) {
+        const a = i * 2.4, d = i < 36 ? 15 + rng() * 9 : rng() * 10;
+        const x = 24 + Math.cos(a) * d, y = 24 + Math.sin(a) * d * .79;
+        box(ctx, x, y, 1 + rng() * 2, 2, d > 13 ? '#493132' : '#241e2b');
+        if (d > 13 && i % 3) box(ctx, x, y - 1, 2, 1, '#e4ae69');
+      }
+    }, 50, 50);
+    const r = cr.r * 1.48;
+    c.drawImage(img, cr.x - r, cr.y - r, 2 * r, 2 * r);
+  }
+
+  function ejecta(c, cr, now) {
+    const age = now - cr.at;
+    if (!(age >= 0 && age < 3.6)) return;
+    for (let i = 0; i < 7; i++) {
+      const t = limit((age - .12) / (2.3 + i * .19));
+      const x = cr.x + Math.cos(i * 2.4) * cr.r * (.5 + t) + t * 18;
+      const y = cr.y + Math.sin(i * 2.4) * cr.r * .67 - t * cr.r * 1.8;
+      puff(c, i, x, y, cr.r * (.45 + t * .75), .58 * limit(t * 10) * (1 - t) ** 2, true);
     }
+    if (age > .95) return;
+    for (let i = 0; i < 19; i++) {
+      const t = age / (.48 + (i % 7) * .075);
+      if (t >= 1) continue;
+      const a = i * 2.4, r = t * cr.r * (1.45 + i % 5 * .55);
+      const x = cr.x + Math.cos(a) * r;
+      const y = cr.y + Math.sin(a) * r * .75 - cr.r * (1 + i % 4 * .39) * 4 * t * (1 - t);
+      box(c, x, y, 3 + i % 3, 3, '#37252f');
+      box(c, x, y, 2, 1, i % 3 ? '#de9a58' : sun);
+    }
+  }
+
+  function driftingSmoke(c, game, cloud) {
+    const r = cloud.radius, age = cloud.maxT - cloud.t;
+    const t = limit(age / cloud.maxT);
+    const opacity = limit(2 * (1 - t));
+    const core = game.smokeCore(cloud);
+    const phase = cloud.x * .13 + cloud.y;
+    // A dense LOS core surrounded by wisps that keep drifting as it clears.
+    puff(c, 0, cloud.x, cloud.y, core, .86 * opacity);
+    for (let i = 0; i < 12; i++) {
+      const a = i * 2.4 + phase + age * .045;
+      const distance = r * (.32 + i % 3 * .14 + t * .27);
+      const drift = t * t * (1 + .15 * (i % 5));
+      const x = cloud.x + Math.cos(a) * distance + drift * r * .54;
+      const y = cloud.y + Math.sin(a) * distance - drift * r * .37;
+      const radius = r * (.42 + .08 * Math.sin(i + age * 1.3) + .15 * t);
+      puff(c, i, x, y, radius, (.61 + .1 * (i % 3)) * opacity ** 1.6 * limit(1.3 - drift * .55));
+    }
+  }
+
+  function bomb(c, x, y, time) {
+    if (time < 0 || time > .54) return;
+    const t = time / .54, height = t * (165 - 47 * t);
+    c.save();
+    c.translate(x - height * .28, y - height);
+    c.rotate(-.27);
+    box(c, -2, -23, 4, 19, '#fff1ae77');
+    box(c, -1, -16, 2, 13, '#ffbe49');
+    box(c, -4, -9, 8, 3, ink);
+    box(c, -3, -7, 6, 11, ink);
+    box(c, -2, -6, 2, 8, '#a7b9b2');
+    box(c, -2, 2, 4, 3, sun);
+    c.restore();
+  }
+
+  function effects(c, game, airborne) {
+    for (const cr of game.craters) ejecta(c, cr, game.elapsed);
     for (const p of game.particles) {
       const t = 1 - p.t / p.maxT;
       const r = p.r + (p.maxR - p.r) * t;
@@ -645,6 +998,14 @@
       }
       c.restore();
     }
+    // Flying bodies cross the fireball, still behind smoke screens.
+    for (const s of airborne) {
+      c.save();
+      c.translate(s.x, s.y);
+      casualty(c, s, game);
+      c.restore();
+    }
+    for (const cloud of game.smokes) driftingSmoke(c, game, cloud);
   }
 
   function aircraft(team) {
@@ -678,6 +1039,8 @@
 
   class PixelFront {
     constructor() {
+      this.airborne = [];
+      this.fullBadges = new Set();
       this.plates = new Map();
       this.labels = [];
       const header = surface(496, 76);
@@ -721,6 +1084,20 @@
       this.plates.clear();
       this.labels.length = 0;
       const showAll = game.cmdViewMode !== 'off' && game.spectateNoFog;
+      this.fullBadges.clear();
+      const k = Math.min(1.65, Math.max(.83, 1.12 / game.cam.zoom));
+      for (const s of game.soldiers) {
+        if (s.embarked || (!s.blast && !s.state.startsWith('wounded')) ||
+            (s.team === 'red' && !showAll && !game.isSoldierSpottedByTeam(s, 'blue'))) continue;
+        if (s.blast) {
+          this.labels.push({ x: s.x - 16, y: s.y - s.blast.height - 16, w: 32, h: s.blast.height + 16 });
+          continue;
+        }
+        const badge = { x: s.x - 6 * k, y: s.y - 16 - 6 * k, w: 26 * k, h: 14 * k };
+        if (game.cam.zoom >= 1.35 && !this.labels.some(r => overlaps(r, badge))) this.fullBadges.add(s);
+        else badge.w = 12 * k;
+        this.labels.push(badge);
+      }
       for (const sq of game.squads) {
         if (sq.dead || sq.embarkedVehicleId || (sq.team === 'red' && !showAll && !sq.spotted)) continue;
         const rect = game.getSquadPlateRect(sq);
@@ -764,8 +1141,40 @@
     }
 
     scenery(c, game) { scenery(c, game); }
-    unit(c, s, zoom, selected) { unit(c, s, zoom, selected); }
-    effects(c, game) { effects(c, game); }
+    unit(c, s, zoom, selected, now) {
+      c.save();
+      unit(c, s, zoom, selected, now);
+      c.restore();
+      hitSpray(c, s, now);
+    }
+
+    casualty(c, s, game) {
+      if (s.bloodTrail) {
+        c.save();
+        for (const drop of s.bloodTrail) {
+          const t = game.elapsed - drop.at;
+          if (t >= 15 || (s.team === 'red' && !game.isWorldPointVisibleToBlue(drop.x, drop.y))) continue;
+          c.globalAlpha = .85 * limit((15 - t) / 5);
+          box(c, drop.x, drop.y, 5, 3, crimson);
+          box(c, drop.x - 2, drop.y + 4, 2, 2, blood);
+        }
+        c.restore();
+      }
+      if (s.blast) {
+        this.airborne.push(s);
+        return true;
+      }
+      if (s.state === 'alive' && !(game.elapsed - s.landedAt < .48)) return false;
+      c.save();
+      c.translate(s.x, s.y);
+      casualty(c, s, game);
+      c.restore();
+      return true;
+    }
+
+    bomb(c, x, y, time) { bomb(c, x, y, time); }
+    crater(c, cr) { crater(c, cr); }
+    effects(c, game) { effects(c, game, this.airborne); }
     truck(c, team) { c.drawImage(chassis(team, 'supply', 0), -15, -10, 31, 21); }
     copyIcon(type, team) {
       const icon = this.icon(type, team);

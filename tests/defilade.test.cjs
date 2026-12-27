@@ -1017,6 +1017,166 @@ test('像素版相邻兵牌错开后，点新的显示位置仍能选中对应�
   assert.equal(await page.evaluate(() => window.__defiladeGame.selectedSquadId), result.id);
 });
 
+test('像素步兵各兵种中弹倒地、挣扎和到期静止，隐蔽伤员不进入绘制队列', async (t) => {
+  const page = await battle(t, 'lane');
+  const result = await page.evaluate(() => {
+    const g = window.__defiladeGame;
+    g.setMapStyle('pixel');
+    g.elapsed = 10;
+    g.cam.zoom = 2;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 112;
+    const c = canvas.getContext('2d');
+    c.imageSmoothingEnabled = false;
+    const frame = s => {
+      c.setTransform(2, 0, 0, 2, 56 - 2 * s.x, 56 - 2 * s.y);
+      c.clearRect(s.x - 28, s.y - 28, 56, 56);
+      g.pixel.casualty(c, s, g);
+      return canvas.toDataURL();
+    };
+    const types = ['rifle', 'guerrilla', 'engineer', 'sapper', 'medic', 'mg', 'at', 'rpg', 'recon', 'manpads'];
+    const squad = types.map(type => {
+      const s = g.spawnSquad('blue', type, 600, 200).soldiers[0];
+      g.applyDamage(s, 250, 10, true, s.x + 20, s.y);
+      return s;
+    });
+    const down = squad.every(s => s.state === 'wounded_critical' && s.downAt === 10 && s.hitAt === 10);
+    const s = squad[0];
+    const first = frame(s);
+    g.elapsed += 5;
+    const rest = frame(s);
+    const poses = new Set();
+    for (let i = 0; i < 18; i++) { g.elapsed += .12; poses.add(frame(s)); }
+    const before = g.stats.losses;
+    s.bleedTimer = .01;
+    g.updateSoldier(s, .02);
+    const still = frame(s);
+    g.elapsed += 2;
+    const expired = s.state === 'dead' && s.bleedTimer === 0 && g.stats.losses === before + 1 && frame(s) === still;
+    const enemy = g.spawnSquad('red', 'rifle', 700, 200).soldiers[0];
+    g.applyDamage(enemy, 250, 10, true, 640, 200);
+    g.launchBlast(enemy, 691, 200, 150);
+    g.isSoldierSpottedByTeam = () => false;
+    g.render();
+    return { down, fell: first !== rest, animated: poses.size >= 3, expired, hidden: !g.pixel.airborne.includes(enemy) };
+  });
+  assert.deepEqual(result, { down: true, fell: true, animated: true, expired: true, hidden: true });
+});
+
+test('火力下匍匐救援，队友原地开火，单人拖行、双人担架和失去副手时只结算一次移动', async (t) => {
+  const page = await battle(t, 'lane');
+  const result = await page.evaluate(() => {
+    const g = window.__defiladeGame;
+    g.setMapStyle('pixel');
+    g.soldiers = []; g.squads = [];
+    g.map.buildings = []; g.map.walls = [];
+    const medics = g.spawnSquad('blue', 'medic', 720, 200);
+    const [m, helper] = medics.soldiers;
+    const q = g.spawnSquad('blue', 'rifle', 780, 200);
+    q.order = 'hold';
+    const [w, guard] = q.soldiers;
+    for (const s of q.soldiers.slice(2)) s.state = 'dead';
+    const enemy = g.spawnSquad('red', 'rifle', 855, 240);
+    const place = (s, x, y) => Object.assign(s, { x, y });
+    for (const s of enemy.soldiers) place(s, 855, 240);
+    place(w, 780, 200); place(m, 720, 200); place(helper, 490, 180); place(guard, 730, 240);
+    g.applyDamage(w, 200, 8, true, 850, 200);
+    g.tryRescueBehavior(m, medics, .1);
+    const crawling = m.x > 720 && m.x < 725 && m.rescuerMode === 'crawl' && m.rescueTargetId === w.id;
+    Object.assign(guard, { fireTimer: 0, coverCheckTimer: 1, facing: Math.PI });
+    g.updateSoldier(guard, .05);
+    const guarding = guard.x === 730 && guard.facing === 0 && guard.coverUntil > g.elapsed && g.tracers.length > 0;
+    const step = () => { g.elapsed += .05; g.tryRescueBehavior(m, medics, .05); };
+    for (let i = 0; i < 70 && m.rescuerMode !== 'drag'; i++) step();
+    const x = w.x, y = w.y;
+    for (let i = 0; i < 12; i++) step();
+    const dragged = w.bloodTrail?.length >= 2 && Math.abs(Math.hypot(w.x - x, w.y - y) - 13.2) < .01;
+    place(helper, 2 * w.x - m.x, 2 * w.y - m.y);
+    g.tryRescueBehavior(helper, medics, .05);
+    w.bleedTimer = 30;
+    const prior = { x: w.x, y: w.y };
+    step();
+    g.tryRescueBehavior(helper, medics, .05);
+    const paired = m.rescuerMode === 'stretcher' && helper.rescuerMode === 'assist' &&
+      Math.abs(Math.hypot(w.x - prior.x, w.y - prior.y) - 1.8) < .01 && Math.abs(w.bleedTimer - 30.06) < .001;
+    g.render();
+    g.applyDamage(helper, 200, 10, true, 800, 200);
+    step();
+    const single = m.rescuerMode === 'drag' && m.rescueTargetId === w.id;
+    w.bleedTimer = .01;
+    g.updateSoldier(w, .05);
+    return { crawling, guarding, dragged, paired, single, released: !m.rescuerMode && !m.rescueTargetId };
+  });
+  assert.deepEqual(result, { crawling: true, guarding: true, dragged: true, paired: true, single: true, released: true });
+});
+
+test('轰炸抛飞避开墙体，读档后落地，掩体、载具和乘员不飞，弹坑数量有上限', async (t) => {
+  const page = await battle(t, 'lane');
+  const result = await page.evaluate(() => {
+    const g = window.__defiladeGame;
+    g.setMapStyle('pixel');
+    g.soldiers = []; g.squads = [];
+    g.map.buildings = [];
+    g.map.walls = [{ x1: 740, y1: 150, x2: 740, y2: 250 }];
+    const [s, dug, passenger, survivor] = g.spawnSquad('blue', 'rifle', 710, 200).soldiers;
+    const tank = g.spawnSquad('blue', 'abrams', 710, 200).soldiers[0];
+    for (const u of g.soldiers) { u.x = 710; u.y = 200; }
+    passenger.embarked = true;
+    dug.coverType = 'foxhole'; dug.coverProtected = true;
+    survivor.hp = 500;
+    g.explode(700, 200, 80, 180, 'red', true);
+    const sheltered = !tank.blast && !dug.blast && !passenger.blast;
+    const endX = s.blast.tx;
+    g.elapsed += s.blast.duration / 2;
+    g.advanceBlast(s);
+    g.render();
+    const mid = s.x > 710 && s.x < endX && endX < 740 && g.pixel.airborne.includes(s);
+    g.saveToSlot('slot1', true);
+    g.loadFromSlot('slot1');
+    const loaded = g.soldiers.find(u => u.id === s.id);
+    const restored = loaded.x === s.x && loaded.blast.tx === endX && g.craters.at(-1).at === s.blast.at;
+    g.elapsed += .4;
+    g.advanceBlast(loaded);
+    const live = g.soldiers.find(u => u.id === survivor.id);
+    g.advanceBlast(live);
+    const landed = !loaded.blast && loaded.x === endX && loaded.state === 'wounded_critical' &&
+      live.state === 'alive' && !live.blast && Number.isFinite(live.landedAt);
+    for (let i = 0; i < 68; i++) g.explode(80 + i, 90, 8, 1, 'red');
+    return { sheltered, mid, restored, landed, craters: g.craters.length };
+  });
+  assert.deepEqual(result, { sheltered: true, mid: true, restored: true, landed: true, craters: 65 });
+});
+
+test('烟雾逐渐变淡，边缘先恢复视线，旧弹坑可绘制且暂停重绘稳定', async (t) => {
+  const page = await battle(t, 'lane');
+  const result = await page.evaluate(() => {
+    const g = window.__defiladeGame;
+    g.setMapStyle('pixel');
+    g.map.buildings = []; g.smokes = []; g.craters = [{ x: 600, y: 205, r: 15 }];
+    g.spawnSmoke(700, 200, 50, 8);
+    const visible = y => g.hasLineOfSight(640, y, 760, y);
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 200;
+    const c = canvas.getContext('2d');
+    c.translate(-600, -100);
+    const frame = () => {
+      c.clearRect(600, 100, 200, 200);
+      g.pixel.effects(c, g);
+      return canvas.toDataURL();
+    };
+    g.render();
+    const first = frame();
+    const stable = frame() === first && !visible(230);
+    g.updateSmokes(3);
+    const drift = frame() !== first;
+    g.updateSmokes(4);
+    const rim = visible(230) && !visible(200);
+    g.updateSmokes(1);
+    return { stable, drift, rim, clear: visible(200) && !g.smokes.length };
+  });
+  assert.deepEqual(result, { stable: true, drift: true, rim: true, clear: true });
+});
+
 test('单文件像素版断网可开局、下令并解码全部 22 个音效', async (t) => {
   const { readFileSync } = require('node:fs');
   const { execFileSync } = require('node:child_process');
