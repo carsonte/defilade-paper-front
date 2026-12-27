@@ -843,3 +843,200 @@ test('大兵团切回前线争夺恢复标准规模，重复打开简报不报�
   const menuBg = await page.evaluate(() => getComputedStyle(document.getElementById('field-menu')).backgroundColor);
   assert.equal(menuBg, 'rgb(255, 255, 255)');
 });
+
+test('像素简报支持直达和手动切换，画风偏好独立于地图与文字模式', async (t) => {
+  const page = await mobilePage(t);
+  await page.goto(url);
+  assert.ok(await page.isVisible('#ridge'));
+  await page.tap('[data-mode="grand"]');
+  await page.tap('[data-style="pixel"]');
+  assert.equal(await page.getAttribute('[data-style="pixel"]', 'aria-pressed'), 'true');
+  assert.equal(await page.getAttribute('[data-mode="grand"]', 'aria-pressed'), 'true');
+  assert.equal(await page.getAttribute('[data-size="large"]', 'aria-pressed'), 'true');
+  assert.equal(await page.locator('.pixel-card:visible').count(), 4);
+  for (const [width, height] of [[320, 568], [390, 844], [1366, 768]]) {
+    await page.setViewportSize({ width, height });
+    assert.ok(await page.evaluate(() => {
+      const scroller = document.querySelector('.brief-scroll');
+      return scroller.scrollWidth === scroller.clientWidth &&
+        ['[data-style="paper"]', '[data-style="pixel"]', '#btn-launch', '#btn-launch-text'].every(selector => {
+          const button = document.querySelector(selector);
+          const r = button.getBoundingClientRect();
+          return r.width && r.height && button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+        });
+    }), '入口被遮挡 ' + width);
+  }
+  await page.goto(url);
+  assert.ok(await page.isVisible('#pixel-horizon'));
+  await page.goto(url + '?style=paper');
+  assert.ok(await page.isVisible('#ridge'));
+  await page.goto(url + '?style=pixel');
+  assert.ok(await page.isVisible('#pixel-horizon'));
+  await page.tap('#btn-launch-text');
+  assert.ok(await page.isVisible('#text-stage'));
+  await page.tap('#btn-more');
+  assert.equal(await page.isVisible('#btn-style'), false);
+  assert.equal(await page.locator('#field-menu').evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(255, 255, 255)');
+  await page.keyboard.press('Escape');
+  await page.tap('#btn-text-mode');
+  assert.ok(await page.isVisible('.squad-pill.selected .sq-icon canvas'));
+});
+
+test('进行中切换像素与纸面不会重新开局、改令、改变镜头或存档', async (t) => {
+  const page = await battle(t, 'lane');
+  await page.tap('#act-advance');
+  await page.tap('#lane-route');
+  const snapshot = () => page.evaluate(() => {
+    const g = window.__defiladeGame;
+    const { savedAt, ...state } = g.serializeState();
+    return JSON.stringify({ state, camera: g.cam, paused: g.paused, tool: g.tool });
+  });
+  const original = await snapshot();
+  const image = () => page.evaluate(() => {
+    const g = window.__defiladeGame;
+    g.render();
+    return g.canvas.toDataURL();
+  });
+  const paper = await image();
+  await page.tap('#btn-more');
+  await page.tap('#btn-style');
+  assert.ok(await page.isVisible('.squad-pill.selected .sq-icon canvas'));
+  assert.ok((await image()) !== paper);
+  assert.ok((await snapshot()) === original);
+  await page.tap('#btn-more');
+  await page.tap('#btn-icon-mode');
+  assert.ok(await page.isVisible('.squad-pill.selected .sq-icon svg'));
+  await page.tap('#btn-more');
+  await page.tap('#btn-icon-mode');
+  // Switching NATO markers produces a radio message. Compare immediately around the style switch.
+  const afterIconChange = await snapshot();
+  await page.tap('#btn-more');
+  await page.tap('#btn-style');
+  assert.ok((await snapshot()) === afterIconChange);
+  assert.ok((await image()) === paper);
+});
+
+test('像素版四种模式可开局和读档，重绘复用静态地形且不消耗战斗随机数', async (t) => {
+  const page = await mobilePage(t);
+  await page.goto(url + '?style=pixel');
+  for (const [mode, faction, size] of [
+    ['frontlines', 'west', 'standard'], ['lane', 'rebels', 'large'],
+    ['defense', 'east', 'small'], ['grand', 'east', 'large']
+  ]) {
+    const result = await page.evaluate(({ mode, faction, size }) => {
+      const g = window.__defiladeGame;
+      document.querySelector('[data-mode="' + mode + '"]').click();
+      document.querySelector('[data-faction="' + faction + '"]').click();
+      document.querySelector('[data-size="' + size + '"]').click();
+      document.getElementById('map-seed-input').value = 'DF-PIXEL';
+      document.getElementById('btn-launch').click();
+      g.paused = true;
+      const pixel = g.pixel;
+      const first = g.getSquadCenter(g.getOrSelectBlueSquad());
+      const onScreen = Math.abs(first.x - g.cam.x) * g.cam.zoom < g.viewW / 2 &&
+        Math.abs(first.y - g.cam.y) * g.cam.zoom < g.viewH / 2;
+      const original = pixel.base;
+      const random = Math.random;
+      let calls = 0;
+      try {
+        Math.random = () => { calls++; return 0.5; };
+        g.render();
+        g.renderMinimap();
+      } finally {
+        Math.random = random;
+      }
+      const cached = original === pixel.base;
+      const saved = g.saveToSlot('slot1', true);
+      const loaded = g.loadFromSlot('slot1');
+      g.render();
+      const sameTerrain = pixel.base !== original && pixel.base.toDataURL() === original.toDataURL();
+      const info = [g.mode, g.playerFactionId, g.mapSize, onScreen, calls, cached, saved, loaded, sameTerrain];
+      document.getElementById('btn-restart-from-manual').click();
+      return info;
+    }, { mode, faction, size });
+    assert.deepEqual(result, [mode, faction, size, true, 0, true, true, true, true]);
+  }
+});
+
+test('像素单位遵守迷雾，载具、无人机、空袭、烟雾和爆炸均可绘制', async (t) => {
+  const page = await battle(t);
+  const result = await page.evaluate(() => {
+    const g = window.__defiladeGame;
+    g.setMapStyle('pixel');
+    const { x, y } = g.cam;
+    const tank = g.spawnSquad('blue', 'abrams', x, y);
+    g.spawnSquad('blue', 'ifv', x - 70, y + 40);
+    g.spawnSquad('blue', 'technical', x - 35, y + 90);
+    tank.soldiers[0].turretAngle = Math.PI / 2;
+    g.selectedSquadId = tank.id;
+    g.spawnSmoke(x, y - 100, 55, 5);
+    g.explode(x + 100, y, 46, 12, 'blue');
+    g.reconDrones.push({team: 'blue', x, y, vision: 110, life: 4});
+    g.fpvDrones.push({team: 'blue', x, y, tx: x + 40, ty: y - 60});
+    g.airStrikes.push({team: 'blue', kind: 'cas', phase: 'pass', sx: x - 80, sy: y, ex: x + 80, ey: y, angle: 0, passProg: .6});
+    g.map.buildings[0].state = 'rubble';
+    g.map.buildings[1].state = 'damaged';
+    g.map.trees[0].fallen = true;
+    const unit = g.pixel.unit.bind(g.pixel);
+    let enemySprites = 0;
+    g.pixel.unit = (c, s, ...args) => {
+      if (s.team === 'red') enemySprites++;
+      unit(c, s, ...args);
+    };
+    g.isSoldierSpottedByTeam = () => false;
+    g.render();
+    const hidden = enemySprites;
+    g.cmdViewMode = 'both';
+    g.spectateNoFog = true;
+    g.render();
+    return [hidden, enemySprites > 0];
+  });
+  assert.deepEqual(result, [0, true]);
+  await page.tap('#act-reinforce');
+  assert.ok(await page.isVisible('.unit-card-icon canvas'));
+});
+
+test('像素版相邻兵牌错开后，点新的显示位置仍能选中对应小队', async (t) => {
+  const page = await battle(t, 'lane');
+  const result = await page.evaluate(() => {
+    const g = window.__defiladeGame;
+    const [first, second] = g.squads.filter(s => s.team === 'blue');
+    for (const squad of [first, second]) {
+      for (const soldier of squad.soldiers) {
+        soldier.x = g.cam.x;
+        soldier.y = g.cam.y;
+      }
+    }
+    g.selectedSquadId = first.id;
+    g.setMapStyle('pixel');
+    const a = g.getSquadPlateRect(first), b = g.getSquadPlateRect(second);
+    return { id: second.id, x: b.cx, y: b.cy, apart: b.y + b.h < a.y };
+  });
+  assert.ok(result.apart);
+  await tapWorld(page, result.x, result.y);
+  assert.equal(await page.evaluate(() => window.__defiladeGame.selectedSquadId), result.id);
+});
+
+test('单文件像素版断网可开局、下令并解码全部 22 个音效', async (t) => {
+  const { readFileSync } = require('node:fs');
+  const { execFileSync } = require('node:child_process');
+  const { join } = require('node:path');
+  const root = join(__dirname, '..');
+  execFileSync(process.execPath, [join(root, 'scripts/build-pixel.cjs')]);
+  const html = readFileSync(join(root, 'dist/defilade-pixel.html'), 'utf8');
+  const page = await mobilePage(t);
+  await page.context().setOffline(true);
+  const failures = [];
+  page.on('requestfailed', request => failures.push(request.url().slice(0, 100)));
+  await page.setContent(html);
+  assert.ok(await page.isVisible('#pixel-horizon'));
+  await page.tap('[data-mode="lane"]');
+  await page.tap('#btn-launch');
+  await page.tap('#act-advance');
+  assert.deepEqual(await page.evaluate(async () => {
+    const g = window.__defiladeGame;
+    await g.sfx.ready;
+    return [g.mode, g.getOrSelectBlueSquad().order, g.sfx.buffers.size];
+  }), ['lane', 'move', 22]);
+  assert.deepEqual(failures, []);
+});

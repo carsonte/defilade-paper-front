@@ -3,10 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>Defilade · 纸上战线 v1.6.0</title>
-  <meta name="description" content="俯视角纸面战术地图即时战略游戏。通过文字电台和立体声枪炮辨认战况，组织协同进攻与掩护撤救。" />
+  <title>Defilade · 纸上战线 v1.7.0</title>
+  <meta name="description" content="支持 2D 像素与纸面地图的俯视角即时战略游戏。通过文字电台和立体声枪炮辨认战况，组织协同进攻与掩护撤救。" />
   <link rel="stylesheet" href="./style.css" />
   <link rel="stylesheet" href="./command.css" />
+  <link rel="stylesheet" href="./pixel.css" />
 </head>
 <body>
   <div id="app-shell">
@@ -47,6 +48,7 @@
         </button>
         <button id="btn-more" class="hud-btn" type="button" aria-controls="field-menu" aria-expanded="false" aria-label="更多设置"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
         <div id="field-menu" class="hidden" role="group" aria-label="战场设置">
+          <button id="btn-style" type="button">切换到像素版</button>
           <button id="btn-icon-mode" type="button" title="切换兵种标记">剪影</button>
           <button id="btn-save" type="button">存档与读档</button>
           <button type="button" data-audio-settings>音量与试听</button>
@@ -283,7 +285,11 @@
           <div class="brief-brand"><svg aria-hidden="true" width="46" height="46" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M4 4h32v22L20 37 4 26Z" stroke-width="2.6"/><path fill="currentColor" stroke="none" d="M7 25 19 8l5 7-4 5-1-2-6 8Zm11 1L28 12l6 12-6-5-5 7Z"/></svg>
             <div><h1 id="brief-title">纸上战线</h1><span>DEFILADE</span></div>
           </div>
-          <span class="brief-version">v1.6.0</span>
+          <div id="style-picker" role="group" aria-label="地图画风">
+            <button type="button" data-style="paper" aria-pressed="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 4l5-2 4 2 5-2v10l-5 2-4-2-5 2ZM6 2v10m4-8v10" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>纸面</button>
+            <button type="button" data-style="pixel" aria-pressed="false"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M5 1h6v2h2v2h2v8h-3v2H9v-3H7v3H4v-2H1V5h2V3h2ZM4 6v3h2V6Zm6 0v3h2V6Z" fill-rule="evenodd"/></svg>像素</button>
+          </div>
+          <span class="brief-version">v1.7.0</span>
         </header>
         <div class="brief-scroll">
           <section class="brief-modes">
@@ -410,7 +416,7 @@
     <div id="manual-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="manual-title">
       <div class="paper-modal manual-modal">
         <div class="modal-head">
-          <h2 id="manual-title">v1.6.0 战术图例与操作说明</h2>
+          <h2 id="manual-title">v1.7.0 战术图例与操作说明</h2>
           <button id="btn-close-manual" class="mini-btn" type="button">关闭</button>
         </div>
         <div class="sound-row">
@@ -429,6 +435,7 @@
           <div class="legend-item"><span class="lg-chip lg-crit"></span><span><strong>真实非预判轰炸预警</strong>：取消敌方精确落点透视！仅炮弹末段呼啸（<code>≤0.65s</code>）、首炸后续齐射或有防空雷达时才触发规避</span></div>
         </div>
         <ul class="manual-tips">
+          <li><strong>画风切换</strong>　开局时在右上角选择纸面或像素。战斗中可从「更多」切换，当前视角、地图和小队命令都会保留。</li>
           <li><strong>单线走廊</strong>　沿主路依次夺点，金环标记当前可争夺的据点。全线占领后，敌方战力票消耗加快至 <code>1.8×</code>，突破敌方指挥部即可获胜。</li>
           <li><strong>小队总览</strong>　点底栏左侧的方格按钮，按兵种或「告急」筛选，点兵牌直接定位。绿条代表生命，橙条代表弹药。受伤、遭侧袭或弹药不足 20% 的小队会列入「告急」。</li>
           <li><strong>手动改令</strong>　改派的小队会退出当前协同进攻，其余小队继续行动。托管时，AI 在 14 秒内保留你的指令。电台红色数字只计未读预警。</li>
@@ -438,7 +445,7 @@
           <li><strong>有组织「协同进攻」（<code>A</code>）/「掩护撤救」（<code>R</code>）</strong>：右上角快捷按钮（及纯文字模式、支援页签）可集结多兵种先导发烟、正面/侧翼/坦克/火力基地同步突击；危急时发烟断后、留员压制掩护并由同队步兵/医疗兵拖离重伤员后送保票。</li>
           <li><strong>公平非预判轰炸与空袭预警</strong>：正常迷雾下隐藏敌方未侦测炮击/空袭落点与精准航线；仅末段呼啸（<code>≤0.65s</code>）、首炸落地后的后续齐射或己方有防空兵种（预警 <code>1.55s</code>）时才显现模糊警告与敌机逼近箭头（双边推演「迷雾:关」可观摩全图）。</li>
           <li><strong>连线战壕与永备/野战堡垒</strong>：底栏「战壕」拖动划最多 5 节点连壕或点「原地挖」；工兵耗 <code>50</code> 建野战地堡（<code>HP 220</code>，上限 <code>2</code> 座），受火自动进驻、坍塌前自动撤离。</li>
-          <li><strong>双边推演与纯文字文档模式</strong>：快捷键 <code>C</code> 打开双边沙盘（蓝/红学说、思考链、作战箭头），快捷键 <code>T</code> 切换白底纯文字备忘录；存档升级至 <code>v1.6.0</code>（兼容 <code>v1.2–v1.5.10</code>）。</li>
+          <li><strong>双边推演与纯文字文档模式</strong>：快捷键 <code>C</code> 打开双边沙盘（蓝/红学说、思考链、作战箭头），快捷键 <code>T</code> 切换白底纯文字备忘录；存档升级至 <code>v1.7.0</code>（兼容 <code>v1.2–v1.6.0</code>）。</li>
           <li><strong>快速定位与推进</strong>：点击地图左下角的小队状态可定位当前小队。单线走廊中，点顶部进度条查看目标，点底栏「推进」命令当前小队前往该据点。全占后可直接进攻敌方指挥部。</li>
           <li><strong>快捷键（桌面）</strong>：<code>A</code> 协同进攻，<code>R</code> 掩护撤救，<code>T</code> 文字/地图，<code>C</code> 双边推演，右键强制下令，滚轮缩放，<code>Space</code> 暂停/继续，<code>1–9</code> 切换小队。</li>
         </ul>
@@ -492,6 +499,7 @@
   </dialog>
   <script src="./audio.js"></script>
   <script src="./briefing.js"></script>
+  <script src="./pixel.js"></script>
   <script src="./game.js"></script>
 </body>
 </html>

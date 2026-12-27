@@ -90,7 +90,7 @@
 
     async load(name) {
       try {
-        const response = await fetch('./audio/' + name + '.mp3');
+        const response = await fetch(window.defiladeSamples?.[name] || './audio/' + name + '.mp3');
         if (!response.ok) throw Error(response.status);
         const data = await this.ctx.decodeAudioData(await response.arrayBuffer());
         this.buffers.set(name, data);

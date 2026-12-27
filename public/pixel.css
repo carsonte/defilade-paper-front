@@ -1,0 +1,186 @@
+/* The switch remains available on both versions of the briefing. */
+#style-picker {
+  display: flex;
+  position: absolute;
+  z-index: 2;
+  top: max(12px, env(safe-area-inset-top));
+  right: 14px;
+  background: #122721ec;
+  padding: 3px;
+  border: 1px solid #fff5c483;
+  border-radius: 7px;
+  box-shadow: 0 2px 0 #12272177;
+}
+#style-picker button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  color: #fff7d8;
+  font: bold 13px var(--font-sans);
+  padding: 5px 10px;
+  min-height: 31px;
+  cursor: pointer;
+  background: transparent;
+  border-radius: 4px;
+  border: 0;
+}
+#style-picker svg { width: 16px; height: 16px; }
+#style-picker [aria-pressed="true"] { background: #ffd477; color: #142e29; }
+#pixel-horizon, .mode-card canvas.pixel-card, .text-mode #btn-style { display: none; }
+@media (max-width: 800px) {
+  #style-picker { top: max(6px, env(safe-area-inset-top)); right: 7px; padding: 2px; }
+  #style-picker button { padding: 3px 7px; min-height: 26px; font-size: 12px; gap: 3px; }
+  #style-picker svg { width: 13px; height: 13px; }
+}
+
+/* Pixel edition. A hard-edged, limited palette for the HUD, with full resolution text. */
+.pixel-mode #start-overlay, .pixel-mode:not(.text-mode) #app-shell {
+  --field: #18253d;
+  --command: #2e537b;
+  --parchment: #fff0ce;
+  --rule: #ba946b;
+  --signal: #ffd05a;
+  --bevel: inset 0 2px #ffffff50, inset 0 -3px #311c3b27;
+}
+.pixel-mode #start-overlay {
+  background: var(--parchment);
+  border: 4px solid var(--field);
+  border-radius: 0;
+  box-shadow: 0 0 0 2px #ffce7c, 0 8px 0 2px #182036, 0 28px 60px #10152d94;
+}
+.pixel-mode #start-overlay::backdrop {
+  background: var(--pixel-sky) center / cover #23213e;
+  image-rendering: pixelated;
+}
+.pixel-mode .brief-head {
+  height: clamp(112px, 18dvh, 152px);
+  isolation: isolate;
+  border-bottom: 4px solid var(--field);
+}
+.pixel-mode #ridge, .pixel-mode .mode-card canvas:not(.pixel-card) { display: none; }
+.pixel-mode #pixel-horizon {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 71% 60%;
+  z-index: -2;
+}
+.pixel-mode .brief-head::before {
+  position: absolute;
+  z-index: -1;
+  content: "";
+  inset: 0;
+  background: linear-gradient(90deg, #19243bea, #202944c2 22%, transparent 54%);
+}
+.pixel-mode .brief-brand { gap: 12px; }
+.pixel-mode .brief-brand svg { color: #ffd24a; filter: drop-shadow(3px 3px #171c31); }
+.pixel-mode .brief-brand h1 {
+  font-size: clamp(30px, 3.6vw, 42px);
+  color: #fff7cd;
+  letter-spacing: .07em;
+  text-shadow: 0 3px #dd8851, 3px 6px #171c31, -2px -2px #171c31, 2px -2px #171c31;
+  margin-bottom: 12px;
+  font-weight: 1000;
+}
+.pixel-mode .brief-brand span {
+  color: #ffcd52;
+  font: 900 16px/1 var(--font-mono);
+  letter-spacing: .79em;
+  text-shadow: 2px 2px #191e39;
+}
+.pixel-mode .brief-version { color: #fff1bb; font-weight: bold; text-shadow: 1px 1px #141935; }
+.pixel-mode #style-picker { background: #19243b; border-color: #202039; box-shadow: 0 2px #262139; }
+.pixel-mode #style-picker [aria-pressed=true] { background: var(--signal); color: var(--field); box-shadow: var(--bevel); }
+.pixel-mode #start-overlay button, .pixel-mode #start-overlay input,
+.pixel-mode #start-overlay .mode-badge, .pixel-mode #start-overlay .mode-check,
+.pixel-mode #start-overlay #mode-brief-chips span, .pixel-mode #style-picker { border-radius: 0; }
+.pixel-mode .brief-scroll { scrollbar-color: #aa7953 #ebc28e; }
+.pixel-mode .brief-scroll h2 span {
+  padding: 3px 6px;
+  background: var(--field);
+  color: var(--signal);
+  font: bold 14px/1 var(--font-mono);
+}
+.pixel-mode .brief-scroll h2::after { height: 3px; background: repeating-linear-gradient(90deg, #c39265 0 4px, transparent 4px 7px); }
+.pixel-mode .brief-config { border-color: #d2a87a; }
+.pixel-mode .picker-label, .pixel-mode .seed-settings, .pixel-mode .sound-row label { color: #524038; }
+.pixel-mode .mode-card, .pixel-mode .diff-btn, .pixel-mode .faction-btn {
+  background: #fff8e2;
+  border: 2px solid #4d3d42;
+  box-shadow: var(--bevel), 0 2px #ae7954;
+}
+.pixel-mode .mode-card canvas.pixel-card { display: block; object-position: center 57%; }
+.pixel-mode #start-overlay canvas, .pixel-mode .sq-icon canvas, .pixel-mode #minimap-canvas { image-rendering: pixelated; }
+.pixel-mode .mode-badge { background: var(--field); color: #ffedbd; border: 1px solid #fff2ce; }
+.pixel-mode .mode-badge.new, .pixel-mode .mode-check { background: var(--signal); color: var(--field); border: 1px solid var(--field); }
+.pixel-mode .mode-caption { border-top: 2px solid var(--field); }
+.pixel-mode .mode-caption small, .pixel-mode .faction-btn small { color: #68544b; }
+.pixel-mode .mode-card.active { border-color: #15243b; box-shadow: 0 0 0 2px #f59032, 0 3px #a04f35; }
+.pixel-mode .mode-card.active .mode-caption, .pixel-mode .faction-btn.active, .pixel-mode .diff-btn.active {
+  color: #fff7d9;
+  border-color: #19243b;
+  background: var(--command);
+  box-shadow: var(--bevel), 0 2px #17263a;
+}
+.pixel-mode .mode-card.active small, .pixel-mode .faction-btn.active small { color: #d9eeff; }
+.pixel-mode .mode-brief-bar { background: #f9dda8; border: 2px solid #c49360; color: #4c342e; }
+.pixel-mode #mode-brief-chips span { background: #ffedbd; border-color: #ce9e68; color: #61432b; }
+.pixel-mode #start-overlay .sound-settings { border-color: #a6754f; background: #fff4d4; }
+.pixel-mode .start-cta-row { border-top: 3px solid #15213b; background: #263750; }
+.pixel-mode #start-overlay #btn-launch {
+  border: 2px solid #111a2c;
+  background: #ffbc3e;
+  box-shadow: inset 0 3px #ffe895, inset 0 -4px #e47a28, 0 3px #101b30;
+}
+.pixel-mode #start-overlay .secondary-cta { background: #364d68; border: 2px solid #16243c; box-shadow: var(--bevel), 0 3px #101b30; }
+.pixel-mode #start-overlay :focus-visible { outline: 2px dashed #963b2e; outline-offset: 3px; }
+.pixel-mode #start-overlay :is(.start-cta-row, #style-picker) :focus-visible { outline-color: white; }
+.pixel-mode #start-overlay button:active { transform: translateY(2px); }
+.pixel-mode .sq-icon canvas { display: block; height: 100%; max-width: 100%; object-fit: contain; }
+.pixel-mode:not(.text-mode) :is(#top-hud, #command-deck, #lane-route, #field-menu, #field-menu button) { background: #18253d; }
+.pixel-mode:not(.text-mode) :is(.hud-btn, .act-btn, #btn-roster, .supply-pill, .score-widget, .wave-widget, #lane-track span, .squad-pill) {
+  background: #344d6a;
+  border: 1px solid #10213a;
+  color: #fff2cd;
+  border-radius: 0;
+  box-shadow: var(--bevel);
+}
+.pixel-mode:not(.text-mode) :is(.hud-btn.active, .hud-btn.paused, .act-btn.active, .hud-btn[aria-expanded=true], #lane-track .objective, #btn-roster[aria-expanded=true]) {
+  color: #20243a;
+  background: #ffc646;
+  border-color: #ffdd86;
+}
+.pixel-mode:not(.text-mode) .act-btn.reinforce-btn { color: #152e40; background: #88dbaa; }
+.pixel-mode:not(.text-mode) .squad-pill.selected { background: #255787; border: 2px solid #ffd864; }
+.pixel-mode:not(.text-mode) .squad-pill.wounded:not(.selected) { border-color: #fc8262; }
+.pixel-mode:not(.text-mode) :is(.fab-btn, .selection-chip, .tac-btn, #minimap-wrap, .mini-btn, #field-menu, .ticker-action, .unit-card, .sheet-tab) { border-radius: 0; }
+.pixel-mode:not(.text-mode) :is(.fab-btn, .selection-chip, .tac-btn, #minimap-wrap) { border: 2px solid #192238; box-shadow: 0 2px #1922388c; }
+.pixel-mode:not(.text-mode) #lane-track .blue { background: #226fb1; }
+.pixel-mode:not(.text-mode) #lane-track .red { background: #b33f42; }
+.pixel-mode:not(.text-mode) #event-ticker:not(.urgent) { background: #ffebbd; }
+.pixel-mode:not(.text-mode) #field-menu button:hover { background: #334c69; }
+@media (max-width: 800px) {
+  .pixel-mode #start-overlay { border: none; box-shadow: none; }
+  .pixel-mode .brief-head { height: calc(100px + env(safe-area-inset-top)); padding-inline: 12px; }
+  .pixel-mode .brief-head::before { background: linear-gradient(90deg, #18253df5, #18253dd9 30%, transparent 51%); }
+  .pixel-mode .brief-brand { gap: 6px; }
+  .pixel-mode .brief-brand svg { width: 28px; }
+  .pixel-mode .brief-brand h1 { font-size: 25px; margin-bottom: 9px; }
+  .pixel-mode .brief-brand span { font-size: 10px; }
+  .pixel-mode .brief-version { right: 6px; bottom: 1px; }
+  .pixel-mode .mode-brief-bar { padding-block: 6px; }
+  .pixel-mode .mode-caption { padding-block: 5px; }
+  .pixel-mode .brief-scroll { padding-block: 10px; }
+  .pixel-mode .picker-group { margin-bottom: 7px; }
+  .pixel-mode .brief-config { margin-top: 10px; }
+  .pixel-mode .faction-btn { padding-block: 3px; }
+  .pixel-mode .brief-scroll h2 span { font-size: 12px; }
+}
+@media (max-height: 590px) {
+  .pixel-mode .brief-head { height: 74px; }
+}
+.pixel-mode .unit-card-icon canvas { width: 100%; height: 100%; image-rendering: pixelated; object-fit: contain; }
