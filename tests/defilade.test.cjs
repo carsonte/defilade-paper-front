@@ -827,3 +827,19 @@ test('自动存档恢复单线模式，再开局切换模式可恢复包抄并�
   assert.equal(await page.isVisible('#act-advance'), false);
   assert.equal(await page.isVisible('#lane-route'), false);
 });
+
+test('大兵团切回前线争夺恢复标准规模，重复打开简报不报错，文字模式更多菜单保持素白风格', async (t) => {
+  const page = await mobilePage(t);
+  await page.goto(url);
+  await page.tap('[data-mode="grand"]');
+  assert.equal(await page.getAttribute('[data-size="large"]', 'aria-pressed'), 'true');
+  await page.tap('[data-mode="frontlines"]');
+  assert.equal(await page.getAttribute('[data-size="standard"]', 'aria-pressed'), 'true');
+  await page.evaluate(() => window.__defiladeGame.showBriefing());
+  assert.ok(await page.isVisible('#start-overlay'));
+  await page.tap('#btn-launch-text');
+  assert.ok(await page.isVisible('#text-stage'));
+  await page.tap('#btn-more');
+  const menuBg = await page.evaluate(() => getComputedStyle(document.getElementById('field-menu')).backgroundColor);
+  assert.equal(menuBg, 'rgb(255, 255, 255)');
+});

@@ -262,8 +262,7 @@
 
 /* Field controls */
 #top-hud { position: relative; z-index: 27; }
-body:not(.text-mode) #top-hud,
-#command-deck { background: var(--field); border-color: #0d2119; }
+body:not(.text-mode) :is(#top-hud, #command-deck) { background: var(--field); border-color: #0d2119; }
 body:not(.text-mode) :is(.hud-btn, .score-widget, .supply-pill, .wave-widget),
 #btn-roster, .act-btn {
   background: #2a443b;
@@ -321,6 +320,23 @@ body:not(.text-mode) .supply-pill .rate { color: #bfd9b8; }
 #field-menu #btn-sound { justify-content: flex-start; gap: 6px; }
 #btn-icon-mode::before { content: "兵种标记 · "; }
 #field-menu button:is(:focus-visible, :hover) { background: #335849; color: var(--signal); }
+body.text-mode #field-menu {
+  background: #ffffff;
+  border: 1px solid #d1d5db;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+}
+body.text-mode #field-menu::before {
+  background: rgba(15, 23, 42, 0.12);
+}
+body.text-mode #field-menu button {
+  background: #ffffff;
+  border-top-color: #e5e7eb;
+  color: #1f2937;
+}
+body.text-mode #field-menu button:is(:focus-visible, :hover) {
+  background: #f3f4f6;
+  color: #111827;
+}
 #event-ticker:not(.urgent) { background: #faf6e9; }
 .ticker-stamp { background: var(--command); }
 .ticker-toggle { font-size: 12px; }

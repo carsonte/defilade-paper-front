@@ -3452,7 +3452,7 @@
       this.updateContinueButton();
       this.syncModeUI();
       dialog.querySelector('.seed-settings').open = false;
-      dialog.showModal();
+      if (!dialog.open) dialog.showModal();
       dialog.querySelector('.mode-card.active')?.focus({ preventScroll: true });
       dialog.querySelector('.brief-scroll').scrollTop = 0;
     }
@@ -3504,8 +3504,7 @@
         if (mode) {
           this.mode = mode;
           if (!this.userPickedMapSize) {
-            if (mode === 'grand') this.mapSize = 'large';
-            if (mode === 'lane') this.mapSize = 'standard';
+            this.mapSize = mode === 'grand' ? 'large' : 'standard';
           }
         } else if (size) {
           this.userPickedMapSize = true;

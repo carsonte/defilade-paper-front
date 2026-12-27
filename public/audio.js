@@ -317,7 +317,7 @@
       for (const btn of document.querySelectorAll('[data-audio-settings]')) {
         btn.addEventListener('click', () => {
           this.refreshButtons();
-          dialog.showModal();
+          if (!dialog.open) dialog.showModal();
         });
       }
       byId('btn-sound').addEventListener('click', () => this.toggle());
