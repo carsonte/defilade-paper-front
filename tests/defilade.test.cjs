@@ -1911,3 +1911,87 @@ test('射击友伤拦截枪线与偏斜流弹，标枪攻顶越顶不误伤，�
   });
   assert.deepEqual(res, { smallArmsFf: true, javSafe: true, rpgRoundFf: true, killAccountingOk: true });
 });
+
+test('掩体站位固定不随机抖动，粘性加分防横跳，友方坦克移动掩体避开碾压圈与炮口', async (t) => {
+  const page = await battle(t, 'lane');
+  const res = await page.evaluate(() => {
+    const g = window.__defiladeGame;
+    g.squads = []; g.soldiers = []; g.map.buildings = []; g.map.walls = []; g.foxholes = []; g.craters = []; g.map.trees = [];
+
+    // 1. Deterministic foxhole slot (zero jitter across repeated calls)
+    const sq = g.spawnSquad('blue', 'rifle', 600, 220);
+    const s = sq.soldiers[0];
+    sq.soldiers.slice(1).forEach(o => { o.state = 'dead'; });
+    g.foxholes.push({ id: 7001, team: 'blue', owner: 'blue', x: 605, y: 220, facing: 0, reinforced: false, hp: 160, maxHp: 160 });
+    const c1 = g.evaluateBestCover(s, sq);
+    const c2 = g.evaluateBestCover(s, sq);
+    const deterministic = !!c1 && !!c2 && c1.x === c2.x && c1.y === c2.y && c1.key === c2.key;
+
+    // 2. Hysteresis keeps soldier on current crater/foxhole over slightly closer rival
+    g.foxholes.push({ id: 7002, team: 'blue', owner: 'blue', x: 597, y: 220, facing: 0, reinforced: false, hp: 160, maxHp: 160 });
+    s.coverKey = c1.key;
+    const sticky = g.evaluateBestCover(s, sq);
+    const stayedPut = !!sticky && sticky.key === c1.key;
+
+    // 3. Friendly tank mobile cover stays outside ramming radius (26px) & off muzzle ray
+    g.foxholes = [];
+    s.coverKey = null;
+    const tankSq = g.spawnSquad('blue', 'abrams', 640, 220);
+    const tank = tankSq.soldiers[0];
+    tank.facing = 0; tank.turretAngle = 0;
+    g.spawnSquad('red', 'rifle', 840, 220);
+    const tc = g.evaluateBestCover(s, sq);
+    const dTank = tc ? Math.hypot(tc.x - tank.x, tc.y - tank.y) : 0;
+    const rearOk = !!tc && tc.type === 'vehicle' && dTank >= (tank.spec.radius + 14) && tc.x < tank.x;
+
+    // 4. Unsafe cover spot inside tank muzzle ray is rejected
+    const muzzleUnsafe = !g.isCoverSpotSafe(s, tank.x + 50, tank.y);
+
+    return { deterministic, stayedPut, rearOk, muzzleUnsafe };
+  });
+  assert.deepEqual(res, { deterministic: true, stayedPut: true, rearOk: true, muzzleUnsafe: true });
+});
+
+test('交火区掩体内的步兵先观察确认安全，遭直射压制暂缓摸进，火力间隙后慢速摸进', async (t) => {
+  const page = await battle(t, 'lane');
+  const res = await page.evaluate(() => {
+    const g = window.__defiladeGame;
+    g.squads = []; g.soldiers = []; g.map.buildings = []; g.map.walls = []; g.foxholes = []; g.craters = []; g.map.trees = [];
+
+    const sq = g.spawnSquad('blue', 'rifle', 600, 220);
+    sq.order = 'move';
+    sq.anchorX = 680; sq.anchorY = 220;
+    const s = sq.soldiers[0];
+    sq.soldiers.slice(1).forEach(o => { o.state = 'dead'; });
+    Object.assign(s, {
+      x: 600, y: 220, coverType: 'foxhole', coverKey: 'foxhole:1', coverProtected: true,
+      coverAngle: 0, coverArc: 1.4, coverX: 680, coverY: 220, coverCheckTimer: 5,
+      cautionPhase: 'calm', cautionTimer: 0, underFireTimer: 1.2, suppression: 20, morale: 90,
+      fireTimer: 5, atTimer: 5
+    });
+    const rSq = g.spawnSquad('red', 'rifle', 780, 220);
+    rSq.soldiers.slice(1).forEach(o => { o.state = 'dead'; });
+
+    // Step 1: enters observe and holds position
+    g.updateSoldier(s, 0.05);
+    const observed = s.cautionPhase === 'observe' && s.x === 600;
+
+    // Step 2: after observe timer ends while still under fire, refuses to advance ("暂缓摸进")
+    s.cautionTimer = 0.01;
+    s.underFireTimer = 1.2;
+    g.updateSoldier(s, 0.05);
+    const heldBack = s.cautionPhase === 'observe' && s.x === 600 && s.thought === '暂缓摸进';
+
+    // Step 3: once fire lulls, enters creep and moves slower than full speed (0.72x)
+    s.cautionTimer = 0.01;
+    s.underFireTimer = 0.1;
+    const xBefore = s.x;
+    g.updateSoldier(s, 0.2);
+    const dx = s.x - xBefore;
+    const maxFull = s.spec.speed * 0.2;
+    const crept = s.cautionPhase === 'creep' && dx > 0 && dx <= maxFull * 0.78;
+
+    return { observed, heldBack, crept };
+  });
+  assert.deepEqual(res, { observed: true, heldBack: true, crept: true });
+});

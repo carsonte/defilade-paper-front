@@ -3064,6 +3064,11 @@
           coverProtected: false,
           coverX: null,
           coverY: null,
+          coverKey: null,
+          coverHoldUntil: 0,
+          coverScore: -1e9,
+          cautionPhase: 'calm',
+          cautionTimer: 0,
           coverCheckTimer: rand(0, 0.25),
           flankedTimer: 0,
           dodgeTarget: null,
@@ -4971,7 +4976,7 @@
     // --- Local Browser Save / Load System ---
     serializeState() {
       return {
-        version: '1.8.2',
+        version: '1.8.3',
         hqAssault: { ...(this.hqAssault || { blue: 0, red: 0 }) },
         coordinatedOps: Object.fromEntries([BLUE, RED].map((team) => {
           const op = this.coordinatedOps[team];
@@ -5240,6 +5245,11 @@
           ramVehCd: 0,
           ffMsgCd: 0,
           disembarkSafeUntil: 0,
+          coverKey: null,
+          coverHoldUntil: 0,
+          coverScore: -1e9,
+          cautionPhase: 'calm',
+          cautionTimer: 0,
           thought: '',
           thoughtTimer: 0,
           speech: '',
@@ -7265,6 +7275,42 @@
       return best;
     }
 
+    isCoverSpotSafe(s, x, y) {
+      for (const v of this.soldiers) {
+        if (v === s || v.team !== s.team || v.state !== 'alive' || v.embarked || v.spec.role !== 'vehicle') continue;
+        const vRad = v.spec.radius || 17;
+        const d = dist(x, y, v.x, v.y);
+        if (d < vRad + 8) return false;
+        const angToSpot = angleTo(v.x, v.y, x, y);
+        const frontAng = v.turretAngle ?? v.facing;
+        if (d < 85 && (angleDiff(v.facing, angToSpot) < 0.28 || angleDiff(frontAng, angToSpot) < 0.26)) {
+          return false;
+        }
+      }
+      return true;
+    }
+
+    isPathSafeToCreep(s, destX, destY, foeThreat) {
+      // Check active enemy grenades near the destination or path
+      for (const g of this.grenades) {
+        if (g.team !== s.team && segPointClosest(g.tx, g.ty, s.x, s.y, destX, destY).d <= 56) {
+          return false;
+        }
+      }
+      // Check audible/detected enemy artillery near the destination or path
+      for (const ar of this.artillery) {
+        if (ar.team !== s.team && this.isArtilleryAudibleTo(ar, s.team) &&
+            segPointClosest(ar.x, ar.y, s.x, s.y, destX, destY).d <= (ar.radius || 60) + 12) {
+          return false;
+        }
+      }
+      // Under active direct fire with enemy line-of-sight on destination -> hold until lull or smoke
+      if (foeThreat && (s.underFireTimer || 0) > 0.65 && this.hasLineOfSight(foeThreat.x, foeThreat.y, destX, destY)) {
+        return false;
+      }
+      return true;
+    }
+
     evaluateBestCover(s, squad) {
       if (squad.order === 'garrison' && squad.garrisonBuildingId) {
         const b = this.map.buildings.find((it) => it.id === squad.garrisonBuildingId && it.state !== 'rubble');
@@ -7275,7 +7321,7 @@
             { x: b.x + b.w / 2, y: b.y + 8 }, { x: b.x + b.w / 2, y: b.y + b.h - 8 }
           ];
           const sl = slots[s.slot % slots.length];
-          return { x: sl.x, y: sl.y, type: b.kind?.startsWith('bunker') ? 'bunker' : 'building', dir: s.facing, arc: Math.PI };
+          return { x: sl.x, y: sl.y, type: b.kind?.startsWith('bunker') ? 'bunker' : 'building', dir: s.facing, arc: Math.PI, key: `bunker:${b.id}:${s.slot % slots.length}`, score: 120 };
         }
       }
       if (s.spec.armor || s.type === 'technical') return null;
@@ -7284,61 +7330,112 @@
       const tx = foe ? foe.x : (s.team === BLUE ? WORLD_W : 0);
       const ty = foe ? foe.y : s.y;
       const ax = squad.anchorX, ay = squad.anchorY;
+      const slotAng = ((s.slot || 0) * 2.39996) % (Math.PI * 2);
+      const curKey = s.coverKey || null;
       let best = null, bestScore = -1e9;
+      const consider = (cand) => {
+        const x = clamp(cand.x, 42, WORLD_W - 42);
+        const y = this.clampWorldY(cand.y, 50);
+        if (cand.type !== 'vehicle' && !this.isCoverSpotSafe(s, x, y)) return;
+        const stick = (curKey && cand.key === curKey) ? 18 : 0;
+        const finalScore = cand.score + stick;
+        if (finalScore > bestScore) {
+          bestScore = finalScore;
+          best = { x, y, type: cand.type, dir: cand.dir, arc: cand.arc, key: cand.key, score: cand.score };
+        }
+      };
 
-      // Linked trenches / foxholes (directional ±80°)
+      // Linked trenches / foxholes (deterministic per-slot position, directional ±80°)
       for (const fh of this.foxholes) {
         const dA = dist(fh.x, fh.y, ax, ay);
-        if (dA > 120) continue;
+        if (dA > 125) continue;
         const ownerBonus = (fh.owner === s.team || !fh.owner) ? 4 : -8;
-        const sc = (fh.reinforced ? 98 : 88) + ownerBonus - dA * 0.55;
-        if (sc > bestScore) { bestScore = sc; best = { x: fh.x + rand(-8, 8), y: fh.y + rand(-8, 8), type: fh.reinforced ? 'foxhole_r' : 'foxhole', dir: fh.facing, arc: 1.40 }; }
+        const ox = Math.cos(slotAng) * 7, oy = Math.sin(slotAng) * 7;
+        consider({
+          x: fh.x + ox, y: fh.y + oy,
+          type: fh.reinforced ? 'foxhole_r' : 'foxhole',
+          dir: fh.facing, arc: 1.40,
+          key: `foxhole:${fh.id}`,
+          score: (fh.reinforced ? 98 : 88) + ownerBonus - dA * 0.50
+        });
       }
       // Walls (±65°)
-      for (const w of this.map.walls) {
+      for (let wi = 0; wi < this.map.walls.length; wi++) {
+        const w = this.map.walls[wi];
         const cl = segPointClosest(ax, ay, w.x1, w.y1, w.x2, w.y2);
-        if (cl.d > 105) continue;
+        if (cl.d > 110) continue;
         const ang = angleTo(tx, ty, cl.x, cl.y);
-        const cx = cl.x + Math.cos(ang) * 10, cy = cl.y + Math.sin(ang) * 10;
-        const sc = 72 - cl.d * 0.45;
-        if (sc > bestScore) { bestScore = sc; best = { x: cx, y: cy, type: 'wall', dir: angleTo(cx, cy, tx, ty), arc: 1.13 }; }
+        const cx = cl.x + Math.cos(ang) * 11, cy = cl.y + Math.sin(ang) * 11;
+        consider({
+          x: cx, y: cy, type: 'wall',
+          dir: angleTo(cx, cy, tx, ty), arc: 1.13,
+          key: `wall:${wi}`,
+          score: 74 - cl.d * 0.42
+        });
       }
       // Rubble buildings
       for (const b of this.map.buildings) {
         if (b.state !== 'rubble') continue;
         const bx = b.x + b.w / 2, by = b.y + b.h / 2;
         const dA = dist(bx, by, ax, ay);
-        if (dA > 105) continue;
+        if (dA > 110) continue;
         const ang = angleTo(tx, ty, bx, by);
         const cx = bx + Math.cos(ang) * (b.w * 0.35), cy = by + Math.sin(ang) * (b.h * 0.35);
-        const sc = 68 - dA * 0.4;
-        if (sc > bestScore) { bestScore = sc; best = { x: cx, y: cy, type: 'rubble', dir: angleTo(cx, cy, tx, ty), arc: 1.13 }; }
+        consider({
+          x: cx, y: cy, type: 'rubble',
+          dir: angleTo(cx, cy, tx, ty), arc: 1.13,
+          key: `rubble:${b.id}`,
+          score: 70 - dA * 0.40
+        });
       }
-      // Shell craters (omni-directional low cover)
-      for (const cr of this.craters) {
+      // Shell craters (deterministic per-slot position, omni-directional low cover)
+      for (let ci = 0; ci < this.craters.length; ci++) {
+        const cr = this.craters[ci];
         const dA = dist(cr.x, cr.y, ax, ay);
-        if (dA > 98) continue;
-        const sc = 62 - dA * 0.45;
-        if (sc > bestScore) { bestScore = sc; best = { x: cr.x + rand(-4, 4), y: cr.y + rand(-4, 4), type: 'crater', dir: angleTo(cr.x, cr.y, tx, ty), arc: Math.PI }; }
+        if (dA > 105) continue;
+        const ox = Math.cos(slotAng) * 5, oy = Math.sin(slotAng) * 5;
+        consider({
+          x: cr.x + ox, y: cr.y + oy, type: 'crater',
+          dir: angleTo(cr.x, cr.y, tx, ty), arc: Math.PI,
+          key: `crater:${Math.round(cr.x)}:${Math.round(cr.y)}`,
+          score: 64 - dA * 0.42
+        });
       }
       // Standing or fallen trees
       for (const tr of this.map.trees) {
         const dA = dist(tr.x, tr.y, ax, ay);
-        if (dA > 95) continue;
+        if (dA > 100) continue;
         const ang = angleTo(tx, ty, tr.x, tr.y);
         const cx = tr.x + Math.cos(ang) * (tr.r * 0.9), cy = tr.y + Math.sin(ang) * (tr.r * 0.9);
-        const sc = (tr.fallen ? 58 : 42) - dA * 0.42;
-        if (sc > bestScore) { bestScore = sc; best = { x: cx, y: cy, type: tr.fallen ? 'fallen_tree' : 'tree', dir: angleTo(cx, cy, tx, ty), arc: tr.fallen ? 1.13 : Math.PI }; }
+        consider({
+          x: cx, y: cy, type: tr.fallen ? 'fallen_tree' : 'tree',
+          dir: angleTo(cx, cy, tx, ty), arc: tr.fallen ? 1.13 : Math.PI,
+          key: `tree:${tr.id ?? `${Math.round(tr.x)}:${Math.round(tr.y)}`}`,
+          score: (tr.fallen ? 60 : 44) - dA * 0.40
+        });
       }
-      // Friendly armored vehicle mobile cover
+      // Friendly armored vehicle mobile cover (rear-flank safe sector, outside ramming circle & muzzle line)
       for (const v of this.soldiers) {
-        if (v.team !== s.team || v.state !== 'alive' || !v.spec.armor) continue;
+        if (v.team !== s.team || v.state !== 'alive' || v.embarked || !v.spec.armor) continue;
         const dA = dist(v.x, v.y, ax, ay);
-        if (dA > 90) continue;
-        const ang = angleTo(tx, ty, v.x, v.y);
-        const cx = v.x + Math.cos(ang) * 24, cy = v.y + Math.sin(ang) * 24;
-        const sc = 60 - dA * 0.4;
-        if (sc > bestScore) { bestScore = sc; best = { x: cx, y: cy, type: 'vehicle', dir: angleTo(cx, cy, tx, ty), arc: 1.25 }; }
+        const dS = dist(v.x, v.y, s.x, s.y);
+        if (dA > 130 && dS > 115) continue;
+        const vRad = v.spec.radius || 17;
+        const standOff = vRad + 16; // e.g. 36px for tanks, safely outside 26px ramming radius
+        const side = ((s.slot || 0) % 2 === 0) ? 1 : -1;
+        const spreadAng = side * (0.42 + ((s.slot || 0) % 3) * 0.14);
+        const rearAng = angleTo(tx, ty, v.x, v.y) + spreadAng;
+        const cx = v.x + Math.cos(rearAng) * standOff;
+        const cy = v.y + Math.sin(rearAng) * standOff;
+        const dRef = Math.min(dA, dS);
+        const threatBonus = foe ? 10 : 0;
+        const fireBonus = (s.underFireTimer || 0) > 0.2 ? 10 : 0;
+        consider({
+          x: cx, y: cy, type: 'vehicle',
+          dir: angleTo(cx, cy, tx, ty), arc: 1.25,
+          key: `vehicle:${v.id}`,
+          score: 66 + threatBonus + fireBonus - dRef * 0.30
+        });
       }
       return best;
     }
@@ -7877,19 +7974,30 @@
         if (this.tryRescueBehavior(s, sq, dt)) return;
       }
 
-      // Cover check
+      // Cover check with stickiness / dwell hysteresis (v1.8.3)
       s.coverCheckTimer -= dt;
       if (s.coverCheckTimer <= 0) {
         s.coverCheckTimer = 0.42 + rand(0, 0.2);
         const best = this.evaluateBestCover(s, sq);
         if (best) {
-          s.coverX = best.x; s.coverY = best.y;
-          const inRange = dist(s.x, s.y, best.x, best.y) < 18;
-          s.coverType = inRange ? best.type : null;
-          s.coverAngle = best.dir;
-          s.coverArc = best.arc;
+          const sameCover = s.coverKey && best.key === s.coverKey;
+          const curVehMovedFar = s.coverType === 'vehicle' && !sameCover && s.coverX !== null && dist(s.x, s.y, s.coverX, s.coverY) > 52;
+          const holdActive = !sameCover && s.coverProtected && this.elapsed < (s.coverHoldUntil || 0) && !curVehMovedFar;
+          const betterEnough = !holdActive || (best.score >= (s.coverScore || -1e9) + 18);
+          if (sameCover || !s.coverKey || !s.coverProtected || betterEnough || curVehMovedFar) {
+            s.coverX = best.x; s.coverY = best.y;
+            s.coverKey = best.key;
+            s.coverScore = best.score;
+            s.coverAngle = best.dir;
+            s.coverArc = best.arc;
+            const inRange = dist(s.x, s.y, best.x, best.y) < 18;
+            if (inRange && !s.coverType) s.coverHoldUntil = this.elapsed + 1.8;
+            s.coverType = inRange ? best.type : null;
+          } else if (s.coverX !== null) {
+            s.coverType = dist(s.x, s.y, s.coverX, s.coverY) < 18 ? s.coverType : null;
+          }
         } else {
-          s.coverX = null; s.coverY = null; s.coverType = null; s.coverArc = 0;
+          s.coverX = null; s.coverY = null; s.coverType = null; s.coverArc = 0; s.coverKey = null; s.coverScore = -1e9;
         }
       }
 
@@ -7966,10 +8074,14 @@
 
       let destX = sq.anchorX + Math.cos(s.slot * 1.9) * (s.spec.armor ? 0 : 22);
       let destY = sq.anchorY + Math.sin(s.slot * 1.9) * (s.spec.armor ? 0 : 22);
+      let movingToCover = false;
       if (s.coverX !== null && (sq.order !== 'move' || dist(s.x, s.y, sq.anchorX, sq.anchorY) < 140) && sq.order !== 'retreat_rescue') {
         destX = s.coverX; destY = s.coverY;
-        if (!s.coverProtected && dist(s.x, s.y, destX, destY) > 14 && s.repositionTimer <= 0 && !isBoundingMove) {
-          this.setThought(s, '找掩体', 1.4);
+        movingToCover = true;
+        if (s.coverType === 'vehicle' && s.coverProtected && !s.thought) {
+          this.setThought(s, '贴坦掩护', 1.4);
+        } else if (!s.coverProtected && dist(s.x, s.y, destX, destY) > 14 && s.repositionTimer <= 0 && !isBoundingMove) {
+          this.setThought(s, s.coverKey?.startsWith('vehicle:') ? '贴坦掩护' : '找掩体', 1.4);
         }
       }
 
@@ -8052,14 +8164,59 @@
         if (gunTarget && !s.slewing) s.turretAngle = desiredTurret;
       } else {
         const panicRefuse = psychNow === 'panicked' && (sq.order === 'attack' || (sq.order === 'move' && foeThreat && dist(destX, destY, foeThreat.x, foeThreat.y) < dist(s.x, s.y, foeThreat.x, foeThreat.y)));
+        const stopDeadzone = movingToCover ? 10 : 6;
+        // Cautious observe -> safety check -> creep state machine (v1.8.3)
+        let cautionHold = false;
+        let cautionSpeedMult = 1.0;
+        const cautionActive = (sq.order === 'hold' || sq.order === 'move') && !inAssaultOp && !isBoundingMove && (foeThreat || (s.underFireTimer || 0) > 0);
+        if (!cautionActive || dDest <= stopDeadzone) {
+          if (dDest <= stopDeadzone && movingToCover && s.cautionPhase === 'creep') {
+            s.coverHoldUntil = this.elapsed + 1.8;
+          }
+          s.cautionPhase = 'calm';
+          s.cautionTimer = 0;
+        } else if (s.coverProtected && dDest > 20) {
+          if (s.cautionPhase === 'calm') {
+            s.cautionPhase = 'observe';
+            s.cautionTimer = 0.9 + ((s.slot || 0) % 3) * 0.2;
+            cautionHold = true;
+            this.setThought(s, '观察', 1.3);
+          } else if (s.cautionPhase === 'observe') {
+            s.cautionTimer = Math.max(0, (s.cautionTimer || 0) - dt);
+            if (s.cautionTimer > 0) {
+              cautionHold = true;
+              this.setThought(s, '观察', 1.3);
+            } else if (!this.isPathSafeToCreep(s, destX, destY, foeThreat)) {
+              s.cautionTimer = 0.45;
+              cautionHold = true;
+              this.setThought(s, '暂缓摸进', 1.3);
+            } else {
+              s.cautionPhase = 'creep';
+              cautionSpeedMult = 0.72;
+              this.setThought(s, '摸进', 1.2);
+            }
+          } else {
+            cautionSpeedMult = 0.72;
+          }
+        } else if (dDest <= 48 && !s.coverProtected && foeThreat) {
+          s.cautionPhase = 'creep';
+          cautionSpeedMult = 0.72;
+        } else if (s.cautionPhase === 'creep') {
+          if ((s.underFireTimer || 0) > 1.1 && s.suppression >= 45 && !s.coverProtected) {
+            s.coverCheckTimer = 0;
+          }
+          cautionSpeedMult = 0.72;
+          this.setThought(s, '摸进', 1.1);
+        }
+
         if (panicRefuse) {
           this.setThought(s, '恐慌拒前', 1.4);
-        } else if (!holdForOverwatch && s.repositionTimer <= 0 && (sq.order !== 'dig_foxhole' || movingToDig) && (sq.order !== 'build_bunker' || movingToBuild)) {
+        } else if (!cautionHold && !holdForOverwatch && s.repositionTimer <= 0 && (sq.order !== 'dig_foxhole' || movingToDig) && (sq.order !== 'build_bunker' || movingToBuild)) {
           const speedMult = s.suppression >= 65 ? 0.58 : 1.0;
           const boundMult = (isBoundingMove && !holdForOverwatch) ? 1.15 : 1.0;
-          if (dDest > 6) {
+          if (dDest > stopDeadzone) {
             const a = angleTo(s.x, s.y, destX, destY);
-            const step = Math.min(dDest, s.spec.speed * speedMult * boundMult * mob * dt);
+            const step = Math.min(dDest, s.spec.speed * speedMult * boundMult * cautionSpeedMult * mob * dt);
             s.x = clamp(s.x + Math.cos(a) * step, 40, WORLD_W - 40);
             s.y = clamp(s.y + Math.sin(a) * step, 40, WORLD_H - 40);
             if (!foeThreat) s.facing = a;
@@ -11020,7 +11177,7 @@
         btn.classList.toggle('active', this.textMode);
       }
       if (typeof document !== 'undefined') {
-        document.title = this.textMode ? '项目进度备忘 · 实时同步' : 'Defilade · 纸上战线 v1.8.2';
+        document.title = this.textMode ? '项目进度备忘 · 实时同步' : 'Defilade · 纸上战线 v1.8.3';
       }
       this.renderLaneRoute();
       const cmdOpen = this.cmdViewMode !== 'off';
