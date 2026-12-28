@@ -1413,3 +1413,159 @@ test('轰炸近距与重磅爆炸直接阵亡，边缘和工事保留负伤可�
     lightWorsenOk: true
   });
 });
+
+test('炮塔锁定同一目标后才开火，主炮装填期间不连发，飞行中读档只命中一次', async (t) => {
+  const page = await battle(t, 'lane');
+  const result = await page.evaluate(() => {
+    const g = window.__defiladeGame;
+    g.setMapStyle('pixel');
+    g.squads = []; g.soldiers = []; g.map.buildings = [];
+    const q = g.spawnSquad('blue', 'abrams', 650, 245);
+    const gun = q.soldiers[0];
+    const target = g.spawnSquad('red', 't90', 650, 125).soldiers[0];
+    g.spawnSquad('red', 'rifle', 728, 245);
+    Object.assign(gun, { fireTimer: 0, atTimer: 0, coverCheckTimer: 4, turretAngle: 0 });
+    g.updateSoldier(gun, .04);
+    const held = gun.slewing && q.ammo === 100 && !g.rounds.length;
+    for (let i = 0; i < 30 && !g.rounds.length; i++) {
+      g.elapsed += .04;
+      g.updateSoldier(gun, .04);
+    }
+    const shot = g.rounds[0];
+    const aimed = shot?.target === target.id && shot.kind === 'ap' && gun.shot.angle === gun.turretAngle &&
+      Math.abs(gun.turretAngle + Math.PI / 2) < .001 && target.hp === target.maxHp;
+    g.updateSoldier(gun, .03);
+    const spent = q.ammo === 91 && g.rounds.length === 1;
+    g.updateRounds(shot.dur * .5);
+    g.saveToSlot('slot1', true);
+    g.loadFromSlot('slot1');
+    const resumed = g.rounds[0].t === shot.dur * .5;
+    const tank = g.soldiers.find(o => o.id === target.id);
+    g.updateRounds(shot.dur * .6);
+    const hp = tank.hp;
+    g.updateRounds(2);
+    return { held, aimed, spent, resumed, once: hp < tank.maxHp && hp === tank.hp && !g.rounds.length &&
+      g.squads.find(o => o.id === q.id).ammo === 91 };
+  });
+  assert.deepEqual(result, { held: true, aimed: true, spent: true, resumed: true, once: true });
+});
+
+test('标枪、RPG、防空导弹和机枪使用独立攻击事件，空弹与迷雾限制有效', async (t) => {
+  const page = await battle(t, 'lane');
+  const result = await page.evaluate(() => {
+    const g = window.__defiladeGame;
+    g.setMapStyle('pixel');
+    g.squads = []; g.soldiers = []; g.map.buildings = []; g.tracers = [];
+    const target = g.spawnSquad('red', 't62', 780, 218).soldiers[0];
+    const launch = type => {
+      const q = g.spawnSquad('blue', type, 636, 230);
+      const s = q.soldiers[0];
+      Object.assign(s, { fireTimer: 0, atTimer: 0, coverCheckTimer: 5 });
+      q.ammo = 0;
+      g.updateSoldier(s, .04);
+      if (s.shot) throw new Error('无弹开火');
+      q.ammo = 100;
+      g.updateSoldier(s, .04);
+      return s;
+    };
+    const at = launch('at'), rpg = launch('rpg'), mg = launch('mg');
+    const aa = g.spawnSquad('blue', 'manpads', 685, 245).soldiers[0];
+    aa.aaTimer = 0;
+    g.fpvDrones = [{ id: 998, team: 'red', x: 713, y: 150, tx: 650, ty: 210 }];
+    g.updateAntiAir(.01);
+    const sam = g.aaMissiles.find(r => r.shooter === aa.id);
+    const ok = g.rounds.length === 2 && g.rounds[0].dur > g.rounds[1].dur &&
+      g.tracers.some(tr => tr.kind === 'burst' && tr.shooter === mg.id);
+    g.isSoldierSpottedByTeam = () => false;
+    const hidden = !g.visibleShot({ team: 'red', shooter: target.id });
+    g.updateRounds(.08);
+    const prior = JSON.stringify(g.rounds);
+    g.render();
+    g.render();
+    return [at.shot.kind, rpg.shot.kind, mg.shot.kind, sam.kind, aa.shot.angle === sam.angle, ok, hidden, prior === JSON.stringify(g.rounds)];
+  });
+  assert.deepEqual(result, ['javelin', 'rocket', 'burst', 'sam', true, true, true, true]);
+});
+
+test('火力面板跟随当前成员，点击编号锁定与解锁不改令，横屏与窄屏都可查看', async (t) => {
+  const page = await battle(t, 'lane');
+  const order = await page.evaluate(() => {
+    const g = window.__defiladeGame;
+    g.setMapStyle('pixel');
+    const q = g.spawnSquad('blue', 'rifle', 700, 210);
+    g.selectedSquadId = q.id;
+    q.ammo = 12;
+    q.soldiers[1].facing = Math.PI / 2;
+    g.renderHud();
+    return [q.id, q.anchorX, q.anchorY, q.order];
+  });
+  await page.tap('#inspect-unit');
+  await page.tap('#act-reinforce');
+  assert.ok(await page.isHidden('#unit-info'));
+  assert.ok(await page.isVisible('.unit-card-armament'));
+  await page.tap('#btn-close-sheet');
+  assert.ok(await page.isVisible('#unit-info'));
+  await page.tap('#unit-members button:nth-child(2)');
+  assert.equal(await page.textContent('#unit-heading'), '180°');
+  assert.equal(await page.textContent('#unit-ammo-value'), '12%');
+  assert.equal(await page.getAttribute('#unit-controls', 'data-low'), 'yes');
+  assert.match(await page.textContent('#unit-person'), /锁定/);
+  for (const [width, height] of [[320, 568], [812, 375]]) {
+    await page.setViewportSize({width, height});
+    await page.evaluate(() => {
+      const g = window.__defiladeGame;
+      g.handleResize();
+      g.renderHud();
+    });
+    await page.waitForFunction(() => {
+      const area = document.querySelector('#map-stage').getBoundingClientRect();
+      const info = document.querySelector('#unit-info').getBoundingClientRect();
+      return info.width > 200 && info.left >= 0 && info.right <= innerWidth && info.top >= area.top && info.bottom <= area.bottom;
+    });
+  }
+  await page.tap('#unit-members button:nth-child(2)');
+  assert.match(await page.textContent('#unit-person'), /跟随/);
+  const updated = await page.evaluate(() => {
+    const g = window.__defiladeGame, q = g.squads.find(o => o.id === g.selectedSquadId);
+    g.setMapStyle('paper');
+    return [q.id, q.anchorX, q.anchorY, q.order];
+  });
+  assert.deepEqual(updated, order);
+  assert.ok(await page.isHidden('#unit-info'));
+  assert.ok(await page.isHidden('#inspect-unit'));
+});
+
+test('三个阵营的 25 个编制有独立像素图标，16 个兵种都能显示火力与角色动作', async (t) => {
+  const page = await battle(t, 'lane');
+  const result = await page.evaluate(() => {
+    const g = window.__defiladeGame;
+    g.setMapStyle('pixel');
+    const cards = new Set(), types = new Set(), shots = new Set();
+    for (const fac of Object.values(g.unitPanel.definitions)) {
+      g.playerFactionId = fac.id;
+      for (const item of fac.roster) {
+        const sq = g.spawnSquad('blue', item.type, 600, 228);
+        g.selectedSquadId = sq.id;
+        const s = sq.soldiers[0];
+        cards.add(g.pixel.icon(s.type, s.team, fac.id).toDataURL());
+        types.add(s.type);
+        g.renderHud();
+        const text = document.getElementById('unit-compact').textContent;
+        if (/undefined|NaN/.test(text) || !/火力|拦截/.test(text)) throw new Error(text);
+        const c = document.createElement('canvas');
+        c.width = c.height = 150;
+        const ctx = c.getContext('2d');
+        ctx.translate(75, 75); ctx.scale(2, 2);
+        const frame = now => {
+          ctx.clearRect(-38, -38, 76, 76);
+          g.pixel.unit(ctx, s, 2, false, now);
+          return c.toDataURL();
+        };
+        s.shot = { kind: Arsenal.mainKind(s), angle: 0, at: 2 };
+        if (frame(2.02) !== frame(3)) shots.add(s.type);
+      }
+    }
+    return [cards.size, types.size, shots.size];
+  });
+  assert.deepEqual(result, [25, 16, 16]);
+});
