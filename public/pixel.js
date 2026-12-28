@@ -546,29 +546,12 @@
     }, 22, 15);
   }
 
-  function turret(team, heavy) {
-    return cached('gun:' + team + heavy, c => {
-      const p = uniforms[team];
-      box(c, 4, 3, 18, 3, p.k);
-      box(c, 9, 4, 12, 1, '#acbec3');
-      box(c, 19, 3, 3, 3, ink);
-      box(c, 0, 1, 10, 7, p.k);
-      box(c, 2, 0, 6, 9, p.k);
-      box(c, 1, 2, 8, 5, p.b);
-      box(c, 2, 1, 6, 1, p.d);
-      box(c, 2, 2, 5, 1, p.c);
-      box(c, 2, 3, 3, 3, p.a);
-      box(c, 2, 3, 2, 1, p.c);
-      if (heavy) box(c, 8, 3, 2, 3, p.c);
-    }, 22, 9);
-  }
-
   const limit = n => Math.max(0, Math.min(1, n));
   const footScale = zoom => Math.min(1.9, Math.max(1.24, 1.13 / zoom));
   const crimson = '#8b2430', blood = '#d33832';
 
   function rescuePose(s, mode, step) {
-    return cached('rescue:' + [s.team, s.type, mode, step], c => {
+    return cached('rescue:' + [s.team, s.factionId, s.type, mode, step], c => {
       const p = { ...material, ...uniforms[s.team] };
       const base = soldier(s.team, s.type);
       if (mode === 'crawl') {
@@ -582,7 +565,7 @@
         box(c, 8 - step * 2, 13, 5, 3, p.k);
         box(c, 14 + step * 2, 13, 6, 2, p.k);
         box(c, 17 + step * 2, 13, 2, 1, p.f);
-        c.drawImage(base, 0, 0, 10, 7, 11 + step, 5 + step, 10, 7);
+        headgear(c, s, 11 + step, 5 + step);
       } else {
         const kneel = mode === 'bandage' || mode === 'cover';
         const lean = mode === 'drag' || mode === 'rope' ? -2 : 0;
@@ -591,7 +574,7 @@
         box(c, 6 - step, 14, 5, 2, p.o);
         box(c, 14 + step, 13, 4, 3, p.o);
         box(c, 9, 12, 6, 2, p.a);
-        c.drawImage(base, 0, 0, 10, 7, 7 + lean, y, 10, 7);
+        headgear(c, s, 7 + lean, y);
         box(c, 8 + lean, y + 7, 8, 4, p.k);
         box(c, 9 + lean, y + 7, 6, 3, p.b);
         box(c, 9 + lean, y + 7, 3, 1, p.c);
@@ -610,7 +593,7 @@
 
   // Head at the left handle. Keep role markings even when the weapon is dropped.
   function fallen(s, pose) {
-    return cached('fallen:' + [s.team, s.type, pose], c => {
+    return cached('fallen:' + [s.team, s.factionId, s.type, pose], c => {
       const p = { ...material, ...uniforms[s.team] };
       const lift = [0, 1, 3, 2, 0][pose];
       const head = 6 - lift, knee = 10 - lift;
@@ -626,7 +609,7 @@
       line(c, 9, 9 - lift, 14, 10, 4, p.b);
       line(c, 10, 7 - lift, 13, reach, 3, p.k);
       box(c, 12, reach - 1, 2, 2, p.f);
-      c.drawImage(soldier(s.team, s.type), 0, 0, 10, 5, 0, head - 2, 10, 5);
+      headgear(c, s, 0, head - 2);
       box(c, 1, head + 2, 8, 5, p.k);
       box(c, 2, head + 2, 6, 4, p.f);
       box(c, 2, head + 3, 1, 3, p.h);
@@ -819,13 +802,333 @@
     c.restore();
   }
 
+  // Uniforms identify the organisation. Armbands, trim and the plate still show the side.
+  const cloth = {
+    west:   ['#39495b', '#677e83', '#b7c4ab', '#e5d8ad'],
+    east:   ['#354338', '#72824f', '#a6b76b', '#e4ce78'],
+    rebels: ['#60403a', '#a06842', '#dc9957', '#f9d683']
+  };
+
+  function headgear(c, s, x, y, rear) {
+    const f = s.factionId || 'west', fabric = cloth[f], p = uniforms[s.team];
+    const { type } = s;
+    box(c, x + 1, y + 2, 8, 6, ink);
+    box(c, x + 2, y + 4, 6, 3, rear ? fabric[0] : '#e4a265');
+    if (!rear) {
+      box(c, x + 5, y + 4, 3, 2, '#ffd692');
+      box(c, x + 6, y + 5, 1, 1, ink);
+    }
+    if (type === 'medic') {
+      box(c, x, y + 1, 10, 4, ink);
+      box(c, x + 2, y, 6, 1, ink);
+      box(c, x + 1, y + 1, 8, 3, '#fff6db');
+      box(c, x + 4, y + 1, 1, 3, '#e63b32');
+      box(c, x + 3, y + 2, 3, 1, '#e63b32');
+    } else if (f === 'rebels') {
+      box(c, x, y + 1, 9, 4, ink);
+      box(c, x + 2, y, 5, 2, ink);
+      box(c, x + 1, y + 1, 6, 3, fabric[1]);
+      box(c, x, y + 2, 9, 1, fabric[3]);
+      box(c, x - 1, y + 3, 3, 2, p.b);
+      box(c, x - 2, y + 5, 3, 1, p.c);
+      box(c, x + 3, y + 6, 6, 2, fabric[0]);
+    } else {
+      box(c, x + 2, y, 6, 5, ink);
+      box(c, x, y + 2, 10, 3, ink);
+      box(c, x + 1, y + 2, 7, 2, fabric[1]);
+      box(c, x + 2, y + 1, 5, 1, fabric[2]);
+      box(c, x + 1, y + 3, 8, 1, p.b);
+      box(c, x + 2, y + 3, 3, 1, p.c);
+      if (f === 'east') {
+        box(c, x, y + 3, 3, 4, ink);
+        box(c, x + 1, y + 3, 1, 3, fabric[2]);
+        box(c, x + 5, y + 2, 2, 1, fabric[0]);
+      } else {
+        box(c, x + 8, y + 3, 3, 2, ink);
+        box(c, x + 2, y + 4, 2, 2, fabric[0]);
+      }
+    }
+    if (type === 'engineer' || type === 'sapper') box(c, x + 2, y + 1, 5, 2, sun);
+    if (type === 'recon' || type === 'at') {
+      box(c, x + 3, y + 4, 6, 2, ink);
+      box(c, x + 5, y + 4, 3, 1, '#75f4ea');
+    }
+    if (type === 'mg') box(c, x + 1, y + 4, 3, 3, '#242e43');
+  }
+
+  // Each infantry weapon points along +X, with its shoulder socket at (4, 5).
+  function weaponSprite(s, kind) {
+    const id = s.factionId || 'west';
+    return cached('arm:' + [s.type, id, kind], c => {
+      const launcher = ['javelin', 'rocket', 'sam'].includes(kind);
+      if (launcher) {
+        const olive = kind === 'sam' ? '#869e7b' : '#8b995a';
+        box(c, 0, 3, 17, 5, ink);
+        box(c, 1, 4, 15, 3, '#44513b');
+        box(c, 1, 4, 15, 1, olive);
+        box(c, 5, 8, 2, 2, ink);
+        if (kind === 'rocket') {
+          box(c, 0, 2, 2, 7, ink);
+          box(c, 12, 3, 6, 5, ink);
+          box(c, 13, 4, 5, 3, '#adac57');
+          box(c, 18, 5, 2, 1, ink);
+          box(c, 9, 2, 2, 2, '#c77346');
+        } else if (kind === 'javelin') {
+          for (const x of [1, 14]) box(c, x, 2, 3, 7, ink);
+          box(c, 6, 0, 5, 4, ink);
+          box(c, 8, 1, 2, 2, '#78cfbf');
+          box(c, 8, 6, 6, 4, '#354540');
+          box(c, 15, 3, 1, 4, sun);
+        } else {
+          box(c, 4, 1, 3, 3, ink);
+          box(c, 11, 3, 2, 5, '#dcdc9a');
+          box(c, 14, 3, 2, 5, '#c78f40');
+          box(c, 6, 7, 4, 3, '#54624a');
+        }
+      } else {
+        const mg = s.type === 'mg', short = ['medic', 'manpads', 'sapper', 'engineer', 'recon'].includes(s.type);
+        const length = mg ? 19 : short ? 12 : 15;
+        box(c, 2, 4, length - 2, 2, ink);
+        box(c, 3, 3, length - 6, 3, ink);
+        box(c, 4, 4, length - 8, 1, '#849293');
+        box(c, 6, 6, 2, 2, ink);
+        box(c, length - 1, 3, 2, 3, '#121a25');
+        if (mg) {
+          box(c, 6, 6, 5, 4, '#363834');
+          for (let i = 0; i < 3; i++) box(c, 6 + i * 2, 6, 1, 2, '#edb860');
+          line(c, 14, 6, 16, 10, 1, ink);
+          box(c, 7, 2, 4, 1, ink);
+        } else if (s.type === 'medic' || s.type === 'manpads') {
+          box(c, 3, 3, 2, 4, '#875631');
+        } else if (id !== 'west') {
+          box(c, 9, 4, 3, 1, '#cd7944');
+          box(c, 7, 7, 2, 2, ink);
+        } else {
+          box(c, 7, 1, 3, 2, ink);
+          box(c, 9, 2, 1, 1, '#3dc6d6');
+        }
+      }
+    }, 21, 12);
+  }
+
+  function launchAngle(kind, angle) {
+    const rise = kind === 'javelin' ? .77 : kind === 'sam' ? .53 : 0;
+    return Math.atan2(Math.sin(angle) - rise, Math.cos(angle));
+  }
+
+  function infantry(c, s, now, step, moving, kind, shot, portrait = false) {
+    const p = uniforms[s.team], f = cloth[s.factionId || 'west'];
+    const mode = Arsenal.action(s, now);
+    const angle = portrait ? 0 : shot ? launchAngle(kind, shot.angle) : s.facing;
+    const reverse = Math.cos(angle) < 0;
+    const rear = Math.sin(angle) < -.55;
+    const launcher = ['sam', 'javelin', 'rocket'].includes(kind);
+    const low = !portrait && s.suppression >= 65;
+    const work = !shot && ['dig', 'build', 'repair', 'defuse', 'plant'].includes(mode);
+    const drone = !shot && s.type === 'recon' && (mode === 'drone' || !moving);
+    const kneel = !portrait && (low || work || s.coverUntil > now ||
+      (!moving && (launcher || s.type === 'mg' || s.type === 'guerrilla')));
+    const phase = Math.floor(now * 6 + (s.slot || 0)) % 4;
+    const lift = !moving ? 0 : [0, 1, 0, -1][step];
+    const y = low ? 3 : kneel ? 1 : -1 + lift;
+    const stride = moving ? [-2, 0, 2, 0][step] : 1;
+    const age = shot ? now - shot.at : 2;
+    const burst = kind === 'burst' && age < .192;
+    const kick = burst ? Math.round(2 * (1 - (age % .064) / .064)) :
+      age < .22 ? Math.round((launcher ? 3 : 2) * (1 - age / .22)) : 0;
+    const lean = (low ? 2 : 0) - kick;
+    c.save();
+    if (reverse) c.scale(-1, 1);
+    if (low) {
+      box(c, -11, 3, 14, 4, ink);
+      box(c, -8, 4, 7, 2, p.a);
+    } else {
+      for (const sign of [-1, 1]) {
+        const foot = (2 + stride) * sign;
+        line(c, sign, y + 3, foot, 6, 3, ink);
+        line(c, sign, y + 3, foot, 5, 1, f[1]);
+        box(c, foot - 1, 6 - (moving && sign === lift ? 1 : 0), 4, 2, ink);
+      }
+    }
+    c.translate(lean, y);
+    box(c, -5, -2, 9, 7, ink);
+    box(c, -4, -1, 7, 5, f[1]);
+    box(c, -4, 0, 7, 2, p.b);
+    box(c, -3, 0, 4, 1, p.c);
+    box(c, -3, 3, 6, 1, '#283442');
+    box(c, -7, -2, 4, 7, ink);
+    box(c, -6, -1, 2, 5, f[0]);
+    box(c, -6, -1, 2, 1, f[2]);
+    if (s.type === 'medic') {
+      box(c, -8, 0, 5, 4, '#fff5d8');
+      box(c, -6, 0, 1, 4, blood);
+      box(c, -7, 1, 3, 1, blood);
+    } else if (s.type === 'recon' || s.type === 'manpads') {
+      box(c, -7, -7, 1, 7, ink);
+      box(c, -7, -7, 1, 1, phase < 2 ? '#7cfff4' : sun);
+    } else if (s.type === 'engineer' || s.type === 'sapper') {
+      box(c, -7, 1, 4, 2, sun);
+      box(c, -6, 1, 1, 2, ink);
+    } else if (s.type === 'mg') {
+      for (let i = 0; i < 3; i++) box(c, -5 + i, i + 1, 1, 1, sun);
+    }
+    const head = () => headgear(c, s, -4 + (kneel ? 1 : 0), -8 + (low ? 1 : 0), rear);
+    if (!rear) head();
+    if (work && mode === 'plant') {
+      box(c, 3, 3, 8, 4, ink);
+      box(c, 4, 4, 6, 2, '#aa6445');
+      box(c, 8, 3, 1, 1, phase % 2 ? sun : blood);
+      line(c, 0, 0, 5 + phase, 3, 2, p.b);
+      box(c, 5 + phase, 2, 2, 2, material.f);
+    } else if (work) {
+      const down = phase === 1 || phase === 2;
+      const handle = mode === 'dig' ? '#b5804b' : '#a7c2c2';
+      line(c, 0, 0, down ? 9 : 5, down ? 4 : -6, 3, ink);
+      line(c, 0, 0, down ? 9 : 5, down ? 4 : -6, 1, handle);
+      box(c, down ? 8 : 4, down ? 3 : -7, 4, 3, '#354359');
+      if (down) box(c, 11, 2, 2, 2, mode === 'dig' ? '#a7643d' : sun);
+    } else if (mode === 'throw') {
+      const reach = limit(1 - (s.task.until - now) / .42);
+      line(c, 0, 0, -5 + reach * 13, -7 + 4 * reach, 3, p.a);
+      box(c, -6 + reach * 13, -8 + 4 * reach, 3, 2, material.f);
+    } else if (drone) {
+      box(c, 1, 0, 8, 5, ink);
+      box(c, 2, 1, 6, 3, '#376b75');
+      box(c, 2 + phase, 1, 1, 3, '#86ffce');
+      box(c, 1, 3, 2, 2, material.f);
+      box(c, 7, 2, 2, 2, material.f);
+    } else {
+      c.save();
+      const aim = reverse ? Math.atan2(Math.sin(angle), -Math.cos(angle)) : angle;
+      c.rotate(aim);
+      c.drawImage(weaponSprite(s, kind), -4, -5);
+      box(c, 0, 1, 5, 2, f[0]);
+      box(c, 0, 1, 2, 2, p.c);
+      box(c, 4, 1, 2, 2, material.f);
+      if (launcher && age < .16) {
+        box(c, -10, -1, 6, 3, '#fd7d34');
+        box(c, -8, 0, 5, 1, '#fff6af');
+      }
+      if (portrait && age < .18) box(c, 12, -1, 4, 3, '#ffdc61');
+      c.restore();
+    }
+    if (rear) head();
+    if (s.flashTimer > 0 && !portrait) box(c, -4, -6, 7, 3, '#fff4bc');
+    c.restore();
+  }
+
+  function vehicleProfile(s, recoil = 0) {
+    const { type, team } = s;
+    const p = uniforms[team], f = cloth[s.factionId || 'west'];
+    return cached('side:' + [type, team, s.factionId, recoil], c => {
+      const tank = ['abrams', 't90', 't62'].includes(type);
+      const truck = type === 'technical';
+      const wheels = truck ? [6, 27] : type === 'ifv' ? [5, 13, 21, 29] : [4, 9, 14, 19, 24, 29];
+      if (!truck && type !== 'ifv') {
+        box(c, 1, 15, 32, 6, ink);
+        box(c, 3, 20, 28, 2, ink);
+      }
+      for (const x of wheels) {
+        oval(c, x, 18, tank ? 2 : 3, 3, ink);
+        oval(c, x, 18, 2, 2, '#556775');
+        box(c, x, 18, 1, 1, '#b9c9bf');
+      }
+      box(c, 0, 10, 34, 6, ink);
+      box(c, 1, 11, 31, 4, f[1]);
+      box(c, 1, 11, 28, 1, f[3]);
+      box(c, 2, 13, 28, 2, p.b);
+      if (truck) {
+        box(c, 17, 5, 11, 9, ink);
+        box(c, 18, 6, 8, 7, p.b);
+        box(c, 20, 7, 7, 4, '#96e6f8');
+        box(c, 22, 7, 1, 4, ink);
+        box(c, 7, 3, 2, 8, ink);
+        box(c, 4, 3, 14, 2, ink);
+        box(c, 1, 8, 11, 2, f[0]);
+        return;
+      }
+      for (let x = 3; x < 30; x += 6) box(c, x, 12, 1, 3, f[0]);
+      box(c, 7, 1, 1, 10, ink);
+      box(c, 10, 4, 8, 2, ink);
+      if (type === 'abrams') {
+        box(c, 4, 5, 19, 6, ink); box(c, 5, 6, 17, 3, p.b);
+        box(c, 8, 5, 13, 1, p.c); box(c, 5, 7, 6, 2, f[2]);
+        box(c, 19, 7, 6, 3, ink);
+      } else if (type === 't90' || type === 't62') {
+        oval(c, 15, 8, 9, 4, ink); oval(c, 15, 8, 7, 3, f[1]);
+        box(c, 10, 7, 12, 2, p.b);
+        if (type === 't90') {
+          for (const x of [6, 11, 16, 21]) box(c, x, 6, 4, 2, p.c);
+          box(c, 16, 2, 5, 3, ink);
+        } else box(c, 1, 7, 5, 4, f[0]);
+      } else {
+        box(c, 3, 8, 25, 4, ink); box(c, 4, 9, 22, 2, p.b);
+        box(c, 13, 5, 10, 5, ink);
+        box(c, 14, 6, 6, 3, f[2]);
+        if (type === 'bmp') box(c, 12, 3, 13, 2, f[0]);
+      }
+      const end = (type === 'abrams' ? 46 : type === 't90' ? 44 : type === 't62' ? 42 : type === 'bmp' ? 39 : 34) - recoil;
+      box(c, 21, 6, end - 21, tank ? 3 : 2, ink);
+      box(c, 24, 6, end - 26, 1, '#bed1c3');
+      if (tank) box(c, end - 3, 5, 3, 4, ink);
+      if (type === 't62') box(c, 32 - recoil, 5, 3, 4, f[0]);
+      box(c, 12, 8, 4, 2, p.d);
+    }, 47, 22);
+  }
+
+  // Length in world units shared by the barrel, recoil, sight line and shot origin.
+  const barrels = { abrams: 38, t90: 36, t62: 34, bmp: 25, ifv: 20, technical: 18 };
+  function muzzle(type, kind, zoom) {
+    if (kind === 'flak') return 9;
+    if (barrels[type]) return barrels[type];
+    const pixels = ['sam', 'javelin'].includes(kind) ? 13 : kind === 'rocket' || type === 'mg' ? 16 :
+      ['medic', 'manpads', 'sapper', 'engineer', 'recon'].includes(type) ? 9 : 12;
+    return pixels * footScale(zoom);
+  }
+
+  function mount(c, s, kick) {
+    const { type, team } = s;
+    const tank = s.spec.isTank, p = uniforms[team], fabric = cloth[s.factionId || 'west'];
+    const size = tank ? 2 : 1.5;
+    c.save();
+    c.rotate(s.turretAngle ?? s.facing);
+    c.scale(size, size);
+    const end = barrels[type] / size - kick;
+    box(c, 1, -1, end - 1, tank ? 3 : 2, ink);
+    box(c, 4, -1, end - 5, 1, '#acbec3');
+    if (tank) box(c, end - 2, -1, 2, 3, ink);
+    if (type === 't62') box(c, end - 6, -1, 2, 3, fabric[1]);
+    if (type === 'abrams') {
+      box(c, -7, -4, 11, 9, ink); box(c, -6, -3, 10, 7, p.b);
+      box(c, -4, -4, 8, 1, p.c); box(c, 3, -2, 3, 5, ink);
+      box(c, -6, -2, 2, 5, fabric[2]);
+    } else if (tank) {
+      oval(c, 0, 0, 6, 5, ink);
+      oval(c, 0, 0, 5, 4, fabric[1]);
+      box(c, -4, -1, 9, 3, p.b);
+      if (type === 't90') {
+        for (const y of [-3, 0, 3]) box(c, 3, y - 1, 3, 2, p.c);
+        box(c, 2, 0, 3, 1, '#e95831');
+      }
+    } else {
+      box(c, -4, -3, 8, 7, ink); box(c, -3, -2, 6, 5, p.b);
+      if (type === 'bmp') box(c, -4, -4, 10, 2, fabric[2]);
+      if (type === 'technical') box(c, -4, -2, 3, 4, '#a56845');
+    }
+    box(c, -3, -2, 3, 3, p.a); box(c, -2, -2, 2, 1, p.d);
+    c.restore();
+  }
+
   const motion = new WeakMap();
   function unit(c, s, zoom, selected, now) {
     const prev = motion.get(s);
     const distance = prev ? Math.hypot(s.x - prev.x, s.y - prev.y) : 0;
     const phase = (prev?.phase || 0) + distance;
-    motion.set(s, { x: s.x, y: s.y, phase });
-    const step = Math.floor(phase / 5) % 2;
+    const lastMove = distance > .04 ? now : prev?.lastMove ?? -1;
+    motion.set(s, { x: s.x, y: s.y, phase, lastMove });
+    const moving = now - lastMove < .13;
+    const step = Math.floor(phase / (s.type === 'guerrilla' ? 3 : 4)) % 4;
+    const age = now - s.shot?.at;
     if (s.spec.role === 'vehicle') {
       const heavy = s.spec.isTank;
       const size = heavy ? 2.35 : s.type === 'technical' ? 1.52 : 1.88;
@@ -833,7 +1136,25 @@
       c.rotate(s.facing);
       c.scale(size, size);
       box(c, -10, -5, 23, 14, '#10182d77');
-      c.drawImage(chassis(s.team, s.type, step), -11, -7);
+      if (moving) {
+        for (const y of [-6, 6]) {
+          box(c, -15 - step, y, 4, 2, '#ffe3a588');
+          box(c, -13, y - 1, 3, 2, '#b68452b0');
+        }
+      }
+      c.drawImage(chassis(s.team, s.type, step % 2), -11, -7);
+      const kit = cloth[s.factionId || 'west'];
+      if (s.type === 'abrams') {
+        for (const y of [-5, 5]) for (let x = -7; x < 9; x += 4) box(c, x, y, 3, 1, kit[3]);
+      } else if (s.type === 't90') {
+        for (const y of [-5, 4]) for (let x = -6; x < 10; x += 3) box(c, x, y, 2, 2, kit[1]);
+      } else if (s.type === 't62') {
+        for (const y of [-4, 1]) box(c, -12, y, 3, 4, kit[1]);
+      } else if (s.type === 'ifv') {
+        box(c, 6, -3, 2, 7, '#9edcd4');
+      } else if (s.type === 'bmp') {
+        for (let i = 0; i < 3; i++) box(c, -9 + i * 2, -4, 1, 9, kit[2]);
+      }
       if (s.spec.armor && selected) {
         const r = heavy ? 13 : 12;
         box(c, r, -6, 1, 13, sun);
@@ -842,26 +1163,163 @@
       }
       if (s.flashTimer > 0) box(c, -10, -5, 20, 10, '#fff9c777');
       c.restore();
-      c.rotate(s.turretAngle ?? s.facing);
-      const barrel = heavy ? 2.1 : 1.37;
-      c.scale(barrel, barrel);
-      c.drawImage(turret(s.team, heavy), -5, -4);
+      const recovery = s.type === 't62' ? .42 : s.type === 't90' ? .32 : heavy ? .28 : .18;
+      const kick = age < recovery ? Math.round((heavy ? 4 : 2) * (1 - age / recovery)) : 0;
+      mount(c, s, kick);
+      if (s.aaShot && now - s.aaShot.at < .28) {
+        c.save(); c.rotate(s.aaShot.angle);
+        box(c, 0, -1, 10, 3, ink); box(c, 1, -1, 7, 1, '#abbfc2');
+        c.restore();
+      }
+      if (s.hp < s.maxHp * .35) {
+        const u = (now * 1.5 + s.slot) % 1;
+        puff(c, 2, -Math.cos(s.facing) * 14 + u * 9, -Math.sin(s.facing) * 14 - u * 24, 5 + u * 7, .8 * (1 - u), true);
+      }
     } else {
-      const prone = s.suppression >= 65;
       const scale = footScale(zoom);
       c.scale(scale, scale);
-      box(c, -5, 4, 11, 3, '#1e2d3e66');
-      const flip = Math.cos(s.facing) < 0 ? -1 : 1;
-      const mode = s.rescuerMode || (s.coverUntil > now && !prone ? 'cover' : '');
-      if (['crawl', 'drag', 'bandage', 'rope', 'stretcher', 'assist', 'cover'].includes(mode)) {
-        const frame = mode === 'rope' || mode === 'bandage' ? Math.floor(now * 6) % 2 : step;
-        c.scale(flip, 1);
+      const mode = s.rescuerMode;
+      oval(c, 0, 6, 7, 2, '#1e2d3e66');
+      if (['crawl', 'drag', 'bandage', 'rope', 'stretcher', 'assist'].includes(mode)) {
+        const frame = mode === 'rope' || mode === 'bandage' ? Math.floor(now * 6) % 2 : step % 2;
+        c.scale(Math.cos(s.facing) < 0 ? -1 : 1, 1);
         c.drawImage(rescuePose(s, mode, frame), -12, -10);
         return;
       }
-      c.scale(flip, prone ? .58 : 1);
-      c.drawImage(soldier(s.team, s.type, step, prone), -4, -8);
-      if (s.flashTimer > 0) box(c, -3, -8, 7, 3, '#fff4bc');
+      const shot = Arsenal.current(s, now);
+      infantry(c, s, now, step, moving, shot?.kind || Arsenal.mainKind(s), shot);
+    }
+  }
+
+  function infantryIcon(type, team, factionId) {
+    return cached('card:' + [type, team, factionId], c => {
+      const kind = ({ rpg: 'rocket', at: 'javelin', manpads: 'sam' })[type] || 'rifle';
+      c.translate(9, 10);
+      infantry(c, { type, team, factionId, facing: 0 }, 0, 0, false, kind, null, true);
+    }, 26, 19);
+  }
+
+  function portrait(c, s, now, kind) {
+    c.clearRect(0, 0, 60, 36);
+    const age = now - s.shot?.at;
+    c.save();
+    if (s.state !== 'alive') {
+      c.translate(30, 22);
+      c.scale(2, 2);
+      c.drawImage(fallen(s, s.state === 'dead' ? 4 : Math.floor(now * 3) % 3), -12, -9);
+    } else if (s.spec.role === 'vehicle') {
+      const k = age < .35 ? Math.ceil(4 * (1 - age / .35)) : 0;
+      c.drawImage(vehicleProfile(s, k), 3, 5, 53, 26);
+      if (k > 2) {
+        box(c, 51, 12, 7, 4, '#ff9139');
+        box(c, 50, 13, 5, 2, '#fff6b0');
+      }
+    } else {
+      c.translate(22, 19);
+      c.scale(2, 2);
+      infantry(c, s, now, 0, false, kind, Arsenal.current(s, now), true);
+    }
+    c.restore();
+  }
+
+  function sight(c, s, zoom, now) {
+    if (s.rescuerMode || s.state !== 'alive') return;
+    const shot = Arsenal.current(s, now);
+    const vehicle = s.spec.role === 'vehicle';
+    const start = muzzle(s.type, shot?.kind || Arsenal.mainKind(s), zoom) + 5;
+    const end = start + (vehicle ? 26 : 15);
+    const color = s.slewing ? '#f99f4b' : '#ffe284';
+    c.save();
+    c.rotate(vehicle ? s.turretAngle : shot?.angle ?? s.facing);
+    c.globalAlpha = .84;
+    for (let x = start; x < end - 3; x += 5) box(c, x, -1, 3, 2, '#fff3bb');
+    for (const sign of [-1, 1]) line(c, end - 4, sign * 4, end, 0, 2, color);
+    c.restore();
+  }
+
+  function missile(c, x, y, angle, scale = 1) {
+    c.save();
+    c.translate(x, y);
+    c.rotate(angle);
+    c.scale(scale, scale);
+    box(c, -15, -1, 10, 3, '#f6742d');
+    box(c, -11, 0, 6, 1, '#fff9b5');
+    box(c, -6, -3, 3, 7, ink);
+    box(c, -5, -2, 10, 5, ink);
+    box(c, -4, -1, 9, 3, '#d9e2d2');
+    box(c, 3, -1, 3, 3, '#e85335');
+    box(c, 6, 0, 1, 1, ink);
+    c.restore();
+  }
+
+  function flash(c, x, y, angle, strength) {
+    c.save();
+    c.translate(x, y);
+    c.rotate(angle);
+    c.scale(strength, strength);
+    box(c, -2, -2, 9, 5, '#fc792a');
+    box(c, 2, -4, 2, 9, '#ffce48');
+    box(c, 0, -1, 5, 3, '#fffde1');
+    box(c, 5, 0, 6, 1, '#fff4b0');
+    c.restore();
+  }
+
+  function tracer(c, tr, zoom) {
+    const age = tr.maxT - tr.t;
+    const len = Math.hypot(tr.x2 - tr.sx, tr.y2 - tr.sy);
+    const offset = Math.min(len * .78, muzzle(tr.type, tr.kind, zoom));
+    const x = tr.sx + Math.cos(tr.angle) * offset, y = tr.sy + Math.sin(tr.angle) * offset;
+    const count = tr.kind === 'burst' ? 3 : 1;
+    for (let i = 0; i < count; i++) {
+      const t = (age - i * .064) / .15;
+      if (t < 0 || t > 1) continue;
+      const u = Math.max(0, t - .19);
+      const dx = tr.x2 - x, dy = tr.y2 - y + i * 1.6;
+      c.save();
+      c.globalAlpha = limit((1 - t) * 4);
+      c.strokeStyle = '#ffe695';
+      c.lineWidth = tr.width + .75;
+      c.beginPath();
+      c.moveTo(x + dx * u, y + dy * u);
+      c.lineTo(x + dx * t, y + dy * t);
+      c.stroke();
+      box(c, x + dx * t, y + dy * t, 3, 2, '#fffada');
+      if (t < .47) flash(c, x, y, tr.angle, tr.type === 'mg' ? 1.12 : .82);
+      box(c, tr.sx + Math.sin(tr.angle) * 13 * t, tr.sy - 11 * Math.sin(t * Math.PI) - Math.cos(tr.angle) * 8 * t, 3, 2, sun);
+      c.restore();
+    }
+  }
+
+  // Visual arc only. The flight clock and the terminal hit use the same simulation event.
+  function projectile(c, r, zoom) {
+    const p = limit(r.t / r.dur);
+    const angle = launchAngle(r.kind, r.angle ?? Math.atan2(r.ty - r.sy, r.tx - r.sx));
+    const length = Math.hypot(r.tx - r.sx, r.ty - r.sy);
+    const start = Math.min(length * .68, muzzle(r.type, r.kind, zoom));
+    const x = r.sx + Math.cos(angle) * start, y = r.sy + Math.sin(angle) * start;
+    const dx = r.tx - x, dy = r.ty - y;
+    const rocket = ['sam', 'javelin', 'rocket'].includes(r.kind);
+    const height = Math.min(length * .37, ({ javelin: 68, rocket: 9, sam: 32, flak: 8 })[r.kind] || 0);
+    const point = t => [x + dx * t, y + dy * t - 4 * height * t * (1 - t)];
+    const [cx, cy] = point(p);
+    if (r.t < .095) flash(c, x, y, angle, rocket ? 1.15 : r.kind === 'ap' || r.kind === 'shell' ? 2 : 1);
+    if (rocket) {
+      for (let j = 9; j >= 1; j--) {
+        const t = p - j * .038;
+        if (t < 0) continue;
+        const [px, py] = point(t);
+        puff(c, j, px, py, 2 + j * .67, .7 - .065 * j);
+      }
+      missile(c, cx, cy, Math.atan2(dy - 4 * height * (1 - 2 * p), dx), r.kind === 'sam' ? .82 : 1);
+    } else {
+      const [px, py] = point(Math.max(0, p - .24));
+      c.save();
+      c.strokeStyle = '#ffbb4c';
+      c.lineWidth = r.kind === 'flak' ? 1.6 : 3;
+      c.beginPath(); c.moveTo(px, py); c.lineTo(cx, cy); c.stroke();
+      box(c, cx - 2, cy - 2, 5, 4, '#fffbd9');
+      c.restore();
+      if (r.kind !== 'flak') puff(c, 1, x, y - p * 8, 6 + p * 8, .55 * (1 - p));
     }
   }
 
@@ -1177,17 +1635,21 @@
     crater(c, cr) { crater(c, cr); }
     effects(c, game) { effects(c, game, this.airborne); }
     truck(c, team) { c.drawImage(chassis(team, 'supply', 0), -15, -10, 31, 21); }
-    copyIcon(type, team) {
-      const icon = this.icon(type, team);
+    projectile(c, r, zoom) { projectile(c, r, zoom); }
+    missile(c, x, y, angle) { missile(c, x, y, angle, 1.35); }
+    tracer(c, tr, zoom) { tracer(c, tr, zoom); }
+    sight(c, s, zoom, now) { sight(c, s, zoom, now); }
+    portrait(c, s, now, kind) { portrait(c, s, now, kind); }
+    copyIcon(type, team, factionId) {
+      const icon = this.icon(type, team, factionId);
       const copy = icon.cloneNode();
       copy.getContext('2d').drawImage(icon, 0, 0);
       copy.setAttribute('aria-hidden', 'true');
       return copy;
     }
 
-    icon(type, team) {
-      return ['abrams', 't90', 't62', 'bmp', 'ifv'].includes(type) ? tankProfile(team)
-        : type === 'technical' ? chassis(team, type, 0) : soldier(team, type);
+    icon(type, team, factionId = 'west') {
+      return barrels[type] ? vehicleProfile({ team, type, factionId }) : infantryIcon(type, team, factionId);
     }
   }
 

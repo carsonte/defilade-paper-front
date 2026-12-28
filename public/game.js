@@ -1864,6 +1864,7 @@
           // Rebel sapper drops hidden IED right on that enemy road edge!
           if (sq.spec.role === 'sapper' && sq.iedsLeft > 0 && g.supply[this.team] >= 25 && dist(c.x, c.y, raidTarget.x, raidTarget.y) < 62 && g.ieds.filter((i) => i.team === this.team).length < 4) {
             sq.iedsLeft--;
+            for (const sapper of g.getAliveSoldiers(sq)) sapper.task = { mode: 'plant', until: g.elapsed + 1.2 };
             g.supply[this.team] -= 25;
             g.ieds.push({ id: g.nextId++, team: this.team, x: raidTarget.x + rand(-10, 10), y: raidTarget.y + rand(-10, 10), detected: false });
           }
@@ -2239,6 +2240,7 @@
       try { savedStyle = localStorage.getItem('defilade_style'); } catch {}
       const preferred = urlStyle === 'pixel' || urlStyle === 'paper' ? urlStyle : savedStyle;
       this.setMapStyle(preferred || document.documentElement.dataset.defaultStyle, false);
+      this.unitPanel = new Arsenal.UnitPanel(this, FACTIONS);
       this.resetWorld();
       this.bindUI();
       this.bindInput();
@@ -2358,6 +2360,7 @@
       this.fpvDrones = [];
       this.airStrikes = [];
       this.aaMissiles = [];
+      this.rounds = [];
       this.ieds = [];
       this.tunnels = [];
       this.smokes = [];
@@ -2922,13 +2925,15 @@
     // --- Squad Spawning & Orders ---
     spawnSquad(team, type, x, y) {
       const spec = UNIT_SPECS[type];
+      const facId = team === BLUE ? this.playerFactionId : this.enemyFactionId;
+      const designation = FACTIONS[facId]?.roster.find(item => item.type === type)?.name || spec.name;
       const sameCount = this.squads.filter((s) => s.team === team && s.type === type).length + 1;
       const squad = {
         id: this.nextId++,
         team,
         type,
         spec,
-        label: `${spec.name}${sameCount > 1 ? sameCount : ''}`,
+        label: `${designation}${sameCount > 1 ? sameCount : ''}`,
         anchorX: clamp(x, 60, WORLD_W - 60),
         anchorY: clamp(y, 60, WORLD_H - 60),
         waypoints: [],
@@ -2962,7 +2967,6 @@
         tunnelCd: 0
       };
 
-      const facId = team === BLUE ? this.playerFactionId : this.enemyFactionId;
       for (let i = 0; i < spec.count; i++) {
         const ang = (i / Math.max(1, spec.count)) * Math.PI * 2;
         const spread = spec.count === 1 ? 0 : 18;
@@ -2974,6 +2978,7 @@
           type,
           spec,
           slot: i,
+          factionId: facId,
           name: ident.name,
           rank: ident.rank,
           fullName: ident.fullName,
@@ -3313,6 +3318,9 @@
       }
       const c = this.getSquadCenter(sq);
       sq.droneStock--;
+      for (const operator of this.getAliveSoldiers(sq)) {
+        operator.task = { mode: 'drone', until: this.elapsed + 2.4 };
+      }
       sq.droneCd = sq.spec.droneCd;
       if (sq.team === BLUE) this.sfx.play('drone', c);
       this.reconDrones.push({
@@ -3346,6 +3354,9 @@
       }
       const c = this.getSquadCenter(sq);
       sq.droneStock--;
+      for (const operator of this.getAliveSoldiers(sq)) {
+        operator.task = { mode: 'drone', until: this.elapsed + 2.4 };
+      }
       sq.droneCd = Math.max(8, sq.spec.droneCd - 2);
       if (sq.team === BLUE) this.sfx.play('drone', c);
       this.fpvDrones.push({
@@ -3490,6 +3501,7 @@
       if (this.running && !this.textMode) {
         if (this.sheetOpen) this.renderReinforceSheet();
         this.renderRoster();
+        this.renderHud();
         this.render();
         this.renderMinimap();
       }
@@ -4478,7 +4490,11 @@
               </div>
               <span class="unit-card-desc">${item.desc}</span>`;
             if (this.pixel && !this.textMode && this.iconMode !== 'nato') {
-              btn.querySelector('.unit-card-icon').replaceChildren(this.pixel.copyIcon(item.type, BLUE));
+              btn.querySelector('.unit-card-icon').replaceChildren(this.pixel.copyIcon(item.type, BLUE, this.playerFactionId));
+              const card = document.createElement('span');
+              card.className = 'unit-card-armament';
+              card.textContent = Arsenal.summary(item.type, this.playerFactionId, UNIT_SPECS[item.type]);
+              btn.appendChild(card);
             }
             btn.addEventListener('click', () => this.buyUnit(item));
             box.appendChild(btn);
@@ -4876,7 +4892,7 @@
     // --- Local Browser Save / Load System ---
     serializeState() {
       return {
-        version: '1.7.1',
+        version: '1.8.0',
         hqAssault: { ...(this.hqAssault || { blue: 0, red: 0 }) },
         coordinatedOps: Object.fromEntries([BLUE, RED].map((team) => {
           const op = this.coordinatedOps[team];
@@ -4938,6 +4954,9 @@
         soldiers: this.soldiers.map((s) => {
           const { spec, ...rest } = s;
           if (s.blast) rest.blast = { ...s.blast };
+          if (s.shot) rest.shot = { ...s.shot };
+          if (s.aaShot) rest.aaShot = { ...s.aaShot };
+          if (s.task) rest.task = { ...s.task };
           if (s.bloodTrail) rest.bloodTrail = s.bloodTrail.map(drop => ({ ...drop }));
           return rest;
         }),
@@ -4947,6 +4966,7 @@
         reconDrones: this.reconDrones.map((d) => ({ ...d })),
         fpvDrones: this.fpvDrones.map((d) => ({ ...d })),
         airStrikes: this.airStrikes.map((a) => ({ ...a })),
+        rounds: this.rounds.map(r => ({ ...r })),
         aaMissiles: this.aaMissiles.map((m) => ({ ...m })),
         ieds: this.ieds.map((m) => ({ ...m })),
         tunnels: this.tunnels.map((t) => ({ ...t })),
@@ -5138,6 +5158,7 @@
           repositionTarget: null,
           repositionTimer: 0,
           ...s,
+          factionId: facId,
           turretAngle: s.turretAngle !== undefined ? s.turretAngle : (s.facing || 0),
           name: s.name || fallbackId.name,
           rank: s.rank ?? fallbackId.rank,
@@ -5161,6 +5182,7 @@
       this.reconDrones = (data.reconDrones || []).map((d) => ({ ...d }));
       this.fpvDrones = (data.fpvDrones || []).map((d) => ({ ...d }));
       this.airStrikes = (data.airStrikes || []).map((a) => ({ ...a }));
+      this.rounds = (data.rounds || []).map(r => ({ ...r }));
       this.aaMissiles = (data.aaMissiles || []).map((m) => ({ ...m }));
       this.ieds = (data.ieds || []).map((m) => ({ ...m }));
       this.tunnels = (data.tunnels || []).map((t) => ({ team: BLUE, ...t }));
@@ -5696,6 +5718,10 @@
         return;
       }
       this.supply.blue -= 25;
+      for (const s of this.soldiers) {
+        if (s.team === BLUE && s.type === 'sapper' && !s.embarked && s.state === 'alive' &&
+            dist(s.x, s.y, wx, wy) < 65) s.task = { mode: 'plant', until: this.elapsed + 1.2 };
+      }
       this.ieds.push({ id: this.nextId++, team: BLUE, x: clamp(wx, 80, WORLD_W - 80), y: clamp(wy, 80, WORLD_H - 80), detected: false });
       this.emitFactionRadio('soldier', '爆破工兵', 'ied');
       this.sfx.play('pencil');
@@ -5903,6 +5929,7 @@
       this.updateAirStrikes(dt);
       this.updateAntiAir(dt);
       this.updateAaMissiles(dt);
+      this.updateRounds(dt);
       this.updateIEDs(dt);
       this.updatePendingDialogues(dt);
 
@@ -6532,9 +6559,22 @@
       }
     }
 
+    launchAirDefense(s, tx, ty, target) {
+      const kind = s.spec.role === 'aa' ? 'sam' : 'flak';
+      const angle = angleTo(s.x, s.y, tx, ty);
+      s.aaShot = { kind, angle, at: this.elapsed };
+      if (kind === 'sam') {
+        s.facing = angle;
+        s.shot = s.aaShot;
+      }
+      this.aaMissiles.push({ ...target, kind, angle, team: s.team, shooter: s.id, type: s.type,
+        sx: s.x, sy: s.y, tx, ty });
+    }
+
     updateAntiAir(dt) {
       for (const s of this.soldiers) {
-        if (s.state !== 'alive' || s.embarked || !s.spec.aaRange) continue;
+        if (s.state !== 'alive' || s.embarked || s.blast || this.elapsed < s.landedAt + .48 ||
+            s.rescueTargetId || !s.spec.aaRange) continue;
         s.aaTimer -= dt;
         if (s.aaTimer > 0) continue;
 
@@ -6547,10 +6587,7 @@
           s.aaTimer = s.spec.aaCooldown || 2.5;
           if (sq) sq.ammo = Math.max(0, sq.ammo - 2.5);
           if (s.team === BLUE) this.sfx.play(s.spec.role === 'aa' ? 'rocket' : 'burst', s);
-          this.aaMissiles.push({
-            team: s.team,
-            kind: s.spec.role === 'aa' ? 'sam' : 'flak',
-            sx: s.x, sy: s.y, tx: fpv.x, ty: fpv.y,
+          this.launchAirDefense(s, fpv.x, fpv.y, {
             targetKind: 'fpv', targetId: fpv.id,
             hit: Math.random() < (s.spec.aaChance || 0.35),
             t: 0, dur: 0.28
@@ -6574,10 +6611,7 @@
           }
           const ax = st.kind === 'cas' ? (st.sx + st.ex) / 2 : st.x;
           const ay = st.kind === 'cas' ? (st.sy + st.ey) / 2 : st.y;
-          this.aaMissiles.push({
-            team: s.team,
-            kind: s.spec.role === 'aa' ? 'sam' : 'flak',
-            sx: s.x, sy: s.y, tx: ax, ty: ay,
+          this.launchAirDefense(s, ax, ay, {
             targetKind: 'air', targetId: st.id,
             hit: Math.random() < (s.spec.aaChance || 0.3),
             t: 0, dur: 0.36
@@ -6586,10 +6620,47 @@
       }
     }
 
+    // A shell in flight survives save/load and the loss of its shooter. Spend ammo
+    // once on release, then resolve the original attack once on arrival.
+    launchRound(s, foe, anti, angle, blast, suppression = 28) {
+      const kind = anti ? Arsenal.anti(s) : Arsenal.primary(s);
+      s.shot = { kind, angle, at: this.elapsed };
+      const speed = kind === 'javelin' ? 310 : kind === 'rocket' ? 410 : 950;
+      this.rounds.push({
+        shooter: s.id, target: foe.id, team: s.team, type: s.type, kind, angle, anti, blast, suppression,
+        sx: s.x, sy: s.y, tx: foe.x, ty: foe.y, t: 0,
+        dur: clamp(dist(s.x, s.y, foe.x, foe.y) / speed, .12, .86)
+      });
+    }
+
+    updateRounds(dt) {
+      for (let i = this.rounds.length - 1; i >= 0; i--) {
+        const r = this.rounds[i];
+        r.t += dt;
+        const target = this.soldiers.find(o => o.id === r.target && !o.embarked && o.state !== 'dead');
+        if (target) { r.tx = target.x; r.ty = target.y; }
+        if (r.t < r.dur) continue;
+        this.rounds.splice(i, 1);
+        const shooter = this.soldiers.find(o => o.id === r.shooter);
+        const spec = UNIT_SPECS[r.type];
+        if (!spec) continue;
+        if (target) this.applyDamage(target, r.anti ? spec.atDmg : spec.dmg, r.suppression, true,
+          r.sx, r.sy, !!spec.topAttack, shooter);
+        if (r.blast && spec.heBlast) {
+          this.explode(r.tx, r.ty, spec.heBlast * (r.anti ? .75 : 1), r.anti ? 20 : spec.isTank ? 36 : 26, r.team);
+        }
+        if (r.anti) this.particles.push({ x: r.tx, y: r.ty, r: 4, maxR: 28, color: COLORS.rust, t: .35, maxT: .35, ring: false });
+      }
+    }
+
     updateAaMissiles(dt) {
       for (let i = this.aaMissiles.length - 1; i >= 0; i--) {
         const m = this.aaMissiles[i];
         m.t += dt;
+        if (m.targetKind === 'fpv' && m.hit) {
+          const drone = this.fpvDrones.find(d => d.id === m.targetId);
+          if (drone) { m.tx = drone.x; m.ty = drone.y; }
+        }
         if (m.t < m.dur) continue;
 
         if (m.targetKind === 'fpv') {
@@ -7137,6 +7208,7 @@
             s.y += Math.sin(a) * s.spec.speed * em * dt;
             return;
           }
+          s.task = { mode: 'defuse', until: this.elapsed + .18 };
           s.defuseProg += dt;
           if (s.defuseProg >= 2.5) {
             s.defuseProg = 0;
@@ -7166,6 +7238,8 @@
             s.y += Math.sin(a) * s.spec.speed * em * dt;
             s.facing = a;
           } else {
+            s.facing = angleTo(s.x, s.y, veh.x, veh.y);
+            s.task = { mode: 'repair', until: this.elapsed + .18 };
             veh.hp = Math.min(veh.maxHp, veh.hp + 28 * dt);
             s.repairTimer = (s.repairTimer || 0) - dt;
             if (s.repairTimer <= 0) {
@@ -7355,8 +7429,14 @@
       const movingToDig = sq.order === 'dig_foxhole' && dist(s.x, s.y, sq.anchorX, sq.anchorY) > 28;
       const movingToBuild = sq.order === 'build_bunker' && sq.bunkerTarget && dist(s.x, s.y, sq.bunkerTarget.x, sq.bunkerTarget.y) > 28;
       const dDest = dist(s.x, s.y, destX, destY);
+      if ((sq.order === 'dig_foxhole' && !movingToDig) || (sq.order === 'build_bunker' && !movingToBuild)) {
+        s.task = { mode: sq.order === 'build_bunker' ? 'build' : 'dig', until: this.elapsed + .18 };
+      }
 
-      if (s.spec.role === 'vehicle') {
+      const vehicle = s.spec.role === 'vehicle';
+      const range = s.spec.range * (this.getElevation(s.x, s.y) >= 124 ? 1.1 : 1) * (this.isSoldierInBunker(s) ? 1.08 : 1);
+      let gunTarget = null;
+      if (vehicle) {
         if (s.turretAngle === undefined) s.turretAngle = s.facing;
         const hullTurnRate = s.spec.isTank ? 1.55 : (s.spec.armor ? 2.15 : 2.85);
         const isTracked = s.spec.isTank || s.type === 'bmp';
@@ -7393,34 +7473,27 @@
         }
 
         // Armor hull threat alignment ONLY when stopped (never causes sideways drift while moving)
-        let bestArmorThreat = null, bestPrio = -1;
-        if (s.spec.armor) {
-          for (const e of this.soldiers) {
-            if (e.team === s.team || e.state !== 'alive' || e.embarked) continue;
-            const de = dist(s.x, s.y, e.x, e.y);
-            if (de > (s.spec.range || 260) + 40) continue;
-            const prio = e.spec.isTank ? 120 : ((e.spec.role === 'at' || e.type === 'rpg') ? 95 : (e.spec.armor ? 70 : 20));
-            const sc = prio - de * 0.1;
-            if (sc > bestPrio) { bestPrio = sc; bestArmorThreat = e; }
-          }
-          if (!vehMoved && dDest <= 8 && bestArmorThreat && this.hasLineOfSight(s.x, s.y, bestArmorThreat.x, bestArmorThreat.y)) {
-            const desired = angleTo(s.x, s.y, bestArmorThreat.x, bestArmorThreat.y);
-            const hDiff = normalizeAngleDiff(desired, s.facing);
-            s.facing += clamp(hDiff, -hullTurnRate * dt, hullTurnRate * dt);
-            if (bestArmorThreat.spec.isTank || bestArmorThreat.spec.role === 'at') {
-              this.setThought(s, '正面对敌', 1.6);
-            }
-          }
+        let bestPrio = -Infinity;
+        for (const e of this.soldiers) {
+          if (e.team === s.team || e.state !== 'alive' || e.embarked) continue;
+          const d = dist(s.x, s.y, e.x, e.y);
+          if (d > range || !this.hasLineOfSight(s.x, s.y, e.x, e.y)) continue;
+          const priority = s.spec.armor ? (e.spec.isTank ? 120 : e.spec.role === 'at' ? 95 : e.spec.armor ? 70 : 20) : 0;
+          const score = priority - d * .1;
+          if (score > bestPrio) { bestPrio = score; gunTarget = e; }
         }
-
-        // Independent turret rotation toward highest-priority threat with LOS, else align back to hull facing
+        if (s.spec.armor && !vehMoved && dDest <= 8 && gunTarget) {
+          const desired = angleTo(s.x, s.y, gunTarget.x, gunTarget.y);
+          s.facing += clamp(normalizeAngleDiff(desired, s.facing), -hullTurnRate * dt, hullTurnRate * dt);
+          if (gunTarget.spec.isTank || gunTarget.spec.role === 'at') this.setThought(s, '正面对敌', 1.6);
+        }
         const turretRate = s.spec.isTank ? 2.25 : (s.spec.armor ? 3.1 : 3.6);
-        const turretTarget = (bestArmorThreat && this.hasLineOfSight(s.x, s.y, bestArmorThreat.x, bestArmorThreat.y))
-          ? bestArmorThreat
-          : (foeThreat && this.hasLineOfSight(s.x, s.y, foeThreat.x, foeThreat.y) ? foeThreat : null);
+        const turretTarget = gunTarget || (foeThreat && this.hasLineOfSight(s.x, s.y, foeThreat.x, foeThreat.y) ? foeThreat : null);
         const desiredTurret = turretTarget ? angleTo(s.x, s.y, turretTarget.x, turretTarget.y) : s.facing;
         const tDiff = normalizeAngleDiff(desiredTurret, s.turretAngle);
         s.turretAngle += clamp(tDiff, -turretRate * dt, turretRate * dt);
+        s.slewing = !!gunTarget && angleDiff(desiredTurret, s.turretAngle) > .055;
+        if (gunTarget && !s.slewing) s.turretAngle = desiredTurret;
       } else {
         if (!holdForOverwatch && s.repositionTimer <= 0 && (sq.order !== 'dig_foxhole' || movingToDig) && (sq.order !== 'build_bunker' || movingToBuild)) {
           const speedMult = s.suppression >= 65 ? 0.58 : 1.0;
@@ -7474,12 +7547,12 @@
         this.speakSoldier(s, 'last_mag', { tone: 'alert', cooldown: 18 });
       }
 
-      const elevRangeBonus = this.getElevation(s.x, s.y) >= 124 ? 1.1 : 1.0;
-      const bunkerRangeBonus = this.isSoldierInBunker(s) ? 1.08 : 1.0;
-      const foe = this.findNearestEnemySoldier(s.x, s.y, s.team, s.spec.range * elevRangeBonus * bunkerRangeBonus);
+      const foe = vehicle ? gunTarget : this.findNearestEnemySoldier(s.x, s.y, s.team, range);
       if (foe && this.hasLineOfSight(s.x, s.y, foe.x, foe.y)) {
+        if (vehicle && s.slewing) return;
+        if (s.type === 'manpads' && s.shot?.kind === 'sam' && this.elapsed - s.shot.at < .42) return;
         s.lastCombatTime = this.elapsed;
-        if (!s.spec.armor) s.facing = angleTo(s.x, s.y, foe.x, foe.y);
+        if (!vehicle) s.facing = angleTo(s.x, s.y, foe.x, foe.y);
         const dFoe = dist(s.x, s.y, foe.x, foe.y);
         if (foe.spec.isTank && s.team === BLUE) {
           if (this.speakSoldier(s, 'tank_spotted', { tone: 'alert', cooldown: 22 })) {
@@ -7490,6 +7563,7 @@
         // Auto-grenade vs covered enemies
         if (!s.spec.armor && sq.grenadesLeft > 0 && s.grenadeTimer <= 0 && dFoe >= 40 && dFoe <= 155 && foe.coverProtected) {
           sq.grenadesLeft--; s.grenadeTimer = 7.5;
+          s.task = { mode: 'throw', until: this.elapsed + .42 };
           this.setThought(s, '投雷!', 1.5);
           this.grenades.push({ team: s.team, sx: s.x, sy: s.y, tx: foe.x + rand(-10, 10), ty: foe.y + rand(-10, 10), t: 0, dur: 1.15 });
         }
@@ -7497,14 +7571,14 @@
 
         // Anti-armor rocket / ATGM (top-attack for Javelin) / Tank AP shell
         const fireAng = s.spec.role === 'vehicle' ? (s.turretAngle ?? s.facing) : s.facing;
-        if (s.spec.atDmg && foe.spec.armor && s.atTimer <= 0) {
+        if (s.task?.mode === 'throw' && this.elapsed < s.task.until) return;
+        if (s.spec.atDmg && foe.spec.armor && s.atTimer <= 0 && (!s.spec.isTank || s.fireTimer <= 0)) {
           s.atTimer = s.spec.atCooldown || 4.0;
           sq.ammo = Math.max(0, sq.ammo - (s.spec.isTank ? 9 : 4.5));
-          this.applyDamage(foe, s.spec.atDmg, 28, true, s.x, s.y, !!s.spec.topAttack, s);
+          // AP and HE share the tank's main gun. Infantry switch back to a sidearm after launch.
+          s.fireTimer = Math.max(s.fireTimer, s.spec.isTank ? s.spec.fireRate : .55);
+          this.launchRound(s, foe, true, fireAng, !!s.spec.isTank);
           this.setThought(s, '反甲!', 1.4);
-          if (s.spec.isTank && s.spec.heBlast) this.explode(foe.x, foe.y, s.spec.heBlast * 0.75, 20, s.team);
-          this.tracers.push({ x1: s.x + Math.cos(fireAng) * 14, y1: s.y + Math.sin(fireAng) * 14, x2: foe.x, y2: foe.y, color: s.spec.topAttack ? COLORS.blue : COLORS.rust, width: s.spec.isTank ? 2.8 : 2.3, t: 0.22, maxT: 0.22 });
-          this.particles.push({ x: foe.x, y: foe.y, r: 4, maxR: 28, color: COLORS.rust, t: 0.35, maxT: 0.35, ring: false });
           if (s.team === RED) this.emitSoundRipple(s.x, s.y, 62, COLORS.rust);
           this.sfx.fire(s, true);
           return;
@@ -7523,16 +7597,20 @@
             this.setThought(s, '压制', 1.4);
           }
 
-          const muzzleOff = s.spec.isTank ? 20 : (s.spec.role === 'vehicle' ? 14 : 7);
-          this.tracers.push({
-            x1: s.x + Math.cos(fireAng) * muzzleOff, y1: s.y + Math.sin(fireAng) * muzzleOff,
-            x2: foe.x + rand(-5, 5), y2: foe.y + rand(-5, 5),
-            color: s.team === BLUE ? '#2b5f94' : '#b53328',
-            width: s.spec.isTank ? 2.5 : (s.spec.armor ? 1.8 : 1.0), t: 0.14, maxT: 0.14
-          });
-          this.applyDamage(foe, s.spec.dmg, supOut, !!s.spec.armor, s.x, s.y, false, s);
-          if (s.spec.heBlast && Math.random() < (s.spec.isTank ? 0.78 : 0.35)) {
-            this.explode(foe.x, foe.y, s.spec.heBlast, s.spec.isTank ? 36 : 26, s.team);
+          const blast = !!s.spec.heBlast && Math.random() < (s.spec.isTank ? .78 : .35);
+          if (s.spec.isTank || s.type === 'bmp') {
+            this.launchRound(s, foe, false, fireAng, blast, supOut);
+          } else {
+            const kind = Arsenal.primary(s);
+            s.shot = { kind, angle: fireAng, at: this.elapsed };
+            this.tracers.push({
+              sx: s.x, sy: s.y, kind, angle: fireAng, team: s.team, shooter: s.id, type: s.type,
+              x1: s.x + Math.cos(fireAng) * (vehicle ? 14 : 7), y1: s.y + Math.sin(fireAng) * (vehicle ? 14 : 7),
+              x2: foe.x + rand(-3, 3), y2: foe.y + rand(-3, 3),
+              color: s.team === BLUE ? '#2b5f94' : '#b53328', width: vehicle ? 1.8 : 1,
+              t: kind === 'burst' ? .28 : .16, maxT: kind === 'burst' ? .28 : .16
+            });
+            this.applyDamage(foe, s.spec.dmg, supOut, !!s.spec.armor, s.x, s.y, false, s);
           }
           if (s.team === RED) this.emitSoundRipple(s.x, s.y, s.spec.armor ? 56 : 34, COLORS.red);
           this.sfx.fire(s, false, foe);
@@ -8235,6 +8313,18 @@
       this.drawFpvDrones(ctx);
       this.drawAirStrikes(ctx);
       this.drawAaMissiles(ctx);
+      for (const r of this.rounds) {
+        if (!this.visibleShot(r)) continue;
+        if (this.pixel) this.pixel.projectile(ctx, r, this.cam.zoom);
+        else {
+          const t = r.t / r.dur, a = Math.max(0, t - .22);
+          ctx.save();
+          ctx.strokeStyle = r.kind === 'javelin' ? COLORS.blue : COLORS.rust;
+          ctx.lineWidth = 2.5;
+          ctx.beginPath(); ctx.moveTo(lerp(r.sx, r.tx, a), lerp(r.sy, r.ty, a));
+          ctx.lineTo(lerp(r.sx, r.tx, t), lerp(r.sy, r.ty, t)); ctx.stroke(); ctx.restore();
+        }
+      }
       this.drawCombatObjects(ctx);
       this.drawEffects(ctx);
       if (this.pixel) this.drawSquadNatoOverlays(ctx);
@@ -9055,7 +9145,10 @@
           ctx.restore(); continue;
         }
 
-        if (this.pixel) this.pixel.unit(ctx, s, this.cam.zoom, isSel, this.elapsed);
+        if (this.pixel) {
+          if (isSel && this.unitPanel.focus === s && !s.embarked) this.pixel.sight(ctx, s, this.cam.zoom, this.elapsed);
+          this.pixel.unit(ctx, s, this.cam.zoom, isSel, this.elapsed);
+        }
         else this.drawPaperUnit(ctx, s, col, isSel);
         ctx.restore();
 
@@ -9342,7 +9435,7 @@
 
         // Left vector icon (22×14px)
         if (this.pixel && this.iconMode !== 'nato') {
-          const icon = this.pixel.icon(sq.type, sq.team);
+          const icon = this.pixel.icon(sq.type, sq.team, sq.team === BLUE ? this.playerFactionId : this.enemyFactionId);
           const scale = Math.min(23 / icon.width, 18 / icon.height);
           ctx.drawImage(icon, x0 + 7, -icon.height * scale / 2, icon.width * scale, icon.height * scale);
         } else {
@@ -9550,14 +9643,23 @@
             ctx.fillText('导弹来袭!', mx, my - 10);
           }
           ctx.fillStyle = COLORS.ink;
-          ctx.beginPath(); ctx.arc(mx, my, 5, 0, Math.PI * 2); ctx.fill();
+          if (this.pixel) this.pixel.missile(ctx, mx, my, Math.atan2(st.y - st.fromY - 140 * Math.PI * Math.cos(frac * Math.PI), st.x - st.fromX));
+          else { ctx.beginPath(); ctx.arc(mx, my, 5, 0, Math.PI * 2); ctx.fill(); }
           ctx.restore();
         }
       }
     }
 
+    visibleShot(r) {
+      if (r.team !== RED || (this.cmdViewMode !== 'off' && this.spectateNoFog)) return true;
+      const shooter = this.soldiers.find(s => s.id === r.shooter);
+      return shooter && this.isSoldierSpottedByTeam(shooter, BLUE);
+    }
+
     drawAaMissiles(ctx) {
       for (const m of this.aaMissiles) {
+        if (m.shooter && !this.visibleShot(m)) continue;
+        if (this.pixel) { this.pixel.projectile(ctx, m, this.cam.zoom); continue; }
         const p = clamp(m.t / m.dur, 0, 1);
         const cx = lerp(m.sx, m.tx, p), cy = lerp(m.sy, m.ty, p);
         ctx.save();
@@ -9615,6 +9717,8 @@
 
     drawEffects(ctx) {
       for (const tr of this.tracers) {
+        if (tr.shooter && !this.visibleShot(tr)) continue;
+        if (this.pixel && tr.kind) { this.pixel.tracer(ctx, tr, this.cam.zoom); continue; }
         ctx.save(); ctx.globalAlpha = clamp(tr.t / tr.maxT, 0, 1);
         ctx.strokeStyle = this.pixel ? '#fff0a3' : tr.color;
         ctx.lineWidth = this.pixel ? tr.width + 1 : tr.width;
@@ -10016,6 +10120,7 @@
       const chip = document.getElementById('selection-chip');
       const sel = this.squads.find((s) => s.id === this.selectedSquadId && !s.dead);
       const extraEl = document.getElementById('sel-extra');
+      this.unitPanel.update(sel);
       if (sel && this.running) {
         chip.classList.remove('hidden');
         document.getElementById('sel-name').textContent = sel.label;
@@ -10136,11 +10241,11 @@
 
         // Cache SVG icon by mode:droneMode:type to avoid unnecessary DOM thrashing
         const iconEl = btn.querySelector('.sq-icon');
-        const sig = `${!!this.pixel}:${this.iconMode}:${sq.droneMode}:${sq.type}`;
+        const sig = `${this.playerFactionId}:${!!this.pixel}:${this.iconMode}:${sq.droneMode}:${sq.type}`;
         if (iconEl.dataset.iconSig !== sig) {
           iconEl.dataset.iconSig = sig;
           if (this.pixel && this.iconMode !== 'nato') {
-            iconEl.replaceChildren(this.pixel.copyIcon(sq.type, sq.team));
+            iconEl.replaceChildren(this.pixel.copyIcon(sq.type, sq.team, this.playerFactionId));
           } else {
             iconEl.innerHTML = getUnitSvg(sq.type, this.iconMode, sq.droneMode, '#f8f5ec');
           }
@@ -10234,7 +10339,7 @@
         btn.classList.toggle('active', this.textMode);
       }
       if (typeof document !== 'undefined') {
-        document.title = this.textMode ? '项目进度备忘 · 实时同步' : 'Defilade · 纸上战线 v1.7.1';
+        document.title = this.textMode ? '项目进度备忘 · 实时同步' : 'Defilade · 纸上战线 v1.8.0';
       }
       this.renderLaneRoute();
       const cmdOpen = this.cmdViewMode !== 'off';
