@@ -25,13 +25,13 @@
     return s.type === 'at' ? 'javelin' : ['rpg', 'technical'].includes(s.type) ? 'rocket' : 'ap';
   }
   function weapon(s, kind) {
-    if (kind === 'sam') return ['毒刺防空弹', '针式防空弹', '便携防空弹'][factions[s.factionId]];
+    if (kind === 'sam') return ['毒刺防空弹', '针式防空弹', '便携防空弹'][factions[s.factionId] ?? 0];
     if (kind === 'flak') return '车载防空';
     if (kind === 'javelin') return '标枪导弹';
     if (kind === 'rocket') return 'RPG 火箭弹';
     if (kind === 'ap') return '穿甲弹';
     const w = weapons[s.type];
-    return Array.isArray(w) ? w[factions[s.factionId]] : w;
+    return Array.isArray(w) ? w[factions[s.factionId] ?? 0] : w;
   }
   function mainKind(s) {
     if (s.type === 'manpads') return 'sam';
@@ -153,12 +153,12 @@
         (a.shot?.at ?? -1) > (best?.shot?.at ?? -1) ? a : best, actors[0]);
       this.focus = s || null;
       if (!s) return;
-      const fac = this.definitions[s.factionId];
+      const fac = this.definitions[s.factionId] || this.definitions.west;
       const vehicle = s.spec.role === 'vehicle';
       const title = unitNames[s.type] || fac.roster.find(r => r.type === s.type)?.name || s.spec.name;
       const shot = current(s, now);
       const kind = shot?.kind || mainKind(s);
-      const angle = vehicle && kind !== 'flak' ? s.turretAngle : shot?.angle ?? s.facing;
+      const angle = vehicle && kind !== 'flak' ? (s.turretAngle ?? s.facing) : (shot?.angle ?? s.facing);
       const condition = status(s, sq, now, kind);
       const ammo = Math.max(0, Math.min(sq.ammo, 100));
       const power = airborne(kind) ? Math.round(s.spec.aaChance * 100) + '%' :
@@ -200,7 +200,7 @@
         values.forEach((v, j) => { if (row.children[j].textContent !== v) row.children[j].textContent = v; });
       }
       const extra = [];
-      if (vehicle) extra.push('车体 ' + bearing(s.facing), '炮塔 ' + bearing(s.turretAngle));
+      if (vehicle) extra.push('车体 ' + bearing(s.facing), '炮塔 ' + bearing(s.turretAngle ?? s.facing));
       else extra.push('压制 ' + Math.round(s.suppression) + '%');
       if (sq.spec.grenades) extra.push('手雷 ' + sq.grenadesLeft);
       if (sq.spec.smokes) extra.push('烟幕 ' + sq.smokesLeft);

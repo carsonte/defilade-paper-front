@@ -1569,3 +1569,48 @@ test('三个阵营的 25 个编制有独立像素图标，16 个兵种都能显�
   });
   assert.deepEqual(result, [25, 16, 16]);
 });
+
+test('窄屏像素详情按钮按 32px 紧凑显示，展开小队总览隐藏武器面板，缺省阵营与炮塔角不出现 NaN', async (t) => {
+  const page = await mobilePage(t);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto(url + '?style=pixel');
+  await page.tap('[data-mode="lane"]');
+  await page.tap('#btn-launch');
+
+  const btnW = await page.evaluate(() => Math.round(document.getElementById('inspect-unit').getBoundingClientRect().width));
+  assert.equal(btnW, 32);
+  await page.tap('#inspect-unit');
+  assert.ok(await page.isVisible('#unit-info'));
+  await page.tap('#btn-roster');
+  assert.ok(await page.locator('#roster-strip').evaluate(el => el.classList.contains('expanded')));
+  assert.ok(await page.isHidden('#unit-info'));
+  assert.ok(await page.isHidden('#unit-controls'));
+  await page.tap('#btn-roster-close');
+  assert.ok(await page.isVisible('#unit-info'));
+
+  const fallbacks = await page.evaluate(() => {
+    const g = window.__defiladeGame;
+    const tankSq = g.spawnSquad('blue', 'abrams', 500, 220);
+    const tank = tankSq.soldiers[0];
+    tank.turretAngle = undefined;
+    tank.factionId = undefined;
+    g.selectedSquadId = tankSq.id;
+    g.renderHud();
+    const tankText = document.getElementById('unit-compact').textContent + document.getElementById('unit-info').textContent;
+    const tankHeading = document.getElementById('unit-heading').textContent;
+
+    const aaSq = g.spawnSquad('blue', 'manpads', 540, 220);
+    const aa = aaSq.soldiers[0];
+    aa.factionId = undefined;
+    g.selectedSquadId = aaSq.id;
+    g.renderHud();
+    const aaText = document.getElementById('unit-compact').textContent;
+    const aaGun = document.getElementById('unit-gun').textContent;
+
+    return {
+      tankClean: !/NaN|undefined/.test(tankText) && /^\d{3}°$/.test(tankHeading),
+      aaClean: !/NaN|undefined/.test(aaText) && aaGun === '毒刺防空弹'
+    };
+  });
+  assert.deepEqual(fallbacks, { tankClean: true, aaClean: true });
+});
