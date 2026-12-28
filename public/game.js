@@ -1274,7 +1274,8 @@
       trench_dug: ['战壕连通完毕，全员下坑！', '防线挖好了，头顶留神手雷！', '土堤堆好了，能扛正面火力了！', '这截壕沟挺扎实，守住这条线！', '工兵镐没白挥，阵地成型了！'],
       panic_morale: ['顶不住了！先让我缓口气！', '太惨烈了……手在发抖瞄不准！', '伤亡太重，谁来支援一下！'],
       rout_flee: ['防线崩了！撤回安全区！', '顶不住了！全班往后退！', '快撤！别全折在这儿！'],
-      rally_back: ['稳住阵脚！重新建立射击线！', '深呼吸，回位！咱们还能打！', '重整完毕，随时听令再上！']
+      rally_back: ['稳住阵脚！重新建立射击线！', '深呼吸，回位！咱们还能打！', '重整完毕，随时听令再上！'],
+      friendly_fire: ['停火！打到自己人了！', '小心射界！前方是友军！', '看路！差点被自己人压过去！']
     },
     east: {
       wounded_light: ['擦破皮了，不妨碍开火！', '挨了一枪，快帮我裹一下！', '妈的，胳膊挂彩了！', '轻伤！还能端枪顶住！', '有破片！帮我按住伤口！'],
@@ -1300,7 +1301,8 @@
       trench_dug: ['战壕连成了，这下能稳住阵脚！', '堑壕构筑完毕，全班进位！', '胸墙垫厚了，防弹片一流！', '工兵干得漂亮，防线拉起来了！', '进战壕隐蔽，等对面撞枪口！'],
       panic_morale: ['伤亡太大，弟兄们咬牙稳住！', '顶不住了……盲射压回去！', '阵线快晃了，快请求炮火掩护！'],
       rout_flee: ['撤退！退回二线重整！', '这里守不住了，快往后撤！', '先保住建制，回安全区集合！'],
-      rally_back: ['重整完毕！回到战位！', '伙计们没丢人，重新列阵！', '喘过气了，听口令准备反击！']
+      rally_back: ['重整完毕！回到战位！', '伙计们没丢人，重新列阵！', '喘过气了，听口令准备反击！'],
+      friendly_fire: ['别开火！这边是自己人！', '注意射界，友军在前面！', '长点眼！装甲车别往步兵身上碾！']
     },
     rebels: {
       wounded_light: ['哎哟，擦着皮了，不算啥！', '嘶——真疼，谁有破布帮我绑下！', '挨了一颗流弹，还能跑！', '没事没事，先打完再包！', '妈的，衣服都打穿了！'],
@@ -1326,7 +1328,8 @@
       trench_dug: ['壕沟刨好了，打伏击绝配！', '连成一线了，来回溜达着打！', '趴坑里对面连咱影都看不着！', '土坎子挺挡子弹，歇口再干！', '不错不错，正经阵地也有模样了！'],
       panic_morale: ['不行了不行了，手都在抖！', '先瞎打几枪压压惊！', '兄弟们撑不住了，要散了！'],
       rout_flee: ['快溜！留得青山在不怕没柴烧！', '顶不住啦，先钻后头喘口气！', '撤！回头找机会再绕他们！'],
-      rally_back: ['嘿嘿，喘过气了，回来找场子！', '刚才只是战略撤退，继续干！', '别怂，抄家伙再上！']
+      rally_back: ['嘿嘿，喘过气了，回来找场子！', '刚才只是战略撤退，继续干！', '别怂，抄家伙再上！'],
+      friendly_fire: ['喂！别往自己兄弟身上搂火！', '瞎打啥呢，前头是咱自己人！', '开车看着点，差点把弟兄撞飞！']
     }
   };
 
@@ -2439,6 +2442,7 @@
       this.coordinatedOps = { blue: null, red: null };
       this.recentExplosions = [];
 
+      this._ffRadioCd = 0;
       this.stats = {
         kills: 0,
         losses: 0,
@@ -2453,7 +2457,10 @@
         fpvsIntercepted: 0,
         airStrikesCalled: 0,
         airdropsCaptured: 0,
-        enemyAirdropsCaptured: 0
+        enemyAirdropsCaptured: 0,
+        ramHits: 0,
+        friendlyFireHits: 0,
+        friendlyFireKills: 0
       };
 
       this.enemyFactionId = this.resolveEnemyFaction();
@@ -3036,6 +3043,10 @@
           morale: 100,
           routTimer: 0,
           stationaryTime: 0,
+          ramCd: 0,
+          ramVehCd: 0,
+          ffMsgCd: 0,
+          disembarkSafeUntil: 0,
           state: 'alive', // alive | wounded_light | wounded_critical | dead
           bleedTimer: 0,
           healProg: 0,
@@ -3249,6 +3260,7 @@
       passSq.anchorY = vc.y;
       passSq.soldiers.forEach((s, i) => {
         s.embarked = false;
+        s.disembarkSafeUntil = this.elapsed + 1.8;
         const ang = (i / Math.max(1, passSq.soldiers.length)) * Math.PI * 2;
         s.x = clamp(vc.x + Math.cos(ang) * 22, 45, WORLD_W - 45);
         s.y = this.clampWorldY(vc.y + Math.sin(ang) * 22, 50);
@@ -4959,7 +4971,7 @@
     // --- Local Browser Save / Load System ---
     serializeState() {
       return {
-        version: '1.8.1',
+        version: '1.8.2',
         hqAssault: { ...(this.hqAssault || { blue: 0, red: 0 }) },
         coordinatedOps: Object.fromEntries([BLUE, RED].map((team) => {
           const op = this.coordinatedOps[team];
@@ -5140,11 +5152,13 @@
       this.waveCheckTimer = data.waveCheckTimer || 0;
       this.supplyTruckTimer = data.supplyTruckTimer || 6;
       this.airdropTimer = data.airdropTimer !== undefined ? data.airdropTimer : rand(18, 24);
+      this._ffRadioCd = 0;
       this.stats = {
         kills: 0, losses: 0, evacs: 0, ropeRescues: 0, lightBandages: 0,
         trucksDestroyed: 0, iedsTriggered: 0, iedsDefused: 0, foxholesDug: 0,
         tanksDestroyed: 0, fpvsIntercepted: 0, airStrikesCalled: 0,
         airdropsCaptured: 0, enemyAirdropsCaptured: 0,
+        ramHits: 0, friendlyFireHits: 0, friendlyFireKills: 0,
         ...(data.stats || {})
       };
       this.gameOver = false;
@@ -5222,6 +5236,10 @@
           morale: 100,
           routTimer: 0,
           stationaryTime: 0,
+          ramCd: 0,
+          ramVehCd: 0,
+          ffMsgCd: 0,
+          disembarkSafeUntil: 0,
           thought: '',
           thoughtTimer: 0,
           speech: '',
@@ -5989,6 +6007,7 @@
       if (!this.resupplyCd) this.resupplyCd = { blue: 0, red: 0 };
       this.resupplyCd.blue = Math.max(0, this.resupplyCd.blue - dt);
       this.resupplyCd.red = Math.max(0, this.resupplyCd.red - dt);
+      this._ffRadioCd = Math.max(0, (this._ffRadioCd || 0) - dt);
 
       this.autoSaveTimer -= dt;
       if (this.autoSaveTimer <= 0) {
@@ -6269,8 +6288,38 @@
         const alignedErr = Math.abs(normalizeAngleDiff(a, tr.angle));
         const moveFrac = Math.max(0.3, Math.cos(alignedErr));
         const roadBonus = this.isOnRoad(tr.x, tr.y) ? 1.22 : 1.0;
-        tr.x += Math.cos(tr.angle) * tr.speed * roadBonus * moveFrac * dt;
-        tr.y += Math.sin(tr.angle) * tr.speed * roadBonus * moveFrac * dt;
+        const prevX = tr.x, prevY = tr.y;
+        const trStep = tr.speed * roadBonus * moveFrac * dt;
+        tr.x += Math.cos(tr.angle) * trStep;
+        tr.y += Math.sin(tr.angle) * trStep;
+        tr.ramCd = Math.max(0, (tr.ramCd || 0) - dt);
+
+        // Supply truck infantry ramming (enemy & friendly, protects fresh HQ spawns)
+        if (trStep / Math.max(0.001, dt) >= 20) {
+          const ownHq = this.map?.hqs?.[tr.team];
+          for (const o of this.soldiers) {
+            if (o.state === 'dead' || o.embarked || o.garrisoned || o.spec.role === 'vehicle' || (o.ramCd || 0) > 0) continue;
+            const isFriendly = o.team === tr.team;
+            if (isFriendly && ownHq && dist(o.x, o.y, ownHq.x, ownHq.y) <= 50) continue;
+            if (isFriendly && this.elapsed < (o.disembarkSafeUntil || 0)) continue;
+            const cl = segPointClosest(o.x, o.y, prevX, prevY, tr.x, tr.y);
+            if (cl.d > 16) continue;
+            o.ramCd = 0.6;
+            const side = ((o.x - tr.x) * -Math.sin(tr.angle) + (o.y - tr.y) * Math.cos(tr.angle)) >= 0 ? 1 : -1;
+            const pushAng = tr.angle + side * (Math.PI * 0.42);
+            o.x = clamp(tr.x + Math.cos(pushAng) * 20, 40, WORLD_W - 40);
+            o.y = this.clampWorldY(tr.y + Math.sin(pushAng) * 20, 50);
+            this.applyDamage(o, isFriendly ? 24 : 44, isFriendly ? 28 : 38, false, tr.x, tr.y, false, null, {
+              prox: 0.35, force: 48, friendlyFire: isFriendly, kind: 'ram'
+            });
+            this.launchBlast(o, tr.x, tr.y, 48);
+            this.particles.push({ x: o.x, y: o.y, r: 2, maxR: 12, color: COLORS.rust, t: 0.25, maxT: 0.25, ring: false });
+            this.stats.ramHits = (this.stats.ramHits || 0) + 1;
+            if (!isFriendly && (this.cmdViewMode !== 'off' && this.spectateNoFog || this.isSoldierSpottedByTeam(o, BLUE))) {
+              this.floatingTexts.push({ x: o.x, y: o.y - 14, text: '撞击!', color: COLORS.red, t: 1.0 });
+            }
+          }
+        }
 
         // Active supply-truck ambushing within 210px with LOS
         tr.ambushCd = Math.max(0, (tr.ambushCd || 0) - dt);
@@ -6711,9 +6760,23 @@
         tx = clamp(foe.x + Math.cos(missAng) * missDist, 40, WORLD_W - 40);
         ty = this.clampWorldY(foe.y + Math.sin(missAng) * missDist, 50);
       }
+      const ffVictim = this.findFriendlyInLineOfFire(s, s.x, s.y, tx, ty, {
+        isMiss: !hit,
+        isRound: true,
+        topAttack: !!s.spec.topAttack && anti
+      });
+      if (ffVictim) {
+        this.rounds.push({
+          shooter: s.id, target: ffVictim.id, team: s.team, type: s.type, kind, angle, anti, blast, suppression,
+          hit: true, miss: false, friendlyFire: true,
+          sx: s.x, sy: s.y, tx: ffVictim.x, ty: ffVictim.y, t: 0,
+          dur: clamp(dist(s.x, s.y, ffVictim.x, ffVictim.y) / speed, .08, .86)
+        });
+        return;
+      }
       this.rounds.push({
         shooter: s.id, target: foe.id, team: s.team, type: s.type, kind, angle, anti, blast, suppression,
-        hit, miss: !hit,
+        hit, miss: !hit, friendlyFire: false,
         sx: s.x, sy: s.y, tx, ty, t: 0,
         dur: clamp(dist(s.x, s.y, foe.x, foe.y) / speed, .12, .86)
       });
@@ -6731,17 +6794,22 @@
         const spec = UNIT_SPECS[r.type];
         if (!spec) continue;
         if (r.hit !== false && target) {
-          this.applyDamage(target, r.anti ? spec.atDmg : spec.dmg, r.suppression, true,
-            r.sx, r.sy, !!spec.topAttack, shooter);
+          const isFf = !!r.friendlyFire || (target.team === r.team);
+          const dmgVal = (r.anti ? spec.atDmg : spec.dmg) * (isFf ? 0.65 : 1.0);
+          const supVal = r.suppression * (isFf ? 0.65 : 1.0);
+          this.applyDamage(target, dmgVal, supVal, true,
+            r.sx, r.sy, !!spec.topAttack, shooter,
+            isFf ? { friendlyFire: true, kind: 'shoot' } : null);
         } else if (r.hit === false) {
           this.particles.push({ x: r.tx, y: r.ty, r: 3, maxR: 16, color: '#9c8f78', t: 0.35, maxT: 0.35, ring: false });
           for (const s of this.soldiers) {
-            if (s.state !== 'alive' || s.embarked || s.team === r.team) continue;
+            if (s.state !== 'alive' || s.embarked || s === shooter) continue;
             if (dist(s.x, s.y, r.tx, r.ty) <= 60) {
+              const ffScale = s.team === r.team ? 0.5 : 1.0;
               const supMult = s.coverProtected ? 0.65 : 1.0;
-              s.suppression = Math.min(100, (s.suppression || 0) + 20 * supMult);
+              s.suppression = Math.min(100, (s.suppression || 0) + 20 * supMult * ffScale);
               s.underFireTimer = Math.max(s.underFireTimer || 0, 1.1);
-              this.adjustMorale(s, -5 * supMult);
+              this.adjustMorale(s, -5 * supMult * ffScale);
             }
           }
         }
@@ -7407,6 +7475,166 @@
       return true;
     }
 
+    getVehicleMass(spec) {
+      if (!spec) return 1.0;
+      if (spec.isTank) return 3.0;
+      if (spec.armor) return 2.0;
+      if (spec.role === 'vehicle') return 1.15;
+      return 1.0;
+    }
+
+    resolveVehicleRam(v, vSq, prevX, prevY, step, moveAngle, dt) {
+      const vSpeed = step / Math.max(0.001, dt);
+      if (vSpeed < 18) return;
+      const vMass = this.getVehicleMass(v.spec);
+      const vRad = v.spec.radius || 17;
+      const showAllFog = this.cmdViewMode !== 'off' && this.spectateNoFog;
+      const cosA = Math.cos(moveAngle), sinA = Math.sin(moveAngle);
+
+      // 1. Infantry ramming (enemy & friendly)
+      for (const o of this.soldiers) {
+        if (o === v || o.state === 'dead' || o.embarked || o.garrisoned || o.spec.role === 'vehicle' || (o.ramCd || 0) > 0) continue;
+        const isFriendly = o.team === v.team;
+        if (isFriendly) {
+          if (this.elapsed < (o.disembarkSafeUntil || 0)) continue;
+          if (o.task?.mode === 'repair' && dist(o.x, o.y, v.x, v.y) <= 42) continue;
+          const oSq = this.squads.find((q) => q.id === o.squadId);
+          if (oSq && oSq.order === 'embark' && oSq.embarkTargetId === vSq.id) continue;
+        }
+        const cl = segPointClosest(o.x, o.y, prevX, prevY, v.x, v.y);
+        const dotFwd = (o.x - prevX) * cosA + (o.y - prevY) * sinA;
+
+        // Friendly infantry proactive dodge ("让车!")
+        if (isFriendly && o.state === 'alive' && o.suppression < 60 && (o.morale ?? 100) > 35 &&
+            o.dodgeTimer <= 0 && dotFwd > 0 && cl.d > vRad + 6 && cl.d <= vRad + 20) {
+          const side = ((o.x - v.x) * -sinA + (o.y - v.y) * cosA) >= 0 ? 1 : -1;
+          const sideAng = moveAngle + side * (Math.PI / 2);
+          o.dodgeTarget = {
+            x: clamp(o.x + Math.cos(sideAng) * 30, 40, WORLD_W - 40),
+            y: this.clampWorldY(o.y + Math.sin(sideAng) * 30, 50)
+          };
+          o.dodgeTimer = 0.45;
+          o.dodgeSpeedMult = 1.25;
+          this.setThought(o, '让车!', 1.2);
+          continue;
+        }
+
+        const hitR = vRad + 6;
+        if (cl.d <= hitR && (dotFwd >= -4 || dist(o.x, o.y, v.x, v.y) <= vRad + 2)) {
+          o.ramCd = 0.55;
+          const baseDmg = (26 + vMass * 22) * clamp(vSpeed / 58, 0.45, 1.55);
+          const ramDmg = baseDmg * (isFriendly ? 0.55 : 1.0);
+          const ramForce = clamp(36 + vMass * 22 * (vSpeed / 58), 42, 115);
+          const side = ((o.x - v.x) * -sinA + (o.y - v.y) * cosA) >= 0 ? 1 : -1;
+          const pushAng = moveAngle + side * (Math.PI * 0.42);
+          o.x = clamp(v.x + Math.cos(pushAng) * (vRad + 9), 40, WORLD_W - 40);
+          o.y = this.clampWorldY(v.y + Math.sin(pushAng) * (vRad + 9), 50);
+          this.applyDamage(o, ramDmg, isFriendly ? 32 : 45, vMass >= 2.0, v.x, v.y, false, v, {
+            prox: vMass >= 2.5 ? 0.65 : 0.35, force: ramForce, friendlyFire: isFriendly, kind: 'ram'
+          });
+          this.launchBlast(o, v.x, v.y, ramForce);
+          this.particles.push({ x: o.x, y: o.y, r: 2, maxR: 13, color: COLORS.rust, t: 0.28, maxT: 0.28, ring: false });
+          this.stats.ramHits = (this.stats.ramHits || 0) + 1;
+          if (!isFriendly) {
+            this.setThought(v, '冲撞!', 1.5);
+            if (v.team === BLUE || showAllFog || this.isSoldierSpottedByTeam(o, BLUE)) {
+              this.floatingTexts.push({ x: o.x, y: o.y - 14, text: '碾压!', color: COLORS.red, t: 1.0 });
+            }
+          }
+        }
+      }
+
+      // 2. Vehicle-vs-Vehicle collision (enemy & friendly)
+      if ((v.ramVehCd || 0) <= 0) {
+        for (const o of this.soldiers) {
+          if (o === v || o.state !== 'alive' || o.embarked || o.spec.role !== 'vehicle' || (o.ramVehCd || 0) > 0) continue;
+          const rSum = vRad + (o.spec.radius || 17);
+          const d = dist(v.x, v.y, o.x, o.y);
+          if (d > rSum) continue;
+          const ang = angleTo(v.x, v.y, o.x, o.y);
+          if (Math.cos(angleDiff(moveAngle, ang)) <= 0.2) continue;
+          const overlap = Math.max(2, rSum - d) * 0.55;
+          const nx = Math.cos(ang), ny = Math.sin(ang);
+          v.x = clamp(v.x - nx * overlap, 40, WORLD_W - 40);
+          v.y = this.clampWorldY(v.y - ny * overlap, 50);
+          o.x = clamp(o.x + nx * overlap, 40, WORLD_W - 40);
+          o.y = this.clampWorldY(o.y + ny * overlap, 50);
+          v.ramVehCd = 0.65;
+          o.ramVehCd = 0.65;
+          const isFriendly = o.team === v.team;
+          const ffMult = isFriendly ? 0.45 : 1.0;
+          const oMass = this.getVehicleMass(o.spec);
+          const speedScale = clamp(vSpeed / 60, 0.5, 1.5);
+          const dmgToOther = (14 + (vMass / oMass) * 26) * speedScale * ffMult;
+          const dmgToSelf = (8 + (oMass / vMass) * 14) * speedScale * ffMult;
+          this.applyDamage(o, dmgToOther, 18 * ffMult, true, v.x, v.y, false, v, { friendlyFire: isFriendly, kind: 'ram' });
+          this.applyDamage(v, dmgToSelf, 14 * ffMult, true, o.x, o.y, false, o, { friendlyFire: isFriendly, kind: 'ram' });
+          const mx = (v.x + o.x) / 2, my = (v.y + o.y) / 2;
+          this.particles.push({ x: mx, y: my, r: 3, maxR: 16, color: COLORS.amber, t: 0.3, maxT: 0.3, ring: false });
+          this.stats.ramHits = (this.stats.ramHits || 0) + 1;
+          this.floatingTexts.push({
+            x: mx, y: my - 16,
+            text: isFriendly ? '⚠ 载具碰撞' : '撞击!',
+            color: isFriendly ? COLORS.amber : COLORS.rust,
+            t: 1.1
+          });
+          break;
+        }
+      }
+
+      // 3. Combat vehicle ramming supply trucks (enemy & friendly)
+      for (const tr of this.supplyTrucks) {
+        if ((tr.ramCd || 0) > 0) continue;
+        if (dist(v.x, v.y, tr.x, tr.y) > vRad + 12) continue;
+        tr.ramCd = 0.65;
+        const isFriendly = tr.team === v.team;
+        tr.hp -= (isFriendly ? 22 : 52) * vMass;
+        this.particles.push({ x: tr.x, y: tr.y, r: 3, maxR: 14, color: COLORS.amber, t: 0.28, maxT: 0.28, ring: false });
+        this.stats.ramHits = (this.stats.ramHits || 0) + 1;
+        this.floatingTexts.push({
+          x: tr.x, y: tr.y - 16,
+          text: isFriendly ? '⚠ 撞击补给车' : '撞毁车队!',
+          color: isFriendly ? COLORS.amber : COLORS.rust,
+          t: 1.1
+        });
+      }
+    }
+
+    findFriendlyInLineOfFire(shooter, sx, sy, tx, ty, opts = {}) {
+      if (opts.topAttack) return null;
+      const segLen = dist(sx, sy, tx, ty);
+      if (segLen < 22) return null;
+      let best = null, bestT = Infinity, bestD = 0, bestR = 0;
+      for (const ally of this.soldiers) {
+        if (ally === shooter || ally.team !== shooter.team || ally.state !== 'alive' || ally.embarked || ally.garrisoned) continue;
+        const dFromShooter = dist(sx, sy, ally.x, ally.y);
+        if (dFromShooter < 22) continue;
+        if (ally.squadId === shooter.squadId && dFromShooter < 34 && !opts.isMiss) continue;
+        const cl = segPointClosest(ally.x, ally.y, sx, sy, tx, ty);
+        if (cl.t < 0.14 || cl.t > (opts.isMiss ? 1.0 : 0.94)) continue;
+        const hitR = ally.spec.role === 'vehicle'
+          ? (ally.spec.radius || 16) * 0.85
+          : ((ally.suppression >= 65 || ally.coverType === 'foxhole' || ally.coverType === 'foxhole_r')
+            ? 4.5
+            : (opts.isMiss ? 9.5 : 7.5));
+        if (cl.d <= hitR && cl.t < bestT) {
+          best = ally; bestT = cl.t; bestD = cl.d; bestR = hitR;
+        }
+      }
+      if (!best) return null;
+      const psych = this.getSoldierPsychState(shooter);
+      let prob;
+      if (opts.isMiss) prob = 1.0;
+      else if (opts.isRound) {
+        prob = best.spec.role === 'vehicle'
+          ? (bestD <= bestR * 0.6 ? 1.0 : 0.8)
+          : ((psych === 'panicked' || shooter.suppression >= 65) ? 0.78 : 0.55);
+      } else {
+        prob = (psych === 'panicked' || shooter.suppression >= 65) ? 0.72 : (opts.isBurst ? 0.52 : 0.38);
+      }
+      return (prob >= 1.0 || Math.random() < prob) ? best : null;
+    }
+
     updateSoldier(s, dt) {
       const sq = this.squads.find((o) => o.id === s.squadId);
       if (!sq) return;
@@ -7417,6 +7645,9 @@
       s.flankedTimer = Math.max(0, s.flankedTimer - dt);
       s.ropeTimer = Math.max(0, s.ropeTimer - dt);
       s.armorMsgCd = Math.max(0, (s.armorMsgCd || 0) - dt);
+      s.ramCd = Math.max(0, (s.ramCd || 0) - dt);
+      s.ramVehCd = Math.max(0, (s.ramVehCd || 0) - dt);
+      s.ffMsgCd = Math.max(0, (s.ffMsgCd || 0) - dt);
       s.suppression = Math.max(0, s.suppression - (s.coverProtected ? 18 : 10) * dt);
       s.morale = s.morale ?? 100;
       if (s.routTimer > 0) s.routTimer = Math.max(0, s.routTimer - dt);
@@ -7759,6 +7990,8 @@
         const roadMult = this.isOnRoad(s.x, s.y) ? 1.22 : 1.0;
         const speedMult = s.suppression >= 65 ? 0.58 : 1.0;
         let vehMoved = false;
+        let vehStep = 0;
+        let vehMoveAng = s.facing;
 
         if (dDest > 6 && !holdForOverwatch && s.repositionTimer <= 0) {
           vehMoved = true;
@@ -7769,8 +8002,10 @@
             const revErr = normalizeAngleDiff(a + Math.PI, s.facing);
             s.facing += clamp(revErr, -hullTurnRate * 0.75 * dt, hullTurnRate * 0.75 * dt);
             const step = Math.min(dDest, s.spec.speed * 0.55 * speedMult * roadMult * mob * dt);
-            s.x = clamp(s.x + Math.cos(s.facing + Math.PI) * step, 40, WORLD_W - 40);
-            s.y = clamp(s.y + Math.sin(s.facing + Math.PI) * step, 40, WORLD_H - 40);
+            vehStep = step;
+            vehMoveAng = s.facing + Math.PI;
+            s.x = clamp(s.x + Math.cos(vehMoveAng) * step, 40, WORLD_W - 40);
+            s.y = clamp(s.y + Math.sin(vehMoveAng) * step, 40, WORLD_H - 40);
             this.setThought(s, '倒车', 1.2);
           } else {
             // Forward hull steering (zero lateral drift!)
@@ -7779,9 +8014,14 @@
             const moveFrac = align > 1.15 ? (isTracked ? 0 : 0.22) : Math.max(0.25, Math.cos(align));
             if (moveFrac > 0) {
               const step = Math.min(dDest, s.spec.speed * speedMult * roadMult * mob * moveFrac * dt);
+              vehStep = step;
+              vehMoveAng = s.facing;
               s.x = clamp(s.x + Math.cos(s.facing) * step, 40, WORLD_W - 40);
               s.y = clamp(s.y + Math.sin(s.facing) * step, 40, WORLD_H - 40);
             }
+          }
+          if (vehStep > 0) {
+            this.resolveVehicleRam(s, sq, prevX, prevY, vehStep, vehMoveAng, dt);
           }
           if (mob < 0.95 && !s.thought) {
             this.setThought(s, '动力受损', 1.3);
@@ -7941,22 +8181,37 @@
               ty = this.clampWorldY(s.y + Math.sin(missAng) * missDist, 50);
             }
             s.shot = { kind, angle: fireAng, at: this.elapsed };
-            this.tracers.push({
-              sx: s.x, sy: s.y, kind, angle: fireAng, team: s.team, shooter: s.id, type: s.type,
-              miss: !hit,
-              x1: s.x + Math.cos(fireAng) * (vehicle ? 14 : 7), y1: s.y + Math.sin(fireAng) * (vehicle ? 14 : 7),
-              x2: tx, y2: ty,
-              color: s.team === BLUE ? '#2b5f94' : '#b53328', width: vehicle ? 1.8 : 1,
-              t: kind === 'burst' ? .28 : .16, maxT: kind === 'burst' ? .28 : .16
-            });
-            if (hit) {
-              this.applyDamage(foe, s.spec.dmg * rangeDmgMult, supOut, !!s.spec.armor, s.x, s.y, false, s);
+            const ffVictim = this.findFriendlyInLineOfFire(s, s.x, s.y, tx, ty, { isMiss: !hit, isBurst: kind === 'burst' });
+            if (ffVictim) {
+              this.tracers.push({
+                sx: s.x, sy: s.y, kind, angle: fireAng, team: s.team, shooter: s.id, type: s.type,
+                miss: false, friendlyFire: true,
+                x1: s.x + Math.cos(fireAng) * (vehicle ? 14 : 7), y1: s.y + Math.sin(fireAng) * (vehicle ? 14 : 7),
+                x2: ffVictim.x, y2: ffVictim.y,
+                color: '#d97706', width: vehicle ? 2.0 : 1.4,
+                t: kind === 'burst' ? .28 : .18, maxT: kind === 'burst' ? .28 : .18
+              });
+              this.applyDamage(ffVictim, s.spec.dmg * rangeDmgMult * 0.65, supOut * 0.65, !!s.spec.armor, s.x, s.y, false, s, {
+                friendlyFire: true, kind: 'shoot'
+              });
             } else {
-              const coverSup = foe.coverProtected ? 0.55 : 1.0;
-              foe.suppression = Math.min(100, (foe.suppression || 0) + supOut * 0.55 * coverSup);
-              foe.underFireTimer = Math.max(foe.underFireTimer || 0, 1.0);
-              this.adjustMorale(foe, foe.coverProtected ? -0.6 : -1.5);
-              this.particles.push({ x: tx, y: ty, r: 1.5, maxR: 7, color: '#9c8f78', t: 0.22, maxT: 0.22, ring: false });
+              this.tracers.push({
+                sx: s.x, sy: s.y, kind, angle: fireAng, team: s.team, shooter: s.id, type: s.type,
+                miss: !hit,
+                x1: s.x + Math.cos(fireAng) * (vehicle ? 14 : 7), y1: s.y + Math.sin(fireAng) * (vehicle ? 14 : 7),
+                x2: tx, y2: ty,
+                color: s.team === BLUE ? '#2b5f94' : '#b53328', width: vehicle ? 1.8 : 1,
+                t: kind === 'burst' ? .28 : .16, maxT: kind === 'burst' ? .28 : .16
+              });
+              if (hit) {
+                this.applyDamage(foe, s.spec.dmg * rangeDmgMult, supOut, !!s.spec.armor, s.x, s.y, false, s);
+              } else {
+                const coverSup = foe.coverProtected ? 0.55 : 1.0;
+                foe.suppression = Math.min(100, (foe.suppression || 0) + supOut * 0.55 * coverSup);
+                foe.underFireTimer = Math.max(foe.underFireTimer || 0, 1.0);
+                this.adjustMorale(foe, foe.coverProtected ? -0.6 : -1.5);
+                this.particles.push({ x: tx, y: ty, r: 1.5, maxR: 7, color: '#9c8f78', t: 0.22, maxT: 0.22, ring: false });
+              }
             }
           }
           if (s.team === RED) this.emitSoundRipple(s.x, s.y, s.spec.armor ? 56 : 34, COLORS.red);
@@ -8279,6 +8534,7 @@
       }
 
       const applied = dmg * mult;
+      const isFriendlyHit = !!(attacker && attacker.team === target.team) || !!blast?.friendlyFire;
       const prevSup = target.suppression;
       target.hp -= applied;
       target.suppression = Math.min(100, target.suppression + supDmg * mult * supMult);
@@ -8289,6 +8545,30 @@
         target.hitAngle = attackerX == null ? target.facing + Math.PI : angleTo(attackerX, attackerY, target.x, target.y);
       }
       target.lastCombatTime = this.elapsed;
+
+      if (isFriendlyHit) {
+        this.stats.friendlyFireHits = (this.stats.friendlyFireHits || 0) + 1;
+        if (attacker && attacker.state === 'alive' && attacker !== target) {
+          this.adjustMorale(attacker, -3);
+        }
+        this.adjustMorale(target, -5);
+        if (target.team === BLUE && (target.ffMsgCd || 0) <= 0) {
+          target.ffMsgCd = 1.6;
+          this.floatingTexts.push({
+            x: target.x, y: target.y - 16,
+            text: blast?.kind === 'ram' ? '⚠ 友军碾伤' : '⚠ 友军误伤',
+            color: COLORS.amber, t: 1.2
+          });
+          this.speakSoldier(target, 'friendly_fire', { tone: 'alert', dur: 3.2, cooldown: 8 });
+          if ((this._ffRadioCd || 0) <= 0) {
+            this._ffRadioCd = 8;
+            this.postTicker(
+              blast?.kind === 'ram' ? '⚠ 友军载具撞伤己方步兵，注意行进路线！' : '⚠ 友军交叉火力误伤，注意射界！',
+              'event', '友伤', true
+            );
+          }
+        }
+      }
 
       if (!target.spec.armor && target.state === 'alive' && prevSup < 80 && target.suppression >= 80) {
         this.speakSoldier(target, 'panic_suppressed', { tone: 'alert', dur: 3.4, cooldown: 11 });
@@ -8306,10 +8586,16 @@
         }
         target.ticketEscrowed = false;
         this.applyWitnessMoraleShock(target, blast ? 'blast_dead' : 'dead');
-        if (target.team === BLUE) this.stats.losses++; else this.stats.kills++;
+        if (isFriendlyHit) {
+          this.stats.friendlyFireKills = (this.stats.friendlyFireKills || 0) + 1;
+          if (attacker && attacker.state === 'alive' && attacker !== target) this.adjustMorale(attacker, -5);
+          if (target.team === BLUE) this.stats.losses++;
+        } else {
+          if (target.team === BLUE) this.stats.losses++; else this.stats.kills++;
+        }
         const mate = this.soldiers.find((o) => o !== target && o.squadId === target.squadId && o.state === 'alive' && !o.embarked);
         if (mate) this.speakSoldier(mate, 'buddy_down', { tone: 'pain', dur: 3.8, vars: { name: target.name || '兄弟' }, cooldown: 7 });
-        if (attacker && attacker.state === 'alive') {
+        if (!isFriendlyHit && attacker && attacker.state === 'alive') {
           this.adjustMorale(attacker, 5);
           if (attacker.team === BLUE && Math.random() < 0.28) {
             this.speakSoldier(attacker, 'kill_infantry', { tone: 'cheer', dur: 3.0, cooldown: 9 });
@@ -8355,8 +8641,10 @@
           } else {
             finishInfantryDead();
           }
-          const victimCmd = target.team === BLUE ? this.blueCommander : this.redCommander;
-          victimCmd?.recordDanger(target.x, target.y, heavy ? 0.9 : 0.45);
+          if (!isFriendlyHit) {
+            const victimCmd = target.team === BLUE ? this.blueCommander : this.redCommander;
+            victimCmd?.recordDanger(target.x, target.y, heavy ? 0.9 : 0.45);
+          }
         } else if (target.spec.role !== 'vehicle' && blast && applied >= 15 &&
             (target.state === 'wounded_light' || target.state === 'wounded_critical')) {
           if (target.state === 'wounded_critical') {
@@ -8388,17 +8676,23 @@
           if (vehSq && vehSq.passengerSquadId) this.disembarkSquad(vehSq, true);
           const ticketLoss = target.spec.isTank ? 8 : (target.spec.armor ? 6 : 3);
           if (this.isTicketMode()) this.tickets[target.team] = Math.max(0, this.tickets[target.team] - ticketLoss);
-          if (attacker && attacker.state === 'alive') this.adjustMorale(attacker, target.spec.isTank ? 12 : 7);
-          if (target.team === BLUE) this.stats.losses++;
-          else {
-            this.stats.kills++;
-            if (target.spec.isTank) this.stats.tanksDestroyed++;
-            if (attacker && attacker.team === BLUE && attacker.state === 'alive') {
-              this.speakSoldier(attacker, 'kill_tank', { tone: 'cheer', dur: 3.8, cooldown: 4 });
+          if (isFriendlyHit) {
+            this.stats.friendlyFireKills = (this.stats.friendlyFireKills || 0) + 1;
+            if (attacker && attacker.state === 'alive' && attacker !== target) this.adjustMorale(attacker, -5);
+            if (target.team === BLUE) this.stats.losses++;
+          } else {
+            if (attacker && attacker.state === 'alive') this.adjustMorale(attacker, target.spec.isTank ? 12 : 7);
+            if (target.team === BLUE) this.stats.losses++;
+            else {
+              this.stats.kills++;
+              if (target.spec.isTank) this.stats.tanksDestroyed++;
+              if (attacker && attacker.team === BLUE && attacker.state === 'alive') {
+                this.speakSoldier(attacker, 'kill_tank', { tone: 'cheer', dur: 3.8, cooldown: 4 });
+              }
             }
+            const victimCmd = target.team === BLUE ? this.blueCommander : this.redCommander;
+            victimCmd?.recordDanger(target.x, target.y, target.spec.isTank ? 2.2 : 1.4);
           }
-          const victimCmd = target.team === BLUE ? this.blueCommander : this.redCommander;
-          victimCmd?.recordDanger(target.x, target.y, target.spec.isTank ? 2.2 : 1.4);
           this.explode(target.x, target.y, target.spec.isTank ? 66 : (target.spec.armor ? 50 : 40), target.spec.isTank ? 45 : (target.spec.armor ? 32 : 24), target.team === BLUE ? RED : BLUE);
         }
       }
@@ -8510,11 +8804,12 @@
         if (s.state === 'dead' || s.embarked) continue;
         const d = dist(s.x, s.y, x, y);
         if (d <= radius) {
-          const ff = s.team === attackerTeam ? 0.18 : 1;
+          const isFf = s.team === attackerTeam;
+          const ff = isFf ? 0.38 : 1;
           const prox = clamp(1 - d / Math.max(1, radius), 0, 1);
           const blastForce = dmg * ff * prox;
           const wasSpotted = s.spec.role !== 'vehicle' && (s.team === BLUE || showAllFog || this.isSoldierSpottedByTeam(s, BLUE));
-          this.applyDamage(s, dmg * (1 - (d / radius) * 0.55) * ff, 34, true, x, y, topAttack, null, { prox, force: blastForce });
+          this.applyDamage(s, dmg * (1 - (d / radius) * 0.55) * ff, 34, true, x, y, topAttack, null, { prox, force: blastForce, friendlyFire: isFf, kind: 'blast' });
           if (s.state === 'alive') this.adjustMorale(s, -clamp(8 + prox * 12, 6, 20));
           if (s.spec.role !== 'vehicle' && s.state === 'dead' && wasSpotted) visibleBlastKia++;
           this.launchBlast(s, x, y, blastForce);
@@ -10103,8 +10398,8 @@
         if (tr.shooter && !this.visibleShot(tr)) continue;
         if (this.pixel && tr.kind) { this.pixel.tracer(ctx, tr, this.cam.zoom); continue; }
         ctx.save(); ctx.globalAlpha = clamp(tr.t / tr.maxT, 0, 1) * (tr.miss ? 0.55 : 1);
-        ctx.strokeStyle = this.pixel ? '#fff0a3' : tr.color;
-        ctx.lineWidth = this.pixel ? tr.width + 1 : tr.width;
+        ctx.strokeStyle = tr.friendlyFire ? '#ff9436' : (this.pixel ? '#fff0a3' : tr.color);
+        ctx.lineWidth = this.pixel ? tr.width + 1 : (tr.friendlyFire ? tr.width + 0.5 : tr.width);
         if (tr.miss && !this.pixel) ctx.setLineDash([4, 4]);
         ctx.beginPath(); ctx.moveTo(tr.x1, tr.y1); ctx.lineTo(tr.x2, tr.y2); ctx.stroke();
         if (this.pixel) {
@@ -10725,7 +11020,7 @@
         btn.classList.toggle('active', this.textMode);
       }
       if (typeof document !== 'undefined') {
-        document.title = this.textMode ? '项目进度备忘 · 实时同步' : 'Defilade · 纸上战线 v1.8.1';
+        document.title = this.textMode ? '项目进度备忘 · 实时同步' : 'Defilade · 纸上战线 v1.8.2';
       }
       this.renderLaneRoute();
       const cmdOpen = this.cmdViewMode !== 'off';

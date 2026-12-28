@@ -1277,13 +1277,13 @@
       const dx = tr.x2 - x, dy = tr.y2 - y + i * 1.6;
       c.save();
       c.globalAlpha = limit((1 - t) * 4) * (tr.miss ? .62 : 1);
-      c.strokeStyle = tr.miss ? '#d8caa4' : '#ffe695';
-      c.lineWidth = tr.width + .75;
+      c.strokeStyle = tr.friendlyFire ? '#ff9436' : (tr.miss ? '#d8caa4' : '#ffe695');
+      c.lineWidth = tr.width + (tr.friendlyFire ? 1.1 : .75);
       c.beginPath();
       c.moveTo(x + dx * u, y + dy * u);
       c.lineTo(x + dx * t, y + dy * t);
       c.stroke();
-      box(c, x + dx * t, y + dy * t, 3, 2, tr.miss ? '#e6dec4' : '#fffada');
+      box(c, x + dx * t, y + dy * t, 3, 2, tr.friendlyFire ? '#ffb76b' : (tr.miss ? '#e6dec4' : '#fffada'));
       if (tr.miss && t > .72) box(c, tr.x2 - 2, tr.y2 - 1, 4, 3, '#b8a98a');
       if (t < .47) flash(c, x, y, tr.angle, tr.type === 'mg' ? 1.12 : .82);
       box(c, tr.sx + Math.sin(tr.angle) * 13 * t, tr.sy - 11 * Math.sin(t * Math.PI) - Math.cos(tr.angle) * 8 * t, 3, 2, sun);

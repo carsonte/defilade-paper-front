@@ -1783,3 +1783,131 @@ test('普通步兵小队无需医疗兵即可自主包扎轻伤与拖离重伤�
   });
   assert.deepEqual(res, { bandagedOk: true, pickedBunker: true, evacOk: true });
 });
+
+test('载具冲撞敌我步兵与载具均结算伤害，友军下车豁免保护且产生士气惩罚与统计', async (t) => {
+  const page = await battle(t, 'lane');
+  const res = await page.evaluate(() => {
+    const g = window.__defiladeGame;
+    g.squads = []; g.soldiers = []; g.map.buildings = []; g.map.walls = []; g.supplyTrucks = [];
+    const tankSq = g.spawnSquad('blue', 'abrams', 600, 220);
+    const tank = tankSq.soldiers[0];
+    tank.facing = 0;
+
+    // 1. Enemy infantry ramming
+    const enemySq = g.spawnSquad('red', 'rifle', 625, 220);
+    const enemySol = enemySq.soldiers[0];
+    enemySq.soldiers.slice(1).forEach(s => { s.state = 'dead'; });
+    Object.assign(enemySol, { x: 618, y: 220, hp: 100 });
+    g.resolveVehicleRam(tank, tankSq, 595, 220, 24, 0, 0.4);
+    const enemyRammed = enemySol.hp < 100 && g.stats.ramHits >= 1;
+
+    // 2. Friendly infantry ramming (friendly fire + morale penalty)
+    const allySq = g.spawnSquad('blue', 'rifle', 640, 220);
+    const allySol = allySq.soldiers[0];
+    allySq.soldiers.slice(1).forEach(s => { s.state = 'dead'; });
+    Object.assign(allySol, { x: 618, y: 220, hp: 100, morale: 90, ramCd: 0, disembarkSafeUntil: 0 });
+    const ffBefore = g.stats.friendlyFireHits || 0;
+    const tankMor0 = tank.morale;
+    g.resolveVehicleRam(tank, tankSq, 595, 220, 24, 0, 0.4);
+    const allyRammed = allySol.hp < 100 && allySol.morale < 90 && tank.morale < tankMor0 && (g.stats.friendlyFireHits || 0) > ffBefore;
+
+    // 3. Disembark grace immunity protects just-unloaded passengers
+    Object.assign(allySol, { x: 618, y: 220, hp: 100, ramCd: 0, disembarkSafeUntil: g.elapsed + 1.8 });
+    g.resolveVehicleRam(tank, tankSq, 595, 220, 24, 0, 0.4);
+    const graceSafe = allySol.hp === 100;
+
+    // 4. Vehicle-vs-Vehicle collision (friendly)
+    const ifvSq = g.spawnSquad('blue', 'ifv', 625, 220);
+    const ifv = ifvSq.soldiers[0];
+    const tHp0 = tank.hp, iHp0 = ifv.hp;
+    tank.ramVehCd = 0; ifv.ramVehCd = 0;
+    tank.x = 605; tank.y = 220; ifv.x = 626; ifv.y = 220;
+    g.resolveVehicleRam(tank, tankSq, 590, 220, 15, 0, 0.25);
+    const vehCollided = tank.hp < tHp0 && ifv.hp < iHp0;
+
+    // 5. Friendly supply truck collision
+    const tr = { id: 888, team: 'blue', x: 620, y: 220, hp: 70, maxHp: 70, ramCd: 0 };
+    g.supplyTrucks.push(tr);
+    g.resolveVehicleRam(tank, tankSq, 600, 220, 15, 0, 0.25);
+    const truckHit = tr.hp < 70;
+
+    return { enemyRammed, allyRammed, graceSafe, vehCollided, truckHit };
+  });
+  assert.deepEqual(res, { enemyRammed: true, allyRammed: true, graceSafe: true, vehCollided: true, truckHit: true });
+});
+
+test('射击友伤拦截枪线与偏斜流弹，标枪攻顶越顶不误伤，友军误杀扣士气且不计入敌军击杀', async (t) => {
+  const page = await battle(t, 'lane');
+  const res = await page.evaluate(() => {
+    const g = window.__defiladeGame;
+    g.squads = []; g.soldiers = []; g.map.buildings = []; g.map.walls = []; g.tracers = []; g.rounds = [];
+    const sSq = g.spawnSquad('blue', 'rifle', 600, 220);
+    const shooter = sSq.soldiers[0];
+    sSq.soldiers.slice(1).forEach(s => { s.state = 'dead'; });
+    Object.assign(shooter, { x: 600, y: 220, fireTimer: 0, coverCheckTimer: 5, morale: 90, suppression: 0 });
+
+    const aSq = g.spawnSquad('blue', 'rifle', 660, 220);
+    const ally = aSq.soldiers[0];
+    aSq.soldiers.slice(1).forEach(s => { s.state = 'dead'; });
+    Object.assign(ally, { x: 660, y: 220, hp: 100, morale: 90, suppression: 0 });
+
+    const eSq = g.spawnSquad('red', 'rifle', 730, 220);
+    const foe = eSq.soldiers[0];
+    eSq.soldiers.slice(1).forEach(s => { s.state = 'dead'; });
+    Object.assign(foe, { x: 730, y: 220, hp: 100 });
+
+    // 1. Small-arms crossfire intercepts ally with friendlyFire tracer (prob forced via Math.random)
+    const origRand = Math.random;
+    let smallArmsFf = false, javSafe = false, rpgRoundFf = false, killAccountingOk = false;
+    try {
+      Math.random = () => 0.1;
+      g.updateSoldier(shooter, 0.04);
+      const ffTr = g.tracers.find(tr => tr.friendlyFire === true && tr.shooter === shooter.id);
+      smallArmsFf = !!ffTr && ally.hp < 100 && foe.hp === 100 && (g.stats.friendlyFireHits || 0) >= 1 && shooter.morale < 90;
+
+      // 2. Javelin top-attack passes overhead without hitting intervening friendly
+      const atSq = g.spawnSquad('blue', 'at', 600, 220);
+      const at = atSq.soldiers[0];
+      atSq.soldiers.slice(1).forEach(s => { s.state = 'dead'; });
+      Object.assign(at, { x: 600, y: 220 });
+      const tankSq = g.spawnSquad('red', 't90', 740, 220);
+      const tank = tankSq.soldiers[0];
+      g.rounds = [];
+      g.launchRound(at, tank, true, 0, false, 28, 1.0);
+      javSafe = g.rounds.length === 1 && !g.rounds[0].friendlyFire && g.rounds[0].target === tank.id;
+
+      // 3. Direct RPG round hits intervening friendly and routes damage with friendlyFire flag
+      const rpgSq = g.spawnSquad('blue', 'rpg', 600, 220);
+      const rpg = rpgSq.soldiers[0];
+      rpgSq.soldiers.slice(1).forEach(s => { s.state = 'dead'; });
+      Object.assign(rpg, { x: 600, y: 220 });
+      g.rounds = [];
+      const allyHp0 = ally.hp;
+      g.launchRound(rpg, tank, true, 0, false, 28, 1.0);
+      const rFf = g.rounds[0];
+      rpgRoundFf = !!rFf && rFf.friendlyFire === true && rFf.target === ally.id;
+      if (rFf) {
+        g.updateRounds(rFf.dur + 0.05);
+        rpgRoundFf = rpgRoundFf && ally.hp < allyHp0;
+      }
+
+      // 4. Friendly kill increments friendlyFireKills, NOT enemy stats.kills, and penalizes shooter morale
+      const kills0 = g.stats.kills || 0;
+      const ffKills0 = g.stats.friendlyFireKills || 0;
+      const sMorBefore = shooter.morale;
+      const doomSq = g.spawnSquad('blue', 'rifle', 680, 220);
+      const doom = doomSq.soldiers[0];
+      doomSq.soldiers.slice(1).forEach(s => { s.state = 'dead'; });
+      Math.random = () => 0.99; // force instant dead instead of wounded_light
+      g.applyDamage(doom, 999, 0, false, shooter.x, shooter.y, false, shooter, { friendlyFire: true, kind: 'shoot' });
+      killAccountingOk = doom.state === 'dead' &&
+        g.stats.kills === kills0 &&
+        g.stats.friendlyFireKills === ffKills0 + 1 &&
+        shooter.morale < sMorBefore;
+    } finally {
+      Math.random = origRand;
+    }
+    return { smallArmsFf, javSafe, rpgRoundFf, killAccountingOk };
+  });
+  assert.deepEqual(res, { smallArmsFf: true, javSafe: true, rpgRoundFf: true, killAccountingOk: true });
+});
