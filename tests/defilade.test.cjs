@@ -1581,6 +1581,11 @@ test('窄屏像素详情按钮按 32px 紧凑显示，展开小队总览隐藏�
   assert.equal(btnW, 32);
   await page.tap('#inspect-unit');
   assert.ok(await page.isVisible('#unit-info'));
+  const infoOverflow = await page.evaluate(() => {
+    const el = document.getElementById('unit-info');
+    return el.scrollWidth <= el.clientWidth + 1;
+  });
+  assert.equal(infoOverflow, true);
   await page.tap('#btn-roster');
   assert.ok(await page.locator('#roster-strip').evaluate(el => el.classList.contains('expanded')));
   assert.ok(await page.isHidden('#unit-info'));
@@ -1613,4 +1618,168 @@ test('窄屏像素详情按钮按 32px 紧凑显示，展开小队总览隐藏�
     };
   });
   assert.deepEqual(fallbacks, { tankClean: true, aaClean: true });
+});
+
+test('弹道命中率随距离/移动/压制/士气衰减，未命中产生偏斜曳光、近失压制与火箭散布', async (t) => {
+  const page = await battle(t, 'lane');
+  const result = await page.evaluate(() => {
+    const g = window.__defiladeGame;
+    g.squads = []; g.soldiers = []; g.map.buildings = []; g.map.walls = []; g.tracers = []; g.rounds = [];
+    const bSq = g.spawnSquad('blue', 'rifle', 600, 220);
+    const shooter = bSq.soldiers[0];
+    bSq.soldiers.slice(1).forEach(s => { s.state = 'dead'; });
+    const rCloseSq = g.spawnSquad('red', 'rifle', 645, 220);
+    const rFarSq = g.spawnSquad('red', 'rifle', 775, 220);
+    const closeFoe = rCloseSq.soldiers[0];
+    const farFoe = rFarSq.soldiers[0];
+    rCloseSq.soldiers.slice(1).forEach(s => { s.state = 'dead'; });
+    rFarSq.soldiers.slice(1).forEach(s => { s.state = 'dead'; });
+
+    Object.assign(shooter, { stationaryTime: 1.0, suppression: 0, morale: 100 });
+    const accClose = g.getShotAccuracy(shooter, closeFoe, false, false);
+    const accFar = g.getShotAccuracy(shooter, farFoe, false, false);
+    const accMoving = g.getShotAccuracy(shooter, closeFoe, false, true);
+    shooter.suppression = 80;
+    const accSup = g.getShotAccuracy(shooter, closeFoe, false, false);
+    shooter.suppression = 0; shooter.morale = 25;
+    const accPanic = g.getShotAccuracy(shooter, closeFoe, false, false);
+
+    // Deterministic miss via Math.random stub
+    const origRand = Math.random;
+    Math.random = () => 0.99;
+    try {
+      closeFoe.state = 'dead';
+      farFoe.state = 'dead';
+      const tSq = g.spawnSquad('red', 'rifle', 740, 220);
+      const target = tSq.soldiers[0];
+      tSq.soldiers.slice(1).forEach(s => { s.state = 'dead'; });
+      Object.assign(shooter, { morale: 25, suppression: 0, fireTimer: 0, coverCheckTimer: 5 });
+      const prevHp = target.hp, prevSup = target.suppression, prevMor = target.morale;
+      g.updateSoldier(shooter, 0.04);
+      const missTracer = g.tracers.find(tr => tr.shooter === shooter.id && tr.miss === true);
+      const nearMissOk = !!missTracer && target.hp === prevHp && target.suppression > prevSup && target.morale < prevMor;
+
+      // RPG miss scatter & near-miss shock on arrival
+      const rpg = g.spawnSquad('blue', 'rpg', 620, 220).soldiers[0];
+      const tank = g.spawnSquad('red', 't90', 760, 220).soldiers[0];
+      const tankHp0 = tank.hp;
+      g.launchRound(rpg, tank, true, 0, false, 28, 0.05);
+      const round = g.rounds[0];
+      const scattered = round && round.hit === false && round.miss === true && Math.hypot(round.tx - tank.x, round.ty - tank.y) >= 18;
+      g.updateRounds(round.dur + 0.05);
+      const rpgNoDirect = tank.hp === tankHp0;
+      return {
+        orderOk: accClose > accFar && accClose > accMoving && accClose > accSup && accPanic <= 0.24,
+        dmgDecay: g.getRangeDamageMult(shooter, 45, 185, false) > g.getRangeDamageMult(shooter, 175, 185, false),
+        nearMissOk,
+        scattered,
+        rpgNoDirect
+      };
+    } finally {
+      Math.random = origRand;
+    }
+  });
+  assert.deepEqual(result, { orderOk: true, dmgDecay: true, nearMissOk: true, scattered: true, rpgNoDirect: true });
+});
+
+test('目击伤亡拉低士气，恐慌触发拒前/盲射与面板展示，溃逃屏蔽指令并支持掩护撤救重整与存读档', async (t) => {
+  const page = await battle(t, 'lane');
+  await page.evaluate(() => {
+    window.__defiladeGame.setMapStyle('pixel');
+  });
+  const res = await page.evaluate(() => {
+    const g = window.__defiladeGame;
+    g.squads = []; g.soldiers = []; g.map.buildings = [];
+    const sq = g.spawnSquad('blue', 'rifle', 600, 220);
+    const victim = sq.soldiers[0];
+    const witness = sq.soldiers[1];
+    sq.soldiers.slice(2).forEach(s => { s.state = 'dead'; });
+    const m0 = witness.morale;
+    g.applyDamage(victim, 999, 0, true, 700, 220, false, null, { prox: 1, force: 120 });
+    const mAfter = witness.morale;
+
+    // Panic inspector readout
+    witness.morale = 25;
+    sq.morale = 25;
+    g.selectedSquadId = sq.id;
+    g.renderHud();
+    return { witnessDropped: mAfter < m0, victimDead: victim.state === 'dead' || victim.state.startsWith('wounded') };
+  });
+  assert.deepEqual(res, { witnessDropped: true, victimDead: true });
+
+  await page.tap('#inspect-unit');
+  assert.match(await page.textContent('#unit-health'), /HP \d+\/\d+ · 士气 25%/);
+  assert.match(await page.textContent('#unit-kit'), /命中 \d+% · 恐慌/);
+  assert.equal(await page.getAttribute('#unit-controls', 'data-morale'), 'panicked');
+
+  const routCheck = await page.evaluate(() => {
+    const g = window.__defiladeGame;
+    const sq = g.squads.find(s => s.id === g.selectedSquadId);
+    const alive = g.getAliveSoldiers(sq);
+    alive.forEach(s => { s.morale = 10; });
+    g.updateSquads(0.1);
+    const routed = !!sq.routed && sq.aiStateText === '溃逃';
+
+    // Tap command blocked while routed
+    const anchorBefore = [sq.anchorX, sq.anchorY];
+    g.handleCommandTap(900, 220, true);
+    const blocked = sq.anchorX === anchorBefore[0] && sq.anchorY === anchorBefore[1];
+
+    // Save/load preserves routed & morale
+    g.saveToSlot('slot1', true);
+    g.loadFromSlot('slot1');
+    const loaded = g.squads.find(s => s.id === sq.id);
+    const savedOk = !!loaded.routed && loaded.morale <= 15;
+
+    // Retreat rescue boosts morale & halves routTimer (second call rallies above threshold)
+    const tBefore = loaded.routTimer;
+    g.orderRetreatRescue('blue', loaded, false);
+    const boosted = loaded.soldiers.find(s => s.state === 'alive').morale > 20 && loaded.routTimer < tBefore;
+    g.orderRetreatRescue('blue', loaded, false);
+    const rallied = !loaded.routed;
+
+    return { routed, blocked, savedOk, boosted, rallied };
+  });
+  assert.deepEqual(routCheck, { routed: true, blocked: true, savedOk: true, boosted: true, rallied: true });
+});
+
+test('普通步兵小队无需医疗兵即可自主包扎轻伤与拖离重伤至最近安全堡垒或撤离点', async (t) => {
+  const page = await battle(t, 'lane');
+  const res = await page.evaluate(() => {
+    const g = window.__defiladeGame;
+    g.squads = []; g.soldiers = []; g.map.buildings = [];
+    const sq = g.spawnSquad('blue', 'rifle', 680, 220);
+    const buddy = sq.soldiers[0];
+    const lightW = sq.soldiers[1];
+    sq.soldiers.slice(2).forEach(s => { s.state = 'dead'; });
+    Object.assign(buddy, { x: 680, y: 220, morale: 70, suppression: 0, underFireTimer: 0 });
+    Object.assign(lightW, { x: 696, y: 220, state: 'wounded_light', bleedTimer: 40, healProg: 0, underFireTimer: 0, morale: 60 });
+
+    // Light wound buddy bandage with zero medics
+    for (let i = 0; i < 60 && lightW.state === 'wounded_light'; i++) {
+      g.elapsed += 0.1;
+      g.tryRescueBehavior(buddy, sq, 0.1);
+    }
+    const bandagedOk = lightW.state === 'alive' && lightW.morale > 60 && buddy.morale > 70;
+
+    // Critical wound drag to intact friendly bunker closer than HQ
+    g.map.buildings.push({
+      id: 9001, x: 560, y: 204, w: 38, h: 32, hp: 220, maxHp: 220,
+      kind: 'bunker_field', owner: 'blue', label: '前哨地堡', state: 'intact', occupants: []
+    });
+    const dest = g.findSafeRescueDest('blue', 680, 220);
+    const critW = sq.soldiers[2];
+    Object.assign(critW, { x: 685, y: 220, state: 'wounded_critical', bleedTimer: 45, underFireTimer: 0, morale: 50, ticketEscrowed: true });
+    Object.assign(buddy, { x: 675, y: 220, morale: 70, suppression: 0, rescueTargetId: null, rescuerMode: null });
+    for (let i = 0; i < 120 && critW.state === 'wounded_critical'; i++) {
+      g.elapsed += 0.1;
+      g.tryRescueBehavior(buddy, sq, 0.1);
+    }
+    return {
+      bandagedOk,
+      pickedBunker: dest.isBunker === true && dest.label === '前哨地堡',
+      evacOk: critW.state === 'alive' && critW.morale > 50 && Math.hypot(critW.x - dest.x, critW.y - dest.y) <= 65
+    };
+  });
+  assert.deepEqual(res, { bandagedOk: true, pickedBunker: true, evacOk: true });
 });

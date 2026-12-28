@@ -65,13 +65,16 @@
     if (s.embarked) return '乘车';
     if (s.blast) return '冲击';
     if (s.state !== 'alive') return (s.state === 'wounded_light' ? '轻伤' : '重伤') + Math.ceil(s.bleedTimer) + 's';
+    if (sq.routed || (s.routTimer || 0) > 0) return '溃逃';
     if (s.rescuerMode || action(s, now) === 'throw') return tasks[action(s, now)] || '救援';
+    if ((s.morale ?? 100) <= 35) return current(s, now) ? '盲射' : '恐慌';
     if (current(s, now)) return airborne(kind) ? '拦截' : antiArmor(kind) ? '反甲' : '开火';
     if (tasks[action(s, now)]) return tasks[action(s, now)];
     if (sq.ammo <= 0) return '无弹';
     if (s.slewing) return '转炮';
     if (s.coverUntil > now) return '掩护';
     if (s.suppression >= 65) return '受压制';
+    if ((s.morale ?? 100) <= 60) return '动摇';
     const left = timer(s, kind);
     if (left > 0 && (s.shot || s.aaShot)) return '装填 ' + left.toFixed(1) + 's';
     return sq.aiStateText || '待命';
@@ -160,6 +163,8 @@
       const kind = shot?.kind || mainKind(s);
       const angle = vehicle && kind !== 'flak' ? (s.turretAngle ?? s.facing) : (shot?.angle ?? s.facing);
       const condition = status(s, sq, now, kind);
+      const psych = g.getSoldierPsychState ? g.getSoldierPsychState(s, sq) : 'steady';
+      const moraleVal = Math.round(s.morale ?? 100);
       const ammo = Math.max(0, Math.min(sq.ammo, 100));
       const power = airborne(kind) ? Math.round(s.spec.aaChance * 100) + '%' :
         String(antiArmor(kind) ? s.spec.atDmg : s.spec.dmg);
@@ -171,17 +176,19 @@
       write('unit-ammo-value', Math.ceil(ammo) + '%');
       write('unit-count', vehicle ? Math.max(0, Math.ceil(s.hp / s.maxHp * 100)) + '%' : alive.length + '/' + sq.soldiers.length);
       node('unit-controls').dataset.low = ammo < 20 ? 'yes' : 'no';
+      node('unit-controls').dataset.morale = psych;
       node('unit-ammo-fill').style.width = ammo + '%';
       node('unit-needle').style.transform = 'rotate(' + angle + 'rad)';
       g.pixel.portrait(this.context, s, now, kind);
       if (!this.open) return;
       write('unit-formation', fac.name + ' / ' + sq.label);
       write('unit-person', (this.lock ? '锁定 ' : '跟随 ') + (s.fullName || s.name));
-      write('unit-health', 'HP ' + Math.max(0, Math.ceil(s.hp)) + '/' + s.maxHp);
+      write('unit-health', 'HP ' + Math.max(0, Math.ceil(s.hp)) + '/' + s.maxHp + ' · 士气 ' + moraleVal + '%');
       for (const btn of this.members.children) {
         const member = sq.soldiers[btn.dataset.index];
         btn.disabled = member.state === 'dead';
         btn.classList.toggle('injured', member.state.startsWith('wounded'));
+        btn.classList.toggle('panicked', member.state === 'alive' && ((member.morale ?? 100) <= 35 || !!sq.routed));
         btn.classList.toggle('tracked', member === s);
         btn.setAttribute('aria-pressed', String(this.lock === member));
       }
@@ -199,7 +206,9 @@
         const values = [weapon(s, k), stats, readiness(s, sq, k)];
         values.forEach((v, j) => { if (row.children[j].textContent !== v) row.children[j].textContent = v; });
       }
-      const extra = [];
+      const psychLabel = { steady: '稳健', shaken: '动摇', panicked: '恐慌', routed: '溃逃' }[psych] || '稳健';
+      const estAcc = Math.round((g.getShotAccuracy ? g.getShotAccuracy(s, null, false, false) : 0.6) * 100);
+      const extra = ['命中 ' + estAcc + '% · ' + psychLabel];
       if (vehicle) extra.push('车体 ' + bearing(s.facing), '炮塔 ' + bearing(s.turretAngle ?? s.facing));
       else extra.push('压制 ' + Math.round(s.suppression) + '%');
       if (sq.spec.grenades) extra.push('手雷 ' + sq.grenadesLeft);
