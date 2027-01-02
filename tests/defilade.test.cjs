@@ -1995,3 +1995,126 @@ test('交火区掩体内的步兵先观察确认安全，遭直射压制暂缓�
   });
   assert.deepEqual(res, { observed: true, heldBack: true, crept: true });
 });
+
+test('贴坦掩体避开友军他车射界与房屋，当前掩体落入敌雷立即打破驻留，贴坦随行不冻结', async (t) => {
+  const page = await battle(t, 'lane');
+  const res = await page.evaluate(() => {
+    const g = window.__defiladeGame;
+    g.squads = []; g.soldiers = []; g.map.buildings = []; g.map.walls = []; g.foxholes = []; g.craters = []; g.map.trees = []; g.grenades = []; g.artillery = [];
+
+    const sq = g.spawnSquad('blue', 'rifle', 600, 220);
+    const s = sq.soldiers[0];
+    sq.soldiers.slice(1).forEach(o => { o.state = 'dead'; });
+    s.slot = 0;
+
+    // 1. Multi-tank safety: Tank B's muzzle ray covers Tank A's default lower-rear flank (slot 0 -> side +1)
+    const tankASq = g.spawnSquad('blue', 'abrams', 640, 220);
+    const tankA = tankASq.soldiers[0];
+    tankA.facing = 0; tankA.turretAngle = 0;
+    const tankBSq = g.spawnSquad('blue', 'abrams', 575, 240);
+    const tankB = tankBSq.soldiers[0];
+    tankB.facing = 0; tankB.turretAngle = 0;
+    g.spawnSquad('red', 'rifle', 840, 220);
+    const multiTank = g.evaluateBestCover(s, sq);
+    const avoidedOtherTank = !!multiTank && multiTank.type === 'vehicle' &&
+      g.isCoverSpotSafe(s, multiTank.x, multiTank.y, tankA.id) &&
+      multiTank.y < tankA.y;
+
+    // 2. Solid building covering upper-rear flank rejects both blocked sides instead of clipping inside house
+    g.map.buildings.push({ id: 9101, x: 590, y: 185, w: 36, h: 32, hp: 200, maxHp: 200, kind: 'house', state: 'intact', occupants: [] });
+    const blockedByHouse = g.evaluateBestCover(s, sq);
+    const noHouseClip = !blockedByHouse || !(blockedByHouse.x >= 586 && blockedByHouse.x <= 630 && blockedByHouse.y >= 181 && blockedByHouse.y <= 221);
+
+    // 3. Active enemy grenade breaks coverHoldUntil dwell lock and switches to safe foxhole
+    g.map.buildings = [];
+    g.squads = [sq]; g.soldiers = [s];
+    g.foxholes.push(
+      { id: 8101, team: 'blue', owner: 'blue', x: 600, y: 220, facing: 0, reinforced: false, hp: 160, maxHp: 160 },
+      { id: 8102, team: 'blue', owner: 'blue', x: 690, y: 220, facing: 0, reinforced: false, hp: 160, maxHp: 160 }
+    );
+    Object.assign(s, {
+      x: 600, y: 220, coverKey: 'foxhole:8101', coverType: 'foxhole', coverX: 600, coverY: 220,
+      coverProtected: true, coverAngle: 0, coverArc: 1.4, coverScore: 92,
+      coverHoldUntil: g.elapsed + 12, coverCheckTimer: 0, fireTimer: 5, atTimer: 5
+    });
+    g.grenades.push({ team: 'red', tx: 602, ty: 220, t: 1.5 });
+    g.updateSoldier(s, 0.05);
+    const brokeDwell = s.coverKey === 'foxhole:8102';
+
+    // 4. Soldier already escorting a moving friendly tank smoothly paces instead of freezing in observe
+    g.grenades = [];
+    g.foxholes = [];
+    const escTankSq = g.spawnSquad('blue', 'abrams', 655, 220);
+    const escTank = escTankSq.soldiers[0];
+    escTank.facing = 0; escTank.turretAngle = 0;
+    const rSq = g.spawnSquad('red', 'rifle', 860, 220);
+    rSq.soldiers.slice(1).forEach(o => { o.state = 'dead'; });
+    Object.assign(s, {
+      x: 600, y: 220, coverKey: `vehicle:${escTank.id}`, coverType: 'vehicle', coverProtected: true,
+      coverX: 635, coverY: 235, coverAngle: 0, coverArc: 1.25, coverCheckTimer: 5,
+      cautionPhase: 'calm', cautionTimer: 0, underFireTimer: 0.4, fireTimer: 5, atTimer: 5
+    });
+    const x0 = s.x;
+    g.updateSoldier(s, 0.2);
+    const pacedTank = s.cautionPhase === 'creep' && s.x > x0 && s.thought === '贴坦随行';
+
+    return { avoidedOtherTank, noHouseClip, brokeDwell, pacedTank };
+  });
+  assert.deepEqual(res, { avoidedOtherTank: true, noHouseClip: true, brokeDwell: true, pacedTank: true });
+});
+
+test('摸进途中遇新落敌雷立即熔断暂缓，状态栏与单兵详情透传贴坦/暂缓，结算展示误伤与冲撞', async (t) => {
+  const page = await battle(t, 'lane');
+  const res = await page.evaluate(() => {
+    const g = window.__defiladeGame;
+    g.setMapStyle('pixel');
+    g.squads = []; g.soldiers = []; g.map.buildings = []; g.map.walls = []; g.foxholes = []; g.craters = []; g.map.trees = []; g.grenades = []; g.artillery = [];
+
+    const sq = g.spawnSquad('blue', 'rifle', 600, 220);
+    sq.order = 'move';
+    sq.anchorX = 680; sq.anchorY = 220;
+    const s = sq.soldiers[0];
+    sq.soldiers.slice(1).forEach(o => { o.state = 'dead'; });
+    const rSq = g.spawnSquad('red', 'rifle', 860, 220);
+    rSq.soldiers.slice(1).forEach(o => { o.state = 'dead'; });
+
+    // 1. Mid-creep enemy grenade aborts back to observe ("暂缓摸进")
+    Object.assign(s, {
+      x: 600, y: 220, coverKey: 'foxhole:1', coverType: 'foxhole', coverProtected: true,
+      coverX: 680, coverY: 220, coverAngle: 0, coverArc: 1.4, coverCheckTimer: 5,
+      cautionPhase: 'creep', cautionTimer: 0, underFireTimer: 0.2, fireTimer: 5, atTimer: 5
+    });
+    g.grenades.push({ team: 'red', tx: 660, ty: 220, t: 1.5 });
+    g.updateSoldier(s, 0.05);
+    const creepAborted = s.cautionPhase === 'observe' && s.cautionHold === true && s.thought === '暂缓摸进' && s.x === 600;
+
+    // 2. updateSquads surfaces '暂缓' and '贴坦'
+    sq.order = 'hold';
+    g.updateSquads(0.05);
+    const aiHoldText = sq.aiStateText === '暂缓';
+    s.cautionPhase = 'calm'; s.cautionHold = false;
+    s.coverType = 'vehicle'; s.coverProtected = true;
+    g.updateSquads(0.05);
+    const aiTankText = sq.aiStateText === '贴坦';
+
+    // 3. Arsenal unit panel displays '贴坦' and cover label '掩体 坦克掩体'
+    g.selectedSquadId = sq.id;
+    g.unitPanel.update(sq);
+    g.unitPanel.toggle(true);
+    g.unitPanel.update(sq);
+    const panelState = document.getElementById('unit-state').textContent;
+    const panelKit = document.getElementById('unit-kit').textContent;
+    const panelOk = panelState === '贴坦' && panelKit.includes('掩体 坦克掩体');
+
+    // 4. finishGame shows friendlyFireHits/Kills and ramHits
+    g.stats.friendlyFireHits = 2;
+    g.stats.friendlyFireKills = 1;
+    g.stats.ramHits = 3;
+    g.finishGame(true, '测试胜利');
+    const statsHtml = document.getElementById('result-stats').textContent;
+    const resultOk = statsHtml.includes('误伤 (击中/阵亡)') && statsHtml.includes('2/1') && statsHtml.includes('载具冲撞') && statsHtml.includes('3');
+
+    return { creepAborted, aiHoldText, aiTankText, panelOk, resultOk };
+  });
+  assert.deepEqual(res, { creepAborted: true, aiHoldText: true, aiTankText: true, panelOk: true, resultOk: true });
+});

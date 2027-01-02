@@ -60,6 +60,10 @@
     if (s.rescuerMode) return s.rescuerMode;
     return s.task?.until > now ? s.task.mode : '';
   }
+  const coverLabels = {
+    foxhole: '散兵坑', foxhole_r: '加固战壕', bunker: '地堡', building: '建筑',
+    wall: '墙体', rubble: '废墟', crater: '弹坑', fallen_tree: '倒木', tree: '树林', vehicle: '坦克掩体'
+  };
   function status(s, sq, now, kind) {
     if (s.state === 'dead') return '阵亡';
     if (s.embarked) return '乘车';
@@ -75,6 +79,9 @@
     if (s.coverUntil > now) return '掩护';
     if (s.suppression >= 65) return '受压制';
     if ((s.morale ?? 100) <= 60) return '动摇';
+    if (!s.spec.armor && s.cautionPhase === 'observe' && s.cautionHold) return s.thought === '暂缓摸进' ? '暂缓' : '观察';
+    if (!s.spec.armor && s.coverType === 'vehicle' && s.coverProtected) return '贴坦';
+    if (!s.spec.armor && s.cautionPhase === 'creep') return '摸进';
     const left = timer(s, kind);
     if (left > 0 && (s.shot || s.aaShot)) return '装填 ' + left.toFixed(1) + 's';
     return sq.aiStateText || '待命';
@@ -208,15 +215,26 @@
       }
       const psychLabel = { steady: '稳健', shaken: '动摇', panicked: '恐慌', routed: '溃逃' }[psych] || '稳健';
       const estAcc = Math.round((g.getShotAccuracy ? g.getShotAccuracy(s, null, false, false) : 0.6) * 100);
-      const extra = ['命中 ' + estAcc + '% · ' + psychLabel];
+      const extra = ['命中 ' + estAcc + '%', psychLabel];
       if (vehicle) extra.push('车体 ' + bearing(s.facing), '炮塔 ' + bearing(s.turretAngle ?? s.facing));
-      else extra.push('压制 ' + Math.round(s.suppression) + '%');
+      else {
+        extra.push('压制 ' + Math.round(s.suppression) + '%');
+        if (s.coverType && coverLabels[s.coverType]) extra.push('掩体 ' + coverLabels[s.coverType]);
+      }
       if (sq.spec.grenades) extra.push('手雷 ' + sq.grenadesLeft);
       if (sq.spec.smokes) extra.push('烟幕 ' + sq.smokesLeft);
       if (sq.spec.ieds) extra.push('炸药 ' + sq.iedsLeft);
       if (sq.spec.droneStock) extra.push((sq.droneMode === 'fpv' ? 'FPV ' : '侦察机 ') + sq.droneStock);
       if (sq.passengerSquadId) extra.push('已载员');
-      write('unit-kit', extra.join('  ·  '));
+      const kitKey = extra.join('|');
+      if (this._kitKey !== kitKey) {
+        this._kitKey = kitKey;
+        node('unit-kit').replaceChildren(...extra.map((txt) => {
+          const sp = document.createElement('span');
+          sp.textContent = txt;
+          return sp;
+        }));
+      }
     }
   }
   window.Arsenal = { summary, primary, anti, mainKind, current, action, UnitPanel };

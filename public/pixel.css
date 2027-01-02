@@ -306,7 +306,8 @@
 }
 #unit-weapons > div.active { background: #2c4661; border-color: #ffd45e; color: #fff0bc; }
 #unit-weapons > div span:last-child { text-align: right; }
-#unit-kit { color: #c0d1e0; }
+#unit-kit { display: flex; flex-wrap: wrap; gap: 3px 8px; color: #c0d1e0; line-height: 1.35; }
+#unit-kit > span { white-space: nowrap; }
 @media(max-width: 368px) {
   .unit-picture { flex-basis: 50px; }
   #unit-title { font-size: 11px; }

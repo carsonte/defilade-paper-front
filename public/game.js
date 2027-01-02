@@ -3069,6 +3069,7 @@
           coverScore: -1e9,
           cautionPhase: 'calm',
           cautionTimer: 0,
+          cautionHold: false,
           coverCheckTimer: rand(0, 0.25),
           flankedTimer: 0,
           dodgeTarget: null,
@@ -5250,6 +5251,7 @@
           coverScore: -1e9,
           cautionPhase: 'calm',
           cautionTimer: 0,
+          cautionHold: false,
           thought: '',
           thoughtTimer: 0,
           speech: '',
@@ -7091,6 +7093,10 @@
         const flanked = alive.some((s) => s.flankedTimer > 0);
         const rescuing = alive.some((s) => !!s.rescueTargetId);
         const inCover = alive.some((s) => s.coverProtected);
+        const tankCover = !sq.spec.armor && alive.some((s) => s.coverType === 'vehicle' && s.coverProtected);
+        const holdCreep = !sq.spec.armor && alive.some((s) => s.cautionPhase === 'observe' && s.cautionHold && s.thought === '暂缓摸进');
+        const observing = !sq.spec.armor && alive.some((s) => s.cautionPhase === 'observe' && s.cautionHold);
+        const creeping = !sq.spec.armor && alive.some((s) => s.cautionPhase === 'creep');
         const pinned = alive.some((s) => s.suppression >= 65);
         const underContact = alive.some((s) => s.underFireTimer > 0.2);
 
@@ -7151,6 +7157,10 @@
         else if (!sq.spec.armor && avgMorale <= 35) sq.aiStateText = '恐慌';
         else if (pinned) sq.aiStateText = '压制';
         else if (sq.order === 'move' && underContact && alive.length >= 4 && !sq.spec.armor) sq.aiStateText = '交替';
+        else if (holdCreep) sq.aiStateText = '暂缓';
+        else if (observing) sq.aiStateText = '观察';
+        else if (tankCover) sq.aiStateText = '贴坦';
+        else if (creeping) sq.aiStateText = '摸进';
         else if (inCover) sq.aiStateText = '掩体';
         else if (sq.ammo < 20) sq.aiStateText = '低弹';
         else if (sq.order === 'attack') sq.aiStateText = '集火';
@@ -7275,9 +7285,9 @@
       return best;
     }
 
-    isCoverSpotSafe(s, x, y) {
+    isCoverSpotSafe(s, x, y, ignoreVehicleId = null) {
       for (const v of this.soldiers) {
-        if (v === s || v.team !== s.team || v.state !== 'alive' || v.embarked || v.spec.role !== 'vehicle') continue;
+        if (v === s || (ignoreVehicleId !== null && v.id === ignoreVehicleId) || v.team !== s.team || v.state !== 'alive' || v.embarked || v.spec.role !== 'vehicle') continue;
         const vRad = v.spec.radius || 17;
         const d = dist(x, y, v.x, v.y);
         if (d < vRad + 8) return false;
@@ -7288,6 +7298,18 @@
         }
       }
       return true;
+    }
+
+    isCoverSpotHazardous(s, x, y) {
+      for (const g of this.grenades) {
+        if (g.team !== s.team && dist(g.tx, g.ty, x, y) <= 56) return true;
+      }
+      for (const ar of this.artillery) {
+        if (ar.team !== s.team && this.isArtilleryAudibleTo(ar, s.team) && dist(ar.x, ar.y, x, y) <= (ar.radius || 60) + 12) {
+          return true;
+        }
+      }
+      return false;
     }
 
     isPathSafeToCreep(s, destX, destY, foeThreat) {
@@ -7332,11 +7354,16 @@
       const ax = squad.anchorX, ay = squad.anchorY;
       const slotAng = ((s.slot || 0) * 2.39996) % (Math.PI * 2);
       const curKey = s.coverKey || null;
+      const insideSolidBuilding = (px, py) => this.map.buildings.some((b) =>
+        b.state !== 'rubble' && px >= b.x - 4 && px <= b.x + b.w + 4 && py >= b.y - 4 && py <= b.y + b.h + 4
+      );
       let best = null, bestScore = -1e9;
       const consider = (cand) => {
         const x = clamp(cand.x, 42, WORLD_W - 42);
         const y = this.clampWorldY(cand.y, 50);
-        if (cand.type !== 'vehicle' && !this.isCoverSpotSafe(s, x, y)) return;
+        if (!this.isCoverSpotSafe(s, x, y, cand.ignoreVehicleId ?? null)) return;
+        if (this.isCoverSpotHazardous(s, x, y)) return;
+        if (cand.type === 'vehicle' && insideSolidBuilding(x, y)) return;
         const stick = (curKey && cand.key === curKey) ? 18 : 0;
         const finalScore = cand.score + stick;
         if (finalScore > bestScore) {
@@ -7414,7 +7441,7 @@
           score: (tr.fallen ? 60 : 44) - dA * 0.40
         });
       }
-      // Friendly armored vehicle mobile cover (rear-flank safe sector, outside ramming circle & muzzle line)
+      // Friendly armored vehicle mobile cover (rear-flank safe sector, outside ramming circle, other vehicle muzzles & solid buildings)
       for (const v of this.soldiers) {
         if (v.team !== s.team || v.state !== 'alive' || v.embarked || !v.spec.armor) continue;
         const dA = dist(v.x, v.y, ax, ay);
@@ -7422,20 +7449,27 @@
         if (dA > 130 && dS > 115) continue;
         const vRad = v.spec.radius || 17;
         const standOff = vRad + 16; // e.g. 36px for tanks, safely outside 26px ramming radius
-        const side = ((s.slot || 0) % 2 === 0) ? 1 : -1;
-        const spreadAng = side * (0.42 + ((s.slot || 0) % 3) * 0.14);
-        const rearAng = angleTo(tx, ty, v.x, v.y) + spreadAng;
-        const cx = v.x + Math.cos(rearAng) * standOff;
-        const cy = v.y + Math.sin(rearAng) * standOff;
+        const baseSide = ((s.slot || 0) % 2 === 0) ? 1 : -1;
+        const mag = 0.42 + ((s.slot || 0) % 3) * 0.14;
         const dRef = Math.min(dA, dS);
         const threatBonus = foe ? 10 : 0;
         const fireBonus = (s.underFireTimer || 0) > 0.2 ? 10 : 0;
-        consider({
-          x: cx, y: cy, type: 'vehicle',
-          dir: angleTo(cx, cy, tx, ty), arc: 1.25,
-          key: `vehicle:${v.id}`,
-          score: 66 + threatBonus + fireBonus - dRef * 0.30
-        });
+        for (const side of [baseSide, -baseSide]) {
+          const rearAng = angleTo(tx, ty, v.x, v.y) + side * mag;
+          const cx = v.x + Math.cos(rearAng) * standOff;
+          const cy = v.y + Math.sin(rearAng) * standOff;
+          const clampedX = clamp(cx, 42, WORLD_W - 42);
+          const clampedY = this.clampWorldY(cy, 50);
+          if (!this.isCoverSpotSafe(s, clampedX, clampedY, v.id) || this.isCoverSpotHazardous(s, clampedX, clampedY) || insideSolidBuilding(clampedX, clampedY)) continue;
+          consider({
+            x: cx, y: cy, type: 'vehicle',
+            dir: angleTo(cx, cy, tx, ty), arc: 1.25,
+            key: `vehicle:${v.id}`,
+            ignoreVehicleId: v.id,
+            score: 66 + threatBonus + fireBonus - dRef * 0.30
+          });
+          break;
+        }
       }
       return best;
     }
@@ -7974,17 +8008,22 @@
         if (this.tryRescueBehavior(s, sq, dt)) return;
       }
 
-      // Cover check with stickiness / dwell hysteresis (v1.8.3)
+      // Cover check with stickiness / dwell hysteresis & active hazard breakout (v1.8.4)
       s.coverCheckTimer -= dt;
       if (s.coverCheckTimer <= 0) {
         s.coverCheckTimer = 0.42 + rand(0, 0.2);
+        const curIgnoreVid = s.coverKey?.startsWith('vehicle:') ? Number(s.coverKey.slice(8)) : null;
+        const curCoverUnsafe = s.coverX !== null && (
+          !this.isCoverSpotSafe(s, s.coverX, s.coverY, curIgnoreVid) ||
+          this.isCoverSpotHazardous(s, s.coverX, s.coverY)
+        );
         const best = this.evaluateBestCover(s, sq);
         if (best) {
           const sameCover = s.coverKey && best.key === s.coverKey;
           const curVehMovedFar = s.coverType === 'vehicle' && !sameCover && s.coverX !== null && dist(s.x, s.y, s.coverX, s.coverY) > 52;
-          const holdActive = !sameCover && s.coverProtected && this.elapsed < (s.coverHoldUntil || 0) && !curVehMovedFar;
+          const holdActive = !sameCover && s.coverProtected && this.elapsed < (s.coverHoldUntil || 0) && !curVehMovedFar && !curCoverUnsafe;
           const betterEnough = !holdActive || (best.score >= (s.coverScore || -1e9) + 18);
-          if (sameCover || !s.coverKey || !s.coverProtected || betterEnough || curVehMovedFar) {
+          if (sameCover || !s.coverKey || !s.coverProtected || betterEnough || curVehMovedFar || curCoverUnsafe) {
             s.coverX = best.x; s.coverY = best.y;
             s.coverKey = best.key;
             s.coverScore = best.score;
@@ -8165,9 +8204,10 @@
       } else {
         const panicRefuse = psychNow === 'panicked' && (sq.order === 'attack' || (sq.order === 'move' && foeThreat && dist(destX, destY, foeThreat.x, foeThreat.y) < dist(s.x, s.y, foeThreat.x, foeThreat.y)));
         const stopDeadzone = movingToCover ? 10 : 6;
-        // Cautious observe -> safety check -> creep state machine (v1.8.3)
+        // Cautious observe -> safety check -> creep state machine + tank-escort pacing (v1.8.4)
         let cautionHold = false;
         let cautionSpeedMult = 1.0;
+        const isEscortingTank = movingToCover && s.coverKey?.startsWith('vehicle:') && !(s.coverProtected && s.coverType !== 'vehicle');
         const cautionActive = (sq.order === 'hold' || sq.order === 'move') && !inAssaultOp && !isBoundingMove && (foeThreat || (s.underFireTimer || 0) > 0);
         if (!cautionActive || dDest <= stopDeadzone) {
           if (dDest <= stopDeadzone && movingToCover && s.cautionPhase === 'creep') {
@@ -8175,6 +8215,18 @@
           }
           s.cautionPhase = 'calm';
           s.cautionTimer = 0;
+        } else if (isEscortingTank && dDest > 20) {
+          if (!this.isPathSafeToCreep(s, destX, destY, null)) {
+            s.cautionPhase = 'observe';
+            s.cautionTimer = 0.45;
+            cautionHold = true;
+            this.setThought(s, '暂缓摸进', 1.3);
+          } else {
+            s.cautionPhase = 'creep';
+            s.cautionTimer = 0;
+            cautionSpeedMult = 0.92;
+            this.setThought(s, '贴坦随行', 1.1);
+          }
         } else if (s.coverProtected && dDest > 20) {
           if (s.cautionPhase === 'calm') {
             s.cautionPhase = 'observe';
@@ -8196,18 +8248,40 @@
               this.setThought(s, '摸进', 1.2);
             }
           } else {
-            cautionSpeedMult = 0.72;
+            if (!this.isPathSafeToCreep(s, destX, destY, null)) {
+              s.cautionPhase = 'observe';
+              s.cautionTimer = 0.45;
+              cautionHold = true;
+              this.setThought(s, '暂缓摸进', 1.3);
+            } else {
+              cautionSpeedMult = 0.72;
+            }
           }
         } else if (dDest <= 48 && !s.coverProtected && foeThreat) {
-          s.cautionPhase = 'creep';
-          cautionSpeedMult = 0.72;
-        } else if (s.cautionPhase === 'creep') {
-          if ((s.underFireTimer || 0) > 1.1 && s.suppression >= 45 && !s.coverProtected) {
-            s.coverCheckTimer = 0;
+          if (!this.isPathSafeToCreep(s, destX, destY, null)) {
+            s.cautionPhase = 'observe';
+            s.cautionTimer = 0.45;
+            cautionHold = true;
+            this.setThought(s, '暂缓摸进', 1.3);
+          } else {
+            s.cautionPhase = 'creep';
+            cautionSpeedMult = 0.72;
           }
-          cautionSpeedMult = 0.72;
-          this.setThought(s, '摸进', 1.1);
+        } else if (s.cautionPhase === 'creep') {
+          if (!this.isPathSafeToCreep(s, destX, destY, null)) {
+            s.cautionPhase = 'observe';
+            s.cautionTimer = 0.45;
+            cautionHold = true;
+            this.setThought(s, '暂缓摸进', 1.3);
+          } else {
+            if ((s.underFireTimer || 0) > 1.1 && s.suppression >= 45 && !s.coverProtected) {
+              s.coverCheckTimer = 0;
+            }
+            cautionSpeedMult = 0.72;
+            this.setThought(s, '摸进', 1.1);
+          }
         }
+        s.cautionHold = cautionHold;
 
         if (panicRefuse) {
           this.setThought(s, '恐慌拒前', 1.4);
@@ -9073,7 +9147,9 @@
         <div class="stat-box"><span>摧毁坦克 / 拦截FPV</span><strong>${this.stats.tanksDestroyed || 0}/${this.stats.fpvsIntercepted || 0}</strong></div>
         <div class="stat-box"><span>重伤后送保票</span><strong>${this.stats.evacs}</strong></div>
         <div class="stat-box"><span>毁敌补给车 / IED引爆</span><strong>${this.stats.trucksDestroyed}/${this.stats.iedsTriggered}</strong></div>
-        <div class="stat-box"><span>空袭支援 / 散兵坑</span><strong>${this.stats.airStrikesCalled || 0}/${this.stats.foxholesDug}</strong></div>`;
+        <div class="stat-box"><span>空袭支援 / 散兵坑</span><strong>${this.stats.airStrikesCalled || 0}/${this.stats.foxholesDug}</strong></div>
+        <div class="stat-box"><span>误伤 (击中/阵亡)</span><strong>${this.stats.friendlyFireHits || 0}/${this.stats.friendlyFireKills || 0}</strong></div>
+        <div class="stat-box"><span>载具冲撞</span><strong>${this.stats.ramHits || 0}</strong></div>`;
       document.getElementById('result-modal').classList.remove('hidden');
     }
 
@@ -11177,7 +11253,7 @@
         btn.classList.toggle('active', this.textMode);
       }
       if (typeof document !== 'undefined') {
-        document.title = this.textMode ? '项目进度备忘 · 实时同步' : 'Defilade · 纸上战线 v1.8.3';
+        document.title = this.textMode ? '项目进度备忘 · 实时同步' : 'Defilade · 纸上战线 v1.8.4';
       }
       this.renderLaneRoute();
       const cmdOpen = this.cmdViewMode !== 'off';
